@@ -18,7 +18,8 @@ class DepthAICamera:
         self.latest_data = {}
 
         self.thread = None
-        self.running = False
+        # self.running = False
+        self.stop_event = threading.Event()
         self.lock = threading.Lock()
 
         self.configure(device_id, pipeline_builder)
@@ -46,8 +47,10 @@ class DepthAICamera:
 
     def configure(self,device_id=None, pipeline_builder=None):
 
-        if self.running:
-            self.stop()
+        # if self.running:
+            # self.stop()
+        self.stop()
+        
         self.device_id = device_id
         self.device_info = dai.DeviceInfo(device_id) if device_id else None
         self.pipeline_builder = pipeline_builder or ALL_CAM_PIPELINE
@@ -60,38 +63,22 @@ class DepthAICamera:
             self.latest_data = {}
 
         self.pipeline.start()
-        self.running = True
+        # self.running = True
+        self.stop_event.clear()
         self.thread = threading.Thread(target=self._reader_loop, daemon=True)
         self.thread.start()
 
-    # def _reader_loop(self):
-    #     while self.running:
-    #         for name, queue in self.queues.items():
-    #             try:
-    #                 msg = queue.tryGet()
-    #                 if msg is None:
-    #                     continue
-
-    #                 # frame = msg.getCvFrame()
-    #                 frame = self.pipeline_builder.transform(msg, stream_name=name)
-
-    #                 with self.lock:
-    #                     self.latest_frames[name] = frame
-
-    #             except Exception as e:
-    #                 print(f"[DepthAI] queue {name} error:",e)
-    #         time.sleep(0.001)
-
     def _reader_loop(self):
-        while self.running:
-
+        # while self.running:
+        while not self.stop_event.is_set():
             out = self.pipeline_builder.transform(self.queues)
 
             if out is not None:
                 with self.lock:
                     self.latest_frames.update(out.get("img_out", {}))
                     self.latest_data.update(out.get("data", {}))
-            time.sleep(0.001)
+            # time.sleep(0.001)
+            self.stop_event.wait(0.001)
 
 
 
@@ -119,7 +106,8 @@ class DepthAICamera:
             return None if frame is None else frame.copy()
 
     def stop(self):
-        self.running = False
+        # self.running = False
+        self.stop_event.set()
 
         if self.thread:
             self.thread.join(timeout=2)
