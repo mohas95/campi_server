@@ -35,10 +35,23 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 - Gunicorn (for production with systemd)
 
 ### Install dependencies
+
+**With a virtual environment (used by `campi.service`):**
+```bash
+sudo apt update
+sudo apt install python3-venv v4l-utils
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+`requirements.txt` is unpinned (flask, gunicorn, numpy, opencv-python, depthai, requests), so you get the latest compatible versions. `requests` is only needed for the clients in `test/`.
+
+**System-wide with apt (used by `campi_systemlvl.service`):**
 ```bash
 sudo apt update
 sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-utils gunicorn
 ```
+`depthai` isn't packaged in apt; install it with pip.
 ---
 
 ### Optional

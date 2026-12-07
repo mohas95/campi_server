@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (3) — requirements
+
+### Changed
+- `requirements.txt` now lists only the packages the code uses directly, without version pins: `flask`, `gunicorn`, `numpy`, `opencv-python`, `depthai`, `requests`. pip pulls in Flask's own dependencies (Werkzeug, Jinja2, click, ...) automatically.
+- Removed `eventlet` (never used) and its dependencies `dnspython` and `greenlet`.
+- Added `requests`, which the clients in `test/` need.
+
 ## 2026-12-07 (2) — automatic reconnect
 
 ### Added
