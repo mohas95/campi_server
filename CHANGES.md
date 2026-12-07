@@ -2,6 +2,27 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (6) — data API and RGB + depth pipeline
+
+### Added
+- **General data API.** The endpoints describe the shape of the data; use cases live in pipelines.
+  - `GET /streams`: streams with metadata, sync groups, default stream, health.
+  - `GET /streams/<name>/frame?format=png|raw|jpg|npy` and `GET /streams/<name>/video`.
+  - `GET /capture?streams=…&format=npz|zip`: several streams from the same moment plus metadata (timestamps, device timestamps, camera, calibration) in one file.
+  - `GET /calibration`: per-stream intrinsics at the stream's resolution, distortion and stereo baseline (DepthAI); `404` for webcams.
+  - `GET /data`, `GET /data/<name>`: a pipeline's non-image outputs. Pipelines could always return `data`, but the server never exposed it before.
+  - `default` works as a stream name for every camera.
+- **`rgbd` pipeline** (`camera/pipelines/rgbd.py`): colour 1280×960 plus depth in mm (uint16), aligned pixel-for-pixel and synchronised, following Luxonis' DepthAI v3 depth-align example (extended disparity, `inputAlignTo` on RVC2, `ImageAlign` on RVC4). It is in `config/custom_pipelines.default.json`. Minimum distance is about 20 cm.
+- `PipelineDefinition` gains `outputs` (per-stream metadata: kind, dtype, units, range, aligned_to, calibration, …) and `sync_groups`. The transform can also return device `timestamps`. Existing pipelines keep working: `get_output_meta` is derived from `outputs`, and `output_meta_fn` remains as a fallback.
+- `camera/display.py`: shared conversion of any frame to a viewable image. Depth is colour-coded on the stream's *fixed* range (no flicker), and 0 = black. Used for `jpg` and MJPEG, including `/video_feed` on a depth stream.
+- `test/capture_client.py`: example client (streams, capture with retries on `503`, saves PNG and metadata, prints depth and intrinsics).
+
+### Changed
+- Webcams appear in the data API as one stream, `image`. Their capture, reconnect and format handling are unchanged.
+- `allCam` describes its streams (one colour stream per camera module, with calibration socket).
+- `DepthAICamera` reads the device calibration once per open, keeps the latest frames of each sync group together, and clears groups and data on failure, so a crashed camera never returns stale captures.
+- The old endpoints are unchanged and accept `?stream=default`.
+
 ## 2026-12-07 (5) — H.264 webcams
 
 ### Fixed

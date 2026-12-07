@@ -151,9 +151,45 @@ class V4l2Camera(HealthMixin):
         return out
 
 
+    STREAM = "image"                    # a V4L2 camera has a single stream
+
     def stream_names(self):
-        """A V4L2 camera has a single stream; ?stream= is not used."""
+        """Legacy: the old endpoints ignore ?stream= for V4L2 cameras."""
         return []
+
+    def outputs(self):
+        with self.lock:
+            return {self.STREAM: {"kind": "color", "dtype": "uint8", "channels": 3,
+                                  "width": int(self.width or 0), "height": int(self.height or 0),
+                                  "codec": self.codec, "description": "camera image (BGR)"}}
+
+    def sync_groups(self):
+        return {}
+
+    def default_stream(self):
+        return self.STREAM
+
+    def get_capture(self, streams):
+        """Same interface as DepthAICamera.get_capture; the only stream is "image"."""
+        unknown = [s for s in streams if s != self.STREAM]
+        if unknown:
+            return None, f"unknown stream {', '.join(unknown)}"
+        frame, captured = self.get_latest()
+        if frame is None:
+            with self.lock:
+                status = self.status
+            return None, (f"camera {status}" if status != STATUS_OK else "no current frame")
+        with self.lock:
+            seq = self.frame_seq
+        return {"frames": {self.STREAM: frame}, "timestamps": {self.STREAM: captured},
+                "device_timestamps": {self.STREAM: None},
+                "synchronized": True, "group": None, "seq": seq}, None
+
+    def get_data(self):
+        return {}
+
+    def get_calibration(self):
+        return None
 
 
     # ------------------------------------------------------------------ frames

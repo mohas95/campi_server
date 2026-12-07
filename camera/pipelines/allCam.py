@@ -74,9 +74,18 @@ def all_cam_output_meta(output_queues):
 
 
 
+def all_cam_outputs(output_queues):
+    """One colour stream per connected camera module, named after its socket."""
+    return {name: {"kind": "color", "dtype": "uint8", "channels": 3,
+                   "calibration": name.split(".")[-1],      # "CameraBoardSocket.CAM_A" -> "CAM_A"
+                   "undistorted": True}
+            for name in (output_queues or {})}
+
+
 ALL_CAM_PIPELINE = PipelineDefinition(
     name="all cam modules pipeline",
-    description="single RGB camera stream",
+    description="one stream per camera module",
+    outputs=all_cam_outputs,
     build_fn=build_all_cam_pipeline,
     output_meta_fn=all_cam_output_meta,
     runtime_transform_fn=default_imgframe_transform,

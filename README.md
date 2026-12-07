@@ -22,6 +22,8 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 - Graceful shutdown (releases camera device when service stops)
 - **Automatic reconnect** when a camera crashes, stalls or is unplugged; stale frames are never served
 - Create custom pipelines for depthai cameras  
+- General data API: any stream as PNG/raw/JPEG/NumPy, synchronised multi-stream captures (`/capture`), calibration and data outputs
+- RGB + depth pipeline for OAK stereo cameras: colour plus aligned depth in millimetres
 - Works with **browsers**, **Python clients**, or custom UIs  
 
 ---
@@ -268,6 +270,87 @@ DepthAI camera (`pipeline` and `output_stream` are names from `/devices`; withou
 
 
 --- 
+
+## Data API
+
+General endpoints that work the same for every camera and pipeline. They describe the *shape* of the data; a use case lives in a pipeline (see [Writing a pipeline](#writing-a-pipeline)), not in the server. The endpoints above (`/video_feed`, `/raw_frame`, `/lossless_frame`) keep working as before.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /streams` | The running camera's streams with metadata, its sync groups, the default stream and health |
+| `GET /streams/<name>/frame?format=png\|raw\|jpg\|npy` | Latest frame of one stream (default `png`). `X-Timestamp` and `X-Stream` headers; `raw` adds `X-Height`, `X-Width`, `X-Channels`, `X-Dtype` |
+| `GET /streams/<name>/video` | Live MJPEG stream of one stream |
+| `GET /capture?streams=a,b&format=npz\|zip` | Several streams from the same moment, plus metadata, in one file |
+| `GET /calibration` | Lens calibration per stream (intrinsics at the stream's resolution, distortion, stereo baseline); `404` for cameras without calibration |
+| `GET /data`, `GET /data/<name>` | Latest non-image outputs as JSON: `{"value": ..., "time": unix seconds}` |
+
+`<name>` can be `default`: the stream selected in `/configure` for DepthAI, or the only stream (`image`) for a webcam. Unknown streams return `404` with the available names.
+
+**Formats.** `png` is lossless, and 16-bit data (depth in mm) stays 16-bit. `raw` is the bytes plus shape headers. `npy` is a NumPy file. `jpg` is for viewing only: depth is colour-coded on the stream's fixed `range` (near = red, far = blue, no data = black), and `/video` does the same.
+
+**Stream metadata** (from `/streams`, and repeated per stream in each capture):
+
+| Key | Meaning |
+|---|---|
+| `kind` | `color`, `mono`, `depth`, … |
+| `dtype`, `channels`, `width`, `height` | Array layout |
+| `units` | e.g. `mm` for depth |
+| `range` | Expected value range, used to colour-code for display |
+| `aligned_to` | The stream this one is pixel-aligned with |
+| `calibration` | The camera socket whose calibration applies (e.g. `CAM_A`) |
+| `undistorted` | `true` if lens distortion is already removed |
+
+### `/capture`
+
+```bash
+curl -o cap.npz "http://campi.local:5000/capture?streams=rgb,depth"
+curl -o cap.zip "http://campi.local:5000/capture?streams=rgb,depth&format=zip"
+```
+- Without `streams`: the pipeline's first sync group (`rgb,depth` for `rgbd`), or the default stream (a webcam's `image`).
+- `synchronized: true` means all frames come from one moment, because the streams belong to one sync group (or there is only one stream). Streams from different groups are returned with `synchronized: false` and their own timestamps. The `X-Synchronized` header says the same.
+- **npz**: one array per stream plus `metadata`, a JSON string. Load without pickle:
+  ```python
+  z = np.load(io.BytesIO(resp.content), allow_pickle=False)
+  meta = json.loads(str(z["metadata"]))
+  rgb, depth = z["rgb"], z["depth"]          # depth: uint16, mm
+  ```
+- **zip**: `<stream>.png` per stream (16-bit PNG for depth; read with `cv2.IMREAD_UNCHANGED`) plus `metadata.json`.
+- Metadata: `capture_time`, `capture_seq`, `synchronized`, `sync_group`, `camera` (type, device, pipeline), per-stream metadata with `shape`, `dtype`, `timestamp` and `device_timestamp`, and `calibration`.
+- `503` while the camera is reconnecting or has no current frame. Retry after a short delay, and don't record anything without a `200`.
+
+`test/capture_client.py` is a complete example: it lists streams, captures with retries, saves PNGs and metadata, and prints the depth and intrinsics.
+
+## RGB + depth pipeline (`rgbd`)
+
+For OAK cameras with a stereo pair (OAK-D, OAK-D Pro). Select pipeline `rgbd` in the web page or in `/configure`.
+
+| Stream | Content |
+|---|---|
+| `rgb` | Colour image (BGR uint8), 1280×960, undistorted |
+| `depth` | Distance from the camera in **mm** (uint16), same size as `rgb` and **aligned pixel-for-pixel** to it. `0` = no measurement |
+
+- Sync group `rgbd`: `/capture` returns both from the same moment, with the RGB camera's calibration. The aligned depth uses the same intrinsics as `rgb`.
+- Built like Luxonis' DepthAI v3 depth-align example: stereo at 640×400 with extended disparity, depth aligned with `StereoDepth.inputAlignTo` (RVC2) or `ImageAlign` (RVC4), paired by a Sync node.
+- **Minimum distance: about 20 cm** (OAK-D Pro at 400P with extended disparity). Anything closer to the camera returns 0. For plants on a board, keep the camera high enough that the tallest leaf stays beyond about 20 cm.
+- Build parameters (`camera/pipelines/rgbd.py`, `default_build_params`): `rgb_size`, `fps` (10), `depth_range_mm` (display range, 150–1000), `extended_disparity`, `left_right_check`, `ir_projector` (0–1, off by default; the OAK-D Pro's IR dot pattern helps depth on plain surfaces).
+- It's listed in `config/custom_pipelines.default.json`. **If you have your own `config/custom_pipelines.json`, add** `"RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE"` to it, since that file replaces the default list.
+
+## Writing a pipeline
+
+A pipeline is a `PipelineDefinition` (see `camera/pipeline_definition.py`) in an importable module, listed in `config/custom_pipelines.json`:
+
+```python
+MY_PIPELINE = PipelineDefinition(
+    name="my pipeline",
+    build_fn=build,                  # (pipeline, device, **params) -> output_queues
+    runtime_transform_fn=transform,  # (output_queues) -> {"img_out": {...}, "data": {...}, "timestamps": {...}} or None
+    outputs={"rgb": {"kind": "color", "dtype": "uint8", "calibration": "CAM_A"}},  # or a function(output_queues)
+    sync_groups={"main": ["rgb"]},   # streams returned together by /capture
+)
+```
+- `img_out` frames appear as streams, and `data` values appear under `/data`.
+- Streams of a sync group must be returned **in the same `transform` call** (e.g. read from one `dai.node.Sync` message group).
+- No server changes are needed.
 
 ## Supported V4L2 formats
 

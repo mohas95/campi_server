@@ -2,7 +2,7 @@ import camera    # must come first: turns off depthai's own reconnect before dep
 
 import cv2
 import numpy as np
-import os, json, time,threading, gc
+import os, json, time,threading, gc, io, zipfile
 from flask import Flask, Response, render_template,jsonify, request, flash, redirect, url_for
 import subprocess
 import depthai as dai
@@ -10,6 +10,7 @@ import depthai as dai
 from utils import list_available_devices, load_config_file, save_camera_config, initialize_cameras, validate_camera_config, get_pipelineinfo
 
 from camera.v4l2_camera import V4l2Camera, is_supported_codec
+from camera.display import to_display
 from camera.depthai_camera import DepthAICamera
 from camera.pipelines import AVAILABLE_PIPELINES
 import atexit, signal, sys
@@ -128,9 +129,14 @@ def handle_sigterm(signum, frame):
 signal.signal(signal.SIGTERM, handle_sigterm)
 
 def resolve_stream(cam, stream, active_streams):
-    """For DepthAI, no ?stream= means the stream selected in /configure."""
-    if stream is None and isinstance(cam, DepthAICamera):
-        return active_streams.get(cam.device_id, {}).get("selected_stream")
+    """None or "default" means: the stream selected in /configure (DepthAI) or the camera's
+    only stream (V4L2). Other names are returned unchanged."""
+    if isinstance(cam, DepthAICamera):
+        if stream in (None, "default"):
+            return active_streams.get(cam.device_id, {}).get("selected_stream") or cam.default_stream()
+        return stream
+    if stream == "default" and cam is not None:
+        return cam.default_stream()
     return stream
 
 
@@ -231,9 +237,9 @@ def video_feed():
 
     with camera_lock:
         cam = selected_camera
-    if isinstance(cam, DepthAICamera) and stream is not None and stream not in cam.stream_names():
+    if isinstance(cam, DepthAICamera) and stream not in (None, "default") and stream not in cam.outputs():
         return jsonify({"error": f"unknown stream '{stream}'",
-                        "available_streams": cam.stream_names()}), 404
+                        "available_streams": list(cam.outputs())}), 404
     if cam:
         return Response(generate_frames(stream),
                         mimetype='multipart/x-mixed-replace; boundary=frame',
@@ -278,6 +284,223 @@ def raw_frame():
     except Exception as e:
         print(e)
         return jsonify({"error":str(e)}), 500
+
+
+
+# =========================================================================== data API
+# General endpoints: they describe the shape of the data, not a use case. A use case is a
+# pipeline (camera/pipelines/) declaring its streams, data and sync groups.
+
+FRAME_FORMATS = ("png", "raw", "jpg", "npy")
+CAPTURE_FORMATS = ("npz", "zip")
+
+
+def current_camera():
+    with camera_lock:
+        return selected_camera, dict(ACTIVE_DEPTHAI_STREAMS)
+
+
+def camera_info(cam):
+    if isinstance(cam, DepthAICamera):
+        return {"type": "depthai", "device_id": cam.device_id,
+                "pipeline": cam.pipeline_builder.name if cam.pipeline_builder else None}
+    return {"type": "v4l2", "device_id": cam.device}
+
+
+def lookup_stream(cam, name, active):
+    """(resolved name, metadata, None) or (None, None, error response)."""
+    resolved = resolve_stream(cam, name, active)
+    outputs = cam.outputs()
+    if resolved not in outputs:
+        return None, None, (jsonify({"error": f"unknown stream '{name}'",
+                                     "available_streams": list(outputs) + ["default"]}), 404)
+    return resolved, outputs[resolved], None
+
+
+def camera_unavailable(cam, reason=None):
+    health = cam.health()
+    msg = reason or f"camera {health['status']}"
+    if health["status"] != "ok" and health["last_error"]:
+        msg += f" (last error: {health['last_error']})"
+    return jsonify({"error": msg, "health": health}), 503
+
+
+def encode_frame(frame, meta, fmt):
+    """(body bytes, mimetype, extra headers)."""
+    if fmt == "png":                                  # lossless; uint16 stays 16-bit
+        ok, buf = cv2.imencode(".png", frame)
+        if not ok:
+            raise RuntimeError("PNG encoding failed")
+        return buf.tobytes(), "image/png", {}
+    if fmt == "jpg":                                  # for viewing: depth is colour-coded
+        ok, buf = cv2.imencode(".jpg", to_display(frame, meta), [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+        if not ok:
+            raise RuntimeError("JPEG encoding failed")
+        return buf.tobytes(), "image/jpeg", {}
+    if fmt == "npy":
+        bio = io.BytesIO()
+        np.save(bio, frame, allow_pickle=False)
+        return bio.getvalue(), "application/octet-stream", {}
+    # raw
+    return frame.tobytes(), "application/octet-stream", {
+        "X-Height": str(frame.shape[0]), "X-Width": str(frame.shape[1]),
+        "X-Channels": str(frame.shape[2] if frame.ndim == 3 else 1), "X-Dtype": str(frame.dtype)}
+
+
+@app.route("/streams")
+def streams():
+    cam, active = current_camera()
+    if cam is None:
+        return no_camera_response()
+    return jsonify({"camera": camera_info(cam),
+                    "default_stream": resolve_stream(cam, "default", active),
+                    "streams": cam.outputs(),
+                    "sync_groups": cam.sync_groups(),
+                    "health": cam.health()})
+
+
+@app.route("/streams/<name>/frame")
+def stream_frame(name):
+    fmt = request.args.get("format", "png").lower()
+    if fmt not in FRAME_FORMATS:
+        return jsonify({"error": f"format must be one of {', '.join(FRAME_FORMATS)}"}), 400
+    cam, active = current_camera()
+    if cam is None:
+        return no_camera_response()
+    stream, meta, error = lookup_stream(cam, name, active)
+    if error:
+        return error
+    frame, captured = cam.get_latest(stream=stream)
+    if frame is None:
+        return camera_unavailable(cam, None if cam.health()["status"] != "ok" else f"no current frame for {stream}")
+    try:
+        body, mimetype, headers = encode_frame(frame, meta, fmt)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    resp = frame_headers(Response(body, mimetype=mimetype), captured)
+    resp.headers["X-Stream"] = stream
+    for k, v in headers.items():
+        resp.headers[k] = v
+    return resp
+
+
+@app.route("/streams/<name>/video")
+def stream_video(name):
+    cam, active = current_camera()
+    if cam is None:
+        return no_camera_response()
+    stream, _, error = lookup_stream(cam, name, active)
+    if error:
+        return error
+    return Response(generate_frames(stream),
+                    mimetype='multipart/x-mixed-replace; boundary=frame',
+                    headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                             "Pragma": "no-cache"})
+
+
+@app.route("/data")
+def data_all():
+    cam, _ = current_camera()
+    if cam is None:
+        return no_camera_response()
+    return jsonify(cam.get_data())
+
+
+@app.route("/data/<name>")
+def data_one(name):
+    cam, _ = current_camera()
+    if cam is None:
+        return no_camera_response()
+    data = cam.get_data()
+    if name not in data:
+        return jsonify({"error": f"no data output '{name}'", "available": list(data)}), 404
+    return jsonify(data[name])
+
+
+@app.route("/calibration")
+def calibration():
+    cam, _ = current_camera()
+    if cam is None:
+        return no_camera_response()
+    calib = cam.get_calibration()
+    if calib is None:
+        return jsonify({"error": "no calibration available for this camera"}), 404
+    return jsonify(calib)
+
+
+@app.route("/capture")
+def capture():
+    """
+    Several streams from the same moment, with metadata, in one file.
+      ?streams=rgb,depth   (default: the first sync group, or the default stream)
+      ?format=npz|zip      (default npz)
+    npz: one array per stream + "metadata" (a JSON string).
+    zip: <stream>.png per stream (16-bit PNG for uint16) + metadata.json.
+    """
+    fmt = request.args.get("format", "npz").lower()
+    if fmt not in CAPTURE_FORMATS:
+        return jsonify({"error": f"format must be one of {', '.join(CAPTURE_FORMATS)}"}), 400
+    cam, active = current_camera()
+    if cam is None:
+        return no_camera_response()
+
+    requested = [s.strip() for s in request.args.get("streams", "").split(",") if s.strip()]
+    if not requested:
+        groups = cam.sync_groups()
+        requested = list(next(iter(groups.values()))) if groups else ["default"]
+    names = []
+    for name in requested:
+        stream, _, error = lookup_stream(cam, name, active)
+        if error:
+            return error
+        if stream not in names:
+            names.append(stream)
+
+    cap, reason = cam.get_capture(names)
+    if cap is None:
+        return camera_unavailable(cam, reason if cam.health()["status"] == "ok" else None)
+
+    outputs = cam.outputs()
+    capture_time = max(cap["timestamps"].values())
+    metadata = {
+        "capture_time": capture_time,
+        "capture_seq": cap["seq"],
+        "synchronized": cap["synchronized"],
+        "sync_group": cap["group"],
+        "camera": camera_info(cam),
+        "streams": {s: {**outputs.get(s, {}),
+                        "shape": list(cap["frames"][s].shape),
+                        "dtype": str(cap["frames"][s].dtype),
+                        "timestamp": cap["timestamps"][s],
+                        "device_timestamp": cap["device_timestamps"].get(s)}
+                    for s in names},
+        "calibration": cam.get_calibration(),
+    }
+
+    try:
+        if fmt == "npz":
+            bio = io.BytesIO()
+            np.savez_compressed(bio, metadata=np.array(json.dumps(metadata)), **cap["frames"])
+            body, mimetype, filename = bio.getvalue(), "application/octet-stream", "capture.npz"
+        else:
+            bio = io.BytesIO()
+            with zipfile.ZipFile(bio, "w") as zf:
+                for s in names:
+                    ok, buf = cv2.imencode(".png", cap["frames"][s])
+                    if not ok:
+                        raise RuntimeError(f"PNG encoding failed for {s}")
+                    zf.writestr(f"{s}.png", buf.tobytes(), compress_type=zipfile.ZIP_STORED)
+                zf.writestr("metadata.json", json.dumps(metadata, indent=2),
+                            compress_type=zipfile.ZIP_DEFLATED)
+            body, mimetype, filename = bio.getvalue(), "application/zip", "capture.zip"
+    except Exception as e:
+        print(f"capture failed: {e}")
+        return jsonify({"error": str(e)}), 500
+
+    resp = frame_headers(Response(body, mimetype=mimetype), capture_time)
+    resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    resp.headers["X-Synchronized"] = "true" if cap["synchronized"] else "false"
+    return resp
 
 
 @app.route("/devices")
