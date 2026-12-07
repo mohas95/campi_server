@@ -7,6 +7,24 @@ from camera.health import HealthMixin, FRAME_TIMEOUT, STATUS_OK, STATUS_STOPPED
 
 JPEG_QUALITY = 95
 
+# Compressed *video stream* formats. OpenCV's V4L2 backend only converts single-image formats
+# (MJPG/JPEG) and raw pixel formats (YUYV, NV12, GREY, ...); it can't decode these, and
+# reading fails with e.g. "reshape: total number of matrix elements is not divisible".
+UNSUPPORTED_CODECS = {"H264", "H265", "HEVC", "AVC1", "X264", "VP80", "VP90",
+                      "MPEG", "MPG1", "MPG2", "MPG4", "M4S2", "H263", "XVID"}
+
+# Consecutive read *errors* (not just "no frame yet") after which the format is considered
+# undecodable and the camera stops instead of reconnecting forever
+MAX_DECODE_ERRORS = 10
+
+
+def is_supported_codec(codec):
+    return not codec or codec.strip().upper() not in UNSUPPORTED_CODECS
+
+
+class UnsupportedFormatError(ValueError):
+    """The camera delivers frames OpenCV can't decode. A ValueError, so /configure returns 400."""
+
 
 class V4l2Camera(HealthMixin):
     """
@@ -43,6 +61,8 @@ class V4l2Camera(HealthMixin):
 
     # ------------------------------------------------------------------ worker thread
     def update(self):
+        decode_errors = 0
+        good_since_open = False         # has this open of the device produced a frame?
         while not self.stop_event.is_set():
 
             if self.cap is None:                            # reconnecting
@@ -52,12 +72,25 @@ class V4l2Camera(HealthMixin):
                     if self._fail_and_wait(f"reopen failed: {e}"):
                         return
                     continue
+                good_since_open = False
 
             try:
                 ret, frame = self.cap.read()
             except Exception as e:
+                decode_errors += 1
+                if decode_errors == 1:
+                    print(f"[{self._label()}] read error: {e}")
+                if not good_since_open and decode_errors >= MAX_DECODE_ERRORS:
+                    # data arrives but has never once been decodable since opening: the format
+                    # is the problem, and reconnecting would give the same result
+                    self._give_up(f"frames can't be decoded ({self.codec}): {e}")
+                    return
+                # a camera that was working: treat like "no frame" (timeout -> reconnect)
                 ret, frame = False, None
-                print(f"[{self._label()}] read error: {e}")
+            else:
+                if ret:
+                    decode_errors = 0
+                    good_since_open = True
 
             if not ret:
                 with self.lock:
@@ -75,6 +108,18 @@ class V4l2Camera(HealthMixin):
                 self.frame_seq += 1
                 self._health_frame()
                 self.new_frame.notify_all()
+
+    def _give_up(self, error):
+        """Permanent failure: drop the frame, release the device, stop the worker."""
+        with self.lock:
+            self._health_fatal(error)
+            self.frame_raw = None
+            self.frame_time = None
+            self._jpg_cache = (None, None)
+            self.new_frame.notify_all()
+            cap, self.cap = self.cap, None
+        if cap is not None:
+            cap.release()
 
     def _fail_and_wait(self, error):
         """Drop the frame, release the device and wait the backoff. Returns True if stopping."""
@@ -216,6 +261,20 @@ class V4l2Camera(HealthMixin):
             self.fps = cap.get(cv2.CAP_PROP_FPS)
             self._health_opened()
 
+    def _probe_decode(self, attempts=3):
+        """Read a few frames now, so an undecodable format fails /configure immediately
+        (instead of a camera that silently never produces images). "No frame yet" is fine:
+        a slow camera is left to the reader thread."""
+        error = None
+        for _ in range(attempts):
+            try:
+                self.cap.read()
+                return
+            except Exception as e:
+                error = e
+        raise UnsupportedFormatError(
+            f"camera opened, but its {self.codec} frames can't be decoded by OpenCV: {error}")
+
     def configure(self, device=None, codec = None, width = None, height = None, fps = None):
         """Open the device and start reading. Raises if the first open fails; later failures
         are handled by reconnecting."""
@@ -225,6 +284,12 @@ class V4l2Camera(HealthMixin):
 
         if device is not None:
             self.device = device
+        if not is_supported_codec(codec):
+            with self.lock:
+                self.status = STATUS_STOPPED
+            raise UnsupportedFormatError(
+                f"codec {codec} is a compressed video stream that OpenCV's V4L2 backend can't "
+                f"decode; use MJPG or an uncompressed format such as YUYV")
         self._requested = {"codec": codec, "width": width, "height": height, "fps": fps}
         with self.lock:
             self.frame_raw = None
@@ -235,9 +300,13 @@ class V4l2Camera(HealthMixin):
 
         try:
             self._open()
+            self._probe_decode()
         except Exception:
             with self.lock:
                 self.status = STATUS_STOPPED
+                cap, self.cap = self.cap, None
+            if cap is not None:
+                cap.release()
             raise
 
         print(f"Camera Device:{self.device} Active -> codec:{self.codec}, {self.width}x{self.height} @ {self.fps:.1f} fps")

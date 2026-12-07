@@ -2,6 +2,18 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (5) — H.264 webcams
+
+### Fixed
+- **Selecting H.264 on a webcam gave an endless error loop.** OpenCV's V4L2 backend can't decode compressed video streams. Every read failed with `reshape: The total number of matrix elements is not divisible...`, logged about 20 times a second, and the camera reconnected with the same setting forever.
+  - `/devices` no longer offers H.264, H.265/HEVC, VP8/VP9 or MPEG. They are listed separately under `unsupported_formats`.
+  - `/configure` rejects them with a `400` that suggests MJPG.
+  - A saved configuration using one of them is not restored at startup; the server asks for manual configuration.
+  - `V4l2Camera` reads a few frames before `/configure` succeeds, so any other undecodable format also fails with a `400` immediately.
+  - If frames have *never* decoded since the device was opened, the camera stops with the new `health.status = "error"` instead of reconnecting forever. Decode errors on a camera that was already working are still treated as a temporary failure, which reconnects.
+  - A read error is logged once per streak instead of on every read.
+- `/video_feed` ends the stream when the camera is in `error` (nothing will arrive), instead of showing "reconnecting".
+
 ## 2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup
 
 ### Fixed

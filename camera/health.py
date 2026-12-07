@@ -18,6 +18,7 @@ BACKOFF_MAX = 30.0
 STATUS_STARTING = "starting"
 STATUS_OK = "ok"
 STATUS_RECONNECTING = "reconnecting"
+STATUS_ERROR = "error"          # permanent: retrying won't help (e.g. undecodable format)
 STATUS_STOPPED = "stopped"
 
 
@@ -63,6 +64,13 @@ class HealthMixin:
         print(f"[{self._label()}] camera failure #{self.consecutive_failures}: {error} "
               f"- reconnecting in {delay:g} s")
         return delay
+
+    def _health_fatal(self, error):
+        """Call (holding self.lock) for a failure that reconnecting can't fix."""
+        self.status = STATUS_ERROR
+        self.last_error = str(error)
+        self.last_error_time = time.time()
+        print(f"[{self._label()}] camera error, not retrying: {error}")
 
     def health(self):
         with self.lock:

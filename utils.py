@@ -5,7 +5,7 @@ import glob
 
 import depthai as dai
 from camera.depthai_camera import DepthAICamera
-from camera.v4l2_camera import V4l2Camera
+from camera.v4l2_camera import V4l2Camera, is_supported_codec
 from camera.pipelines import AVAILABLE_PIPELINES
 from camera.pipelines.allCam import ALL_CAM_PIPELINE
 
@@ -143,6 +143,8 @@ def validate_camera_config(config, available_devices):
 
         if not codec or not resolution or fps is None:
             return False
+        if not is_supported_codec(codec):
+            return False
 
         for fmt in dev_info.get("formats", []):
             if fmt.get("codec") != codec:
@@ -277,9 +279,11 @@ def list_available_devices(skip_non_device=True, active_depthai_cameras = None):
                         fps_val= float(fps_match.group(1))
                         current_res["fps"].append(fps_val)
 
+            # only offer formats OpenCV can decode; list the others separately for reference
             cameras[dev] = {
                 "device": name,
-                "formats": formats,
+                "formats": [f for f in formats if is_supported_codec(f["codec"])],
+                "unsupported_formats": [f["codec"] for f in formats if not is_supported_codec(f["codec"])],
                 "type": "v4l2"
             }
 

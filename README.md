@@ -201,6 +201,7 @@ GET /current_config
 GET /devices
 ```
 - Returns all available devices: codecs, resolutions and FPS for V4L2 cameras, pipelines and their stream names for DepthAI cameras.
+- Only formats the server can decode are listed under `formats`. Compressed video-stream formats the camera also offers (H.264, H.265, ...) are listed by name under `unsupported_formats`; see [Supported V4L2 formats](#supported-v4l2-formats).
 - DepthAI stream names are found by opening the device once; they are then cached until the server restarts.
 - Example response:
 
@@ -237,6 +238,7 @@ POST /configure
 - Stops the current camera and starts the one described in the body
 - Content-Type: application/json
 - `type` (`"v4l2"` or `"depthai"`) and `device_id` are required
+- A V4L2 `codec` that can't be decoded (e.g. `H264`) returns `400`. So does any format whose first frames fail to decode: the server reads a few frames before confirming.
 
 V4L2 camera:
 ```json
@@ -267,6 +269,14 @@ DepthAI camera (`pipeline` and `output_stream` are names from `/devices`; withou
 
 --- 
 
+## Supported V4L2 formats
+
+USB cameras are read with OpenCV's V4L2 backend, which decodes:
+- **MJPG / JPEG**: each frame is a separate JPEG image. **Recommended.** Webcams offer it at their full resolutions and frame rates, and it's cheap for a Pi.
+- **Uncompressed pixel formats** such as YUYV, UYVY, NV12, YU12 and GREY. Bandwidth-heavy, so usually limited to low resolutions or frame rates over USB.
+
+It **can't** decode compressed *video-stream* formats: H.264, H.265/HEVC, VP8/VP9, MPEG. In those, most frames only describe changes from earlier frames, so they need a video decoder, which this backend doesn't have. The server hides these formats in `/devices` and rejects them in `/configure`. If a camera's frames still turn out to be undecodable (an unusual format), the camera stops with `health.status = "error"` instead of reconnecting forever.
+
 ## Camera health and automatic reconnect
 
 OAK cameras (and USB cameras) can crash, stall or drop off USB. The server handles this without a restart:
@@ -274,7 +284,7 @@ OAK cameras (and USB cameras) can crash, stall or drop off USB. The server handl
 1. **Detect.** A camera counts as failed if the device raises an error (e.g. `X_LINK_ERROR`), or if no frame arrives for 5 s (15 s right after opening, since an OAK boots slowly).
 2. **Never serve stale frames.** On failure, the camera drops its last frames. `/raw_frame` and `/lossless_frame` return `503` with `"camera reconnecting (last error: ...)"` until it is back. Every frame they do return carries an `X-Timestamp` header, so clients can also check freshness themselves. A single DepthAI stream that stops while the others continue is treated the same way.
 3. **Reconnect.** The device is closed and reopened with the same settings (same device ID and pipeline, or the same V4L2 device, codec, resolution and fps). If reopening fails, the camera waits 1 s, 2 s, 4 s, ... up to 30 s between attempts, and keeps trying until it works or the camera is reconfigured.
-4. **Report.** `/current_config` → `health` shows `status` (`starting`, `ok`, `reconnecting`), the age of the last frame, the last error and how many times the camera has reconnected. The web page shows the status and refreshes it every 5 s. The log gets one line per failure and one when the camera recovers.
+4. **Report.** `/current_config` → `health` shows `status` (`starting`, `ok`, `reconnecting`, or `error` for a failure retrying can't fix, such as undecodable frames), the age of the last frame, the last error and how many times the camera has reconnected. The web page shows the status and refreshes it every 5 s. The log gets one line per failure and one when the camera recovers.
 
 **For capture clients:** treat `503` as "try again shortly" (retry with a delay), and don't record an image when you don't get a `200`. Optionally, compare `X-Timestamp` with the time of the request.
 

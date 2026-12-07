@@ -9,7 +9,7 @@ import depthai as dai
 
 from utils import list_available_devices, load_config_file, save_camera_config, initialize_cameras, validate_camera_config, get_pipelineinfo
 
-from camera.v4l2_camera import V4l2Camera
+from camera.v4l2_camera import V4l2Camera, is_supported_codec
 from camera.depthai_camera import DepthAICamera
 from camera.pipelines import AVAILABLE_PIPELINES
 import atexit, signal, sys
@@ -71,6 +71,10 @@ def _restore_saved_camera(config):
                         print(f"Saved camera {dev_id} not found - will keep checking (up to every "
                               f"{RESTORE_RETRY_MAX:.0f} s) until it appears or a camera is configured")
                         announced = True
+                elif config.get("type") == "v4l2" and not is_supported_codec(config.get("codec")):
+                    print(f"Saved camera uses codec {config.get('codec')}, which OpenCV can't decode; configure manually.")
+                    restore_state.update(pending=False, message=f"saved codec {config.get('codec')} is not supported; configure manually")
+                    return
                 elif not validate_camera_config(config, available):
                     print(f"Saved camera configuration doesn't match device {dev_id}; configure manually.")
                     restore_state.update(pending=False, message="saved configuration is invalid; configure manually")
@@ -152,7 +156,10 @@ def generate_frames(stream = None):
 
             seq = cam.wait_new_frame(last_seq, timeout=STREAM_WAIT_TIMEOUT, stream=current_stream)
             if seq is None:
-                if not cam.is_healthy():
+                status = cam.health()["status"]
+                if status == "error":
+                    return                              # permanent failure: nothing will come
+                if status != "ok":
                     # camera is reconnecting: keep the stream open with a placeholder frame
                     # (once per timeout). Sending something also detects viewers that left.
                     # Real frames resume by themselves when the camera is back.
