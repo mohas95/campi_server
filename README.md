@@ -382,6 +382,8 @@ curl -X POST http://campi.local:5000/pipeline/params -H 'Content-Type: applicati
 
 ## Writing a pipeline
 
+**Full guide: [docs/PIPELINES.md](docs/PIPELINES.md).** It covers a quick start, how the server uses a pipeline, every field, two complete tested examples, testing steps and common pitfalls. Summary:
+
 A pipeline is a `PipelineDefinition` (see `camera/pipeline_definition.py`) in an importable module, listed in `config/custom_pipelines.json`:
 
 ```python

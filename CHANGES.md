@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (9) — pipeline guide
+
+### Added
+- `docs/PIPELINES.md`: how to write DepthAI pipelines. It covers:
+  - a quick start (file in `custom_pipelines/`, registration in `config/custom_pipelines.json`);
+  - how the server calls `build_fn` and the transform (discovery, start, loop, reconnect);
+  - the contracts for `build_fn`, the transform return value, `outputs`, `sync_groups`, `params` and `profiles`;
+  - two complete examples (a synchronised stereo pair; a brightness monitor with a data output and a setting used in the transform);
+  - testing steps, and rules and pitfalls.
+
+  All code in the guide was run against the server: loaded from the config, configured through the API, frames, `/capture`, `/data` and profiles.
+- README links to the guide.
+
 ## 2026-12-07 (8) — sensor-size fitting, rollback on failed changes
 
 ### Fixed
