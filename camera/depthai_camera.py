@@ -149,7 +149,10 @@ class DepthAICamera(HealthMixin):
 
         if self.device:
             try:
-                self.device.close()
+                # depthai's watchdog may already have closed a lost device; don't close twice
+                is_closed = getattr(self.device, "isClosed", None)
+                if not (is_closed and is_closed()):
+                    self.device.close()
             except Exception as e:
                 print(f"[{self._label()}] device close: {e}")
             self.device = None

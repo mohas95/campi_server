@@ -1,3 +1,5 @@
+import camera    # must come first: turns off depthai's own reconnect before depthai is imported
+
 import cv2
 import numpy as np
 import os, json, time,threading, gc
@@ -37,22 +39,75 @@ def _make_placeholder_jpg(text="camera reconnecting...", size=(640, 360)):
 RECONNECTING_JPG = _make_placeholder_jpg()
 
 last_camera_config = load_config_file(CAMERA_CONFIG_PATH)
-available_devices = list_available_devices()
 
 ACTIVE_DEPTHAI_STREAMS = {}
 selected_camera = None
 
-if validate_camera_config(last_camera_config, available_devices):
-    try:
-        selected_camera, ACTIVE_DEPTHAI_STREAMS = initialize_cameras(last_camera_config)
-        print("Last configuration loaded")
-    except Exception as e:
-        print(f"Could not auto-load last camera config: {e}")
-        print("Starting without camera. Configure manually from UI.")
-        selected_camera = None
-        ACTIVE_DEPTHAI_STREAMS = {}
+# --------------------------------------------------------------------------- startup
+# The saved camera is restored in the background. If its device isn't there yet (unplugged,
+# still booting after a power cut, or the server restarted after a crash), it keeps checking,
+# so an unattended rig recovers by itself. A manual /configure cancels the wait.
+RESTORE_RETRY_START = 2.0
+RESTORE_RETRY_MAX = 30.0
+restore_cancelled = threading.Event()
+restore_state = {"pending": False, "device_id": None, "message": None}
+
+
+def _restore_saved_camera(config):
+    global selected_camera, ACTIVE_DEPTHAI_STREAMS
+    dev_id = config.get("device_id")
+    delay = RESTORE_RETRY_START
+    announced = False
+
+    while not restore_cancelled.is_set():
+        if configure_lock.acquire(blocking=False):
+            try:
+                if restore_cancelled.is_set():
+                    return
+                available = list_available_devices()
+                if dev_id not in available:
+                    restore_state["message"] = f"waiting for saved camera {dev_id} to appear"
+                    if not announced:
+                        print(f"Saved camera {dev_id} not found - will keep checking (up to every "
+                              f"{RESTORE_RETRY_MAX:.0f} s) until it appears or a camera is configured")
+                        announced = True
+                elif not validate_camera_config(config, available):
+                    print(f"Saved camera configuration doesn't match device {dev_id}; configure manually.")
+                    restore_state.update(pending=False, message="saved configuration is invalid; configure manually")
+                    return
+                else:
+                    try:
+                        cam, streams = initialize_cameras(config)
+                    except Exception as e:
+                        restore_state["message"] = f"could not start saved camera {dev_id}: {e}"
+                        print(f"Could not start saved camera {dev_id}: {e} - retrying in {delay:g} s")
+                    else:
+                        with camera_lock:
+                            selected_camera = cam
+                            ACTIVE_DEPTHAI_STREAMS.update(streams)
+                        restore_state.update(pending=False, message=None)
+                        print(f"Saved camera configuration loaded ({dev_id})")
+                        return
+            finally:
+                configure_lock.release()
+
+        restore_cancelled.wait(delay)
+        delay = min(RESTORE_RETRY_MAX, delay * 2)
+
+
+if last_camera_config.get("device_id") and last_camera_config.get("type") in ("v4l2", "depthai"):
+    restore_state.update(pending=True, device_id=last_camera_config["device_id"],
+                         message="restoring saved camera")
+    threading.Thread(target=_restore_saved_camera, args=(last_camera_config,), daemon=True).start()
 else:
-    print("Previous camera configuration invalid. Configure manually.")
+    print("No saved camera configuration. Configure from the UI.")
+
+
+def no_camera_response():
+    if restore_state["pending"]:
+        return jsonify({"error": restore_state["message"] or "restoring saved camera",
+                        "restoring": True}), 503
+    return jsonify({"error": "No camera is initialized"}), 503
 
 @atexit.register
 def cleanup():
@@ -137,7 +192,7 @@ def get_current_raw_frame(stream):
         stream = resolve_stream(cam, stream, ACTIVE_DEPTHAI_STREAMS)
 
     if cam is None:
-        return None, None, (jsonify({"error": "No camera is initialized"}), 503)
+        return None, None, no_camera_response()
 
     frame, captured = cam.get_latest(stream=stream)
     if frame is None:
@@ -179,7 +234,7 @@ def video_feed():
                             "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                             "Pragma": "no-cache"})
     else:
-        return jsonify({"error":"No camera is initialized"}), 503
+        return no_camera_response()
 
 @app.route("/lossless_frame")
 def lossless_frame():
@@ -244,6 +299,9 @@ def configure():
     if not configure_lock.acquire(blocking=False):
         return jsonify({"error": "another configuration change is in progress"}), 409
 
+    restore_cancelled.set()                 # a manual choice wins over the saved camera
+    restore_state.update(pending=False, message=None)
+
     try:
         # detach the old camera first: streams see the change and end, other requests get
         # "no camera" instead of a camera that is being torn down
@@ -298,7 +356,7 @@ def info():
         return config
 
     else:
-        return jsonify({"error":"No camera is initialized"}), 503
+        return no_camera_response()
 
 
 

@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup
+
+### Fixed
+- **Unplugging an OAK crashed the whole server** (segmentation fault in `dai::DeviceBase::closeImpl` → `DeviceGate::getState`). depthai v3's built-in automatic reconnect ran in its own thread and closed the device at the same moment as our reconnect. `camera/__init__.py` now sets `DEPTHAI_RECONNECT_TIMEOUT=0` (depthai's documented switch) before depthai is imported, so our reconnect is the only one. `app.py` imports `camera` first to guarantee the order.
+- `DepthAICamera` no longer calls `close()` on a device that depthai's watchdog has already closed (checks `isClosed()`).
+
+### Added
+- **Saved camera restored in the background at startup, with retries.** Before, if the saved camera wasn't connected when the server started (Pi rebooted, OAK still booting, server restarted after a crash), the server printed "Previous camera configuration invalid" and ran with no camera until someone configured it by hand. Now it keeps checking (2 s, slowing to 30 s) and starts the camera when it appears. Frame endpoints return `503` with `"waiting for saved camera <id> to appear"` while it waits. A manual `/configure` cancels the wait. If the device is present but no longer supports the saved settings, the server stops waiting and asks for manual configuration.
+- `RestartSec=5` in both service files, so systemd brings the server back 5 s after a crash.
+
 ## 2026-12-07 (3) — requirements
 
 ### Changed

@@ -280,6 +280,12 @@ OAK cameras (and USB cameras) can crash, stall or drop off USB. The server handl
 
 The timings live in `camera/health.py` (`FRAME_TIMEOUT`, `STARTUP_TIMEOUT`, `BACKOFF_START`, `BACKOFF_MAX`).
 
+**Saved camera at startup.** The last working configuration (`config/last_camera_config.json`) is restored in the background when the server starts. If that camera isn't connected yet (unplugged, still booting after a power cut, or the server restarted after a crash), the server keeps checking (every 2 s, slowing to every 30 s) and starts it as soon as it appears. Meanwhile frame endpoints return `503` with `"waiting for saved camera <id> to appear"`. Configuring a camera manually cancels the wait.
+
+**depthai's own reconnect is turned off.** depthai v3 has a built-in reconnect that races with this one: when an OAK is unplugged, both try to close the device at once and depthai crashes with a segmentation fault, killing the server. `camera/__init__.py` sets `DEPTHAI_RECONNECT_TIMEOUT=0` before depthai is imported. Keep `import camera` as the first import in `app.py`.
+
+**If the process crashes anyway.** A crash inside a native driver (depthai's C++ code, for example) can't be caught by Python and ends the process. Run the server under Gunicorn and systemd rather than `python3 app.py`. Gunicorn starts a new worker when one dies, and systemd restarts the service (`Restart=always`, `RestartSec=5`). In both cases, the saved camera is restored as soon as the device is available.
+
 ## Change log
 
 See [CHANGES.md](CHANGES.md).
