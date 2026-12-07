@@ -45,6 +45,31 @@
                 font-family: monospace;
             }
 
+            /* Pipeline settings */
+            .params {
+                width: 90%;
+                max-width: 800px;
+                margin: 1em auto 0;
+                border: 1px solid #ddd;
+                border-radius: 6px;
+                padding: 0.6em 1em 0.8em;
+                font-size: 0.9em;
+            }
+            .params h3 { margin: 0.2em 0 0.4em; font-size: 1em; }
+            .params h4 { margin: 0.8em 0 0.3em; font-size: 0.9em; color: #555; }
+            .params .note { color: #666; font-size: 0.85em; }
+            .param-row {
+                display: grid;
+                grid-template-columns: 13em 9em 1fr;
+                gap: 0.6em;
+                align-items: center;
+                margin: 0.25em 0;
+            }
+            .param-row .desc { color: #777; font-size: 0.85em; }
+            .param-row .live { color: #2a7; font-weight: bold; margin-right: 0.3em; }
+            .params .actions { margin-top: 0.7em; display: flex; gap: 0.6em; align-items: center; }
+            #params_message { font-family: monospace; font-size: 0.85em; }
+
             /* Wifi Styling */
             #wifi_section {
                 width: 90%;
@@ -154,6 +179,22 @@
 
         </div>
 
+        <div id="params_panel" class="params" style="display:none">
+            <h3 id="params_title">Pipeline settings</h3>
+            <div class="note" id="params_note"></div>
+            <div class="param-row">
+                <label for="params_profile">Profile</label>
+                <select id="params_profile"></select>
+                <span class="desc">a preset; adjust individual settings below</span>
+            </div>
+            <div id="params_fields"></div>
+            <div class="actions">
+                <button id="params_apply" onclick="applySettings()">Apply settings</button>
+                <button onclick="resetParamsToProfile()">Reset to profile</button>
+                <span id="params_message"></span>
+            </div>
+        </div>
+
         <h2>Wi-Fi Configuration</h2>
         <form id="wifi_form" action="{{ url_for('configure_wifi') }}" method="POST">
             <div id="current_ssid" style="margin-top: 10px; font-weight: bold;">Connected to: <span id="current_ssid">Loading...</span></div>
@@ -178,6 +219,215 @@
 
         <script>
             let devices={};
+            let pipelineSpecs = {};      // from /pipelines
+            let currentCfg = null;       // from /current_config
+            let paramsFor = null;        // pipeline the settings panel currently shows
+
+            async function loadPipelines(){
+                try {
+                    const res = await fetch("/pipelines");
+                    pipelineSpecs = await res.json();
+                } catch (e) { pipelineSpecs = {}; }
+            }
+
+            function isRunning(devID, pipelineName){
+                return currentCfg && !currentCfg.error && currentCfg.type === "depthai"
+                    && currentCfg.device_id === devID && currentCfg.pipeline === pipelineName;
+            }
+
+            function profileValues(spec, profileName){
+                const values = {};
+                for (const [name, p] of Object.entries(spec.params)) values[name] = p.default;
+                if (profileName && spec.profiles[profileName]) Object.assign(values, spec.profiles[profileName]);
+                return values;
+            }
+
+            function renderParams(pipelineName, values, running){
+                const panel = document.getElementById("params_panel");
+                const spec = pipelineSpecs[pipelineName];
+                paramsFor = pipelineName;
+                if (!spec || Object.keys(spec.params).length === 0){
+                    panel.style.display = "none";
+                    return;
+                }
+                panel.style.display = "";
+                document.getElementById("params_title").textContent = `Pipeline settings: ${pipelineName}`;
+                document.getElementById("params_note").textContent = running
+                    ? "Values of the running pipeline. Apply settings changes them (live settings apply instantly; others restart the pipeline for a few seconds)."
+                    : "Not running yet: these settings are used when you press Configure.";
+                document.getElementById("params_apply").style.display = running ? "" : "none";
+                document.getElementById("params_message").textContent = "";
+
+                const profileSel = document.getElementById("params_profile");
+                profileSel.innerHTML = "";
+                const custom = document.createElement("option");
+                custom.value = ""; custom.textContent = "(custom)";
+                profileSel.appendChild(custom);
+                for (const name of Object.keys(spec.profiles)){
+                    const opt = document.createElement("option");
+                    opt.value = name; opt.textContent = name;
+                    profileSel.appendChild(opt);
+                }
+                profileSel.onchange = () => {
+                    if (profileSel.value) fillParams(spec, profileValues(spec, profileSel.value));
+                };
+
+                const fields = document.getElementById("params_fields");
+                fields.innerHTML = "";
+                // declaration order, then grouped by heading (first appearance order)
+                const order = spec.param_order || Object.keys(spec.params);
+                const groups = [];
+                for (const name of order){
+                    const g = spec.params[name].group || "";
+                    if (!groups.includes(g)) groups.push(g);
+                }
+                const ordered = groups.flatMap(g => order.filter(n => (spec.params[n].group || "") === g));
+                let lastGroup = null;
+                for (const name of ordered){
+                    const p = spec.params[name];
+                    if (p.group && p.group !== lastGroup){
+                        const h = document.createElement("h4");
+                        h.textContent = p.group;
+                        fields.appendChild(h);
+                        lastGroup = p.group;
+                    }
+                    const row = document.createElement("div");
+                    row.className = "param-row";
+
+                    const label = document.createElement("label");
+                    label.textContent = name;
+                    label.htmlFor = `param_${name}`;
+
+                    let input;
+                    if (p.type === "bool"){
+                        input = document.createElement("input");
+                        input.type = "checkbox";
+                    } else if (p.type === "choice" || p.type === "size"){
+                        input = document.createElement("select");
+                        for (const c of (p.choices || [])){
+                            const opt = document.createElement("option");
+                            opt.value = c; opt.textContent = c;
+                            input.appendChild(opt);
+                        }
+                    } else {
+                        input = document.createElement("input");
+                        input.type = "number";
+                        if (p.min !== undefined) input.min = p.min;
+                        if (p.max !== undefined) input.max = p.max;
+                        input.step = p.type === "float" ? "any" : "1";
+                    }
+                    input.id = `param_${name}`;
+                    input.dataset.param = name;
+                    input.dataset.type = p.type;
+                    input.addEventListener("change", () => {
+                        // editing a value means the settings may no longer match the profile
+                        profileSel.value = matchingProfile(spec, collectParams()) || "";
+                    });
+
+                    const desc = document.createElement("span");
+                    desc.className = "desc";
+                    if (p.live){
+                        const tag = document.createElement("span");
+                        tag.className = "live"; tag.textContent = "live ";
+                        tag.title = "applies instantly, without restarting the pipeline";
+                        desc.appendChild(tag);
+                    }
+                    const range = (p.min !== undefined || p.max !== undefined) ? ` [${p.min ?? ""}..${p.max ?? ""}]` : "";
+                    desc.appendChild(document.createTextNode((p.description || "") + range));
+
+                    row.appendChild(label); row.appendChild(input); row.appendChild(desc);
+                    fields.appendChild(row);
+                }
+                fillParams(spec, values);
+            }
+
+            function fillParams(spec, values){
+                for (const [name, p] of Object.entries(spec.params)){
+                    const input = document.getElementById(`param_${name}`);
+                    if (!input) continue;
+                    const v = values[name];
+                    if (p.type === "bool") input.checked = !!v;
+                    else input.value = v;
+                }
+                document.getElementById("params_profile").value = matchingProfile(spec, values) || "";
+            }
+
+            function collectParams(){
+                const values = {};
+                document.querySelectorAll("#params_fields [data-param]").forEach(input => {
+                    const t = input.dataset.type;
+                    let v;
+                    if (t === "bool") v = input.checked;
+                    else if (t === "int") v = parseInt(input.value, 10);
+                    else if (t === "float") v = parseFloat(input.value);
+                    else v = input.value;
+                    values[input.dataset.param] = v;
+                });
+                return values;
+            }
+
+            function matchingProfile(spec, values){
+                for (const [name, preset] of Object.entries(spec.profiles)){
+                    if (Object.entries(preset).every(([k, v]) => values[k] === v)) return name;
+                }
+                return null;
+            }
+
+            function resetParamsToProfile(){
+                const spec = pipelineSpecs[paramsFor];
+                if (!spec) return;
+                const name = document.getElementById("params_profile").value || spec.default_profile;
+                fillParams(spec, profileValues(spec, name));
+            }
+
+            function showParamsForSelection(){
+                const [devID, devInfo] = getSelectedDeviceInfo();
+                if (!devInfo || devInfo.type !== "depthai"){
+                    document.getElementById("params_panel").style.display = "none";
+                    return;
+                }
+                const pipelineName = document.getElementById("codec_or_pipeline").value;
+                if (!pipelineName){
+                    document.getElementById("params_panel").style.display = "none";
+                    return;
+                }
+                const spec = pipelineSpecs[pipelineName];
+                if (!spec) { document.getElementById("params_panel").style.display = "none"; return; }
+                const running = isRunning(devID, pipelineName);
+                const values = running ? currentCfg.params : profileValues(spec, spec.default_profile);
+                renderParams(pipelineName, values, running);
+            }
+
+            async function applySettings(){
+                const msg = document.getElementById("params_message");
+                msg.textContent = "applying...";
+                const body = {params: collectParams()};
+                let res, out;
+                try {
+                    res = await fetch("/pipeline/params", {
+                        method: "POST", headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify(body)});
+                    out = await res.json();
+                } catch (e) { msg.textContent = `failed: ${e}`; return; }
+                if (!res.ok){
+                    msg.textContent = `error: ${out.error || res.status}`;
+                    return;
+                }
+                if (out.applied === "restart"){
+                    msg.textContent = "applied (pipeline restarted)";
+                    const img = document.getElementById("video");
+                    img.src = img.src.split("?")[0] + "?" + new Date().getTime() + streamQuery();
+                } else if (out.applied === "live"){
+                    msg.textContent = "applied instantly";
+                } else {
+                    msg.textContent = "no changes";
+                }
+                await refreshConfig();
+            }
+
+            function streamQuery(){
+                return currentCfg && currentCfg.selected_stream ? `&stream=${encodeURIComponent(currentCfg.selected_stream)}` : "";
+            }
 
             async function loadDevices(){
                 const res = await fetch("/devices");
@@ -234,6 +484,7 @@
                 }
 
                 if(devInfo.type === "v4l2"){
+                    document.getElementById("params_panel").style.display = "none";
                     codec_or_pipelineSel.style.display = "";
                     resSel.style.display = "";
                     fpsSel.style.display = "";
@@ -325,6 +576,8 @@
                     opt.textContent = streamName;
                     streamSel.appendChild(opt);
                 });
+
+                showParamsForSelection();
             }
 
             function updateFPS() {
@@ -374,6 +627,9 @@
                 else if (devInfo.type === "depthai") {
                     payload.pipeline = document.getElementById("codec_or_pipeline").value;
                     payload.output_stream = document.getElementById("resolution_or_stream").value;
+                    if (paramsFor === payload.pipeline && document.getElementById("params_panel").style.display !== "none") {
+                        payload.params = collectParams();
+                    }
                 }
 
                 const res = await fetch("/configure", {
@@ -391,7 +647,8 @@
                 const img = document.getElementById("video");
                 img.src = "{{ url_for('video_feed') }}" + "?" + new Date().getTime();
 
-                refreshConfig();
+                await refreshConfig();
+                showParamsForSelection();
             }
 
             setInterval(() => refreshConfig().catch(() => {}), 5000);   // keep camera status current
@@ -399,6 +656,7 @@
             async function refreshConfig() {
                 const res = await fetch("/current_config");
                 const cfg = await res.json();
+                currentCfg = cfg;
 
                 if (!res.ok || cfg.error) {
                     document.getElementById("current-config").textContent =
@@ -501,8 +759,15 @@
             }            
 
             // Initialization
-            loadDevices();
-            refreshConfig();
+            (async () => {
+                await loadPipelines();
+                await refreshConfig();
+                await loadDevices();
+                // show the running pipeline's settings straight away
+                if (currentCfg && currentCfg.type === "depthai" && currentCfg.params && pipelineSpecs[currentCfg.pipeline]) {
+                    renderParams(currentCfg.pipeline, currentCfg.params, true);
+                }
+            })();
             scanWiFi();
             getCurrentWiFi();
 

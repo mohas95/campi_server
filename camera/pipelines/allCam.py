@@ -89,9 +89,11 @@ ALL_CAM_PIPELINE = PipelineDefinition(
     build_fn=build_all_cam_pipeline,
     output_meta_fn=all_cam_output_meta,
     runtime_transform_fn=default_imgframe_transform,
-    default_build_params={
-        "size":(1280,800),
-        "fps":20
+    params={
+        "size": {"type": "size", "default": "1280x800",
+                 "choices": ["640x400", "1280x720", "1280x800", "1920x1080"],
+                 "description": "output size of every camera module"},
+        "fps": {"type": "int", "default": 20, "min": 1, "max": 60, "description": "frames per second"},
     },
     default_transform_params={}
 )

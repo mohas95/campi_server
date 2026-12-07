@@ -2,6 +2,37 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (7) — pipeline settings
+
+### Added
+- **Pipeline settings.** A `PipelineDefinition` can declare `params`, `profiles` and `default_profile`. Each param declares:
+  - type (`int`, `float`, `bool`, `choice`, `size`), default, limits/choices, description and group;
+  - `live` if it applies without a restart.
+
+  Values are validated and type-converted, and passed to `build_fn`; sizes arrive as `(w, h)` tuples.
+- `GET /pipelines`, `GET /pipelines/<name>`: every pipeline's settings, profiles and sync groups (with `param_order`, since Flask sorts JSON keys).
+- `/configure` accepts `params` and `profile` for DepthAI cameras. They are validated *before* the running camera is stopped, so a bad value no longer leaves you with no camera.
+- `GET`/`POST /pipeline/params`: read or change the running pipeline's settings. Unspecified settings keep their current value. Changes to `live` settings apply instantly; anything else restarts the pipeline with the same device and stream.
+- `/current_config` shows `params` and the matching `profile` (`null` = custom). The effective values are saved with the camera configuration and restored after a restart or crash.
+- **Web page settings panel**, generated from the declarations:
+  - grouped inputs with descriptions and ranges;
+  - a profile dropdown (shows *(custom)* once edited) and "Reset to profile";
+  - "Apply settings" for the running pipeline (reports *applied instantly* or *pipeline restarted*);
+  - the settings are also sent with Configure.
+- `rgbd` settings and profiles:
+  - `near` (default; 400p + extended disparity, ~20 cm minimum, display 150–1000 mm) and `far` (800p + subpixel, ~70 cm minimum, display 500–6000 mm);
+  - new `subpixel` and `mono_resolution` settings;
+  - the display range (`depth_display_min_mm` / `depth_display_max_mm`) is live.
+- `allCam` settings: `size`, `fps`.
+- `?range=min,max` or `?range=auto` on `jpg` frames and on `/streams/<name>/video` and `/video_feed`: per-request depth colour scale.
+
+### Fixed
+- The `rgbd` depth preview looked like it couldn't see past 1 m: its colour scale stopped at 1000 mm, so everything further was the same dark blue. The real values were never clamped. The scale is now adjustable (live setting, `far` profile, `?range=`), and the `far` profile also improves depth at range.
+
+### Changed
+- `PipelineDefinition.build(pipeline, device, params)` takes the resolved settings; `default_build_params` still works for pipelines without declared settings.
+- A saved configuration with invalid settings is reported once at startup ("saved configuration is invalid: …") instead of being retried forever.
+
 ## 2026-12-07 (6) — data API and RGB + depth pipeline
 
 ### Added

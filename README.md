@@ -280,11 +280,15 @@ General endpoints that work the same for every camera and pipeline. They describ
 | `GET /streams` | The running camera's streams with metadata, its sync groups, the default stream and health |
 | `GET /streams/<name>/frame?format=png\|raw\|jpg\|npy` | Latest frame of one stream (default `png`). `X-Timestamp` and `X-Stream` headers; `raw` adds `X-Height`, `X-Width`, `X-Channels`, `X-Dtype` |
 | `GET /streams/<name>/video` | Live MJPEG stream of one stream |
+| `GET /pipelines`, `GET /pipelines/<name>` | Available DepthAI pipelines with their settings and profiles |
+| `GET`/`POST /pipeline/params` | The running pipeline's settings; change them (see [Pipeline settings](#pipeline-settings)) |
 | `GET /capture?streams=a,b&format=npz\|zip` | Several streams from the same moment, plus metadata, in one file |
 | `GET /calibration` | Lens calibration per stream (intrinsics at the stream's resolution, distortion, stereo baseline); `404` for cameras without calibration |
 | `GET /data`, `GET /data/<name>` | Latest non-image outputs as JSON: `{"value": ..., "time": unix seconds}` |
 
 `<name>` can be `default`: the stream selected in `/configure` for DepthAI, or the only stream (`image`) for a webcam. Unknown streams return `404` with the available names.
+
+**Display range.** `jpg` frames and `/video` (also `/video_feed`) accept `?range=min,max` (e.g. `?range=200,5000`) or `?range=auto` (fit each frame) to override a depth stream's colour scale for that request only.
 
 **Formats.** `png` is lossless, and 16-bit data (depth in mm) stays 16-bit. `raw` is the bytes plus shape headers. `npy` is a NumPy file. `jpg` is for viewing only: depth is colour-coded on the stream's fixed `range` (near = red, far = blue, no data = black), and `/video` does the same.
 
@@ -332,8 +336,45 @@ For OAK cameras with a stereo pair (OAK-D, OAK-D Pro). Select pipeline `rgbd` in
 - Sync group `rgbd`: `/capture` returns both from the same moment, with the RGB camera's calibration. The aligned depth uses the same intrinsics as `rgb`.
 - Built like Luxonis' DepthAI v3 depth-align example: stereo at 640×400 with extended disparity, depth aligned with `StereoDepth.inputAlignTo` (RVC2) or `ImageAlign` (RVC4), paired by a Sync node.
 - **Minimum distance: about 20 cm** (OAK-D Pro at 400P with extended disparity). Anything closer to the camera returns 0. For plants on a board, keep the camera high enough that the tallest leaf stays beyond about 20 cm.
-- Build parameters (`camera/pipelines/rgbd.py`, `default_build_params`): `rgb_size`, `fps` (10), `depth_range_mm` (display range, 150–1000), `extended_disparity`, `left_right_check`, `ir_projector` (0–1, off by default; the OAK-D Pro's IR dot pattern helps depth on plain surfaces).
+- **Profiles:**
+
+  | Profile | Stereo | Min distance (OAK-D Pro) | Best for | Display range |
+  |---|---|---|---|---|
+  | `near` (default) | 640×400 + extended disparity | ~20 cm | the plant rig, close objects | 150–1000 mm |
+  | `far` | 1280×800 + subpixel | ~70 cm | rooms, objects beyond ~1 m | 500–6000 mm |
+
+- **Settings:** `rgb_size` (640x480 / 1280x960), `fps` (1–30), `mono_resolution` (400p / 800p), `extended_disparity`, `subpixel`, `left_right_check`, `ir_projector` (0–1, off by default; the OAK-D Pro's IR dot pattern helps depth on plain surfaces), `depth_display_min_mm` / `depth_display_max_mm` (live). See `GET /pipelines/rgbd` for limits and descriptions.
 - It's listed in `config/custom_pipelines.default.json`. **If you have your own `config/custom_pipelines.json`, add** `"RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE"` to it, since that file replaces the default list.
+
+## Pipeline settings
+
+DepthAI pipelines declare their settings: type, limits, default, description, and whether a change is **live**. They can also declare **profiles**, named presets such as `near` and `far`. The web page builds its settings panel from these declarations, and the same settings are available through the API.
+
+**In the web page:** select an OAK and a pipeline. The *Pipeline settings* panel shows each setting with its description and range:
+- Pick a **profile** to fill in its values, then adjust any setting (the profile shows *(custom)* once values differ).
+- If the pipeline is running, **Apply settings** changes it straight away. Settings marked **live** (e.g. the depth display range) apply instantly. Others restart the pipeline, so the video pauses for a few seconds.
+- For a pipeline that isn't running yet, the settings are used when you press **Configure**.
+
+**Through the API:**
+```bash
+# what can be set
+curl http://campi.local:5000/pipelines/rgbd
+
+# start with a profile and some overrides
+curl -X POST http://campi.local:5000/configure -H 'Content-Type: application/json' \
+  -d '{"type":"depthai","device_id":"<id>","pipeline":"rgbd","output_stream":"depth","profile":"far","params":{"fps":15}}'
+
+# change the running pipeline (unspecified settings keep their current values)
+curl -X POST http://campi.local:5000/pipeline/params -H 'Content-Type: application/json' \
+  -d '{"params":{"depth_display_max_mm":3000}}'          # live -> {"applied": "live"}
+curl -X POST http://campi.local:5000/pipeline/params -H 'Content-Type: application/json' \
+  -d '{"profile":"near"}'                                 # -> {"applied": "restart"}
+```
+- Order of precedence: declared defaults < current values (`/pipeline/params` only) < profile < explicit `params`.
+- Invalid values (unknown setting, out of range, wrong type, unknown profile) return `400` with the reason, and the running camera is **not** touched.
+- `/current_config` and `GET /pipeline/params` show the values in effect and the matching profile (`null` = custom).
+- The values in effect are saved with the camera configuration, so a restart (or an automatic restore after a crash) uses the same settings.
+- Webcams have no pipeline settings. Their codec, resolution and fps are set in `/configure` as before.
 
 ## Writing a pipeline
 
@@ -346,8 +387,17 @@ MY_PIPELINE = PipelineDefinition(
     runtime_transform_fn=transform,  # (output_queues) -> {"img_out": {...}, "data": {...}, "timestamps": {...}} or None
     outputs={"rgb": {"kind": "color", "dtype": "uint8", "calibration": "CAM_A"}},  # or a function(output_queues)
     sync_groups={"main": ["rgb"]},   # streams returned together by /capture
+    params={                         # settings: web page form + /configure "params" + /pipeline/params
+        "fps": {"type": "int", "default": 10, "min": 1, "max": 30, "description": "frames per second"},
+        "size": {"type": "size", "default": "1280x800", "choices": ["640x400", "1280x800"]},
+        "colour_max": {"type": "int", "default": 1000, "live": True, "group": "Display"},
+    },
+    profiles={"fast": {"fps": 30, "size": "640x400"}},
+    default_profile=None,
 )
 ```
+- Parameter types: `int`, `float` (with `min`/`max`), `bool`, `choice` (`choices`), `size` (`"WxH"`, passed to `build_fn` as a `(w, h)` tuple). Values arrive in `build_fn` as keyword arguments.
+- `live: True` means the setting only affects metadata (e.g. a display range) and is applied without restarting. An `outputs` function taking `(output_queues, params)` receives the current values.
 - `img_out` frames appear as streams, and `data` values appear under `/data`.
 - Streams of a sync group must be returned **in the same `transform` call** (e.g. read from one `dai.node.Sync` message group).
 - No server changes are needed.

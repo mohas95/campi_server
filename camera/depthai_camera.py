@@ -25,7 +25,7 @@ class DepthAICamera(HealthMixin):
     backoff, until it works again. See camera/health.py.
     """
 
-    def __init__(self, device_id=None, pipeline_builder = ALL_CAM_PIPELINE):
+    def __init__(self, device_id=None, pipeline_builder = ALL_CAM_PIPELINE, params=None, profile=None):
 
         self.device_id = device_id
         self.device_info = None
@@ -45,6 +45,8 @@ class DepthAICamera(HealthMixin):
         self._outputs = {}                  # stream -> metadata, from the pipeline definition
         self._calibration = None            # dai.CalibrationHandler, read once per open
         self._stream_list = []
+        self.params = {}                    # effective pipeline parameters (API form)
+        self.profile = None
 
         self.thread = None
         self.stop_event = threading.Event()
@@ -54,7 +56,7 @@ class DepthAICamera(HealthMixin):
         self._hw_lock = threading.Lock()    # open/close of the device never overlap
         self._health_init()
 
-        self.configure(device_id, pipeline_builder)
+        self.configure(device_id, pipeline_builder, params, profile)
 
 
     # ------------------------------------------------------------------ config / info
@@ -66,6 +68,8 @@ class DepthAICamera(HealthMixin):
                    **self._device_details,
                    "pipeline":self.pipeline_builder.name,
                    "output_streams": self._stream_names_locked(),
+                   "params": dict(self.params),
+                   "profile": self.pipeline_builder.matching_profile(self.params),
                    }
         out["health"] = self.health()
         return out
@@ -95,17 +99,35 @@ class DepthAICamera(HealthMixin):
         names = self.stream_names()
         return names[0] if names else None
 
+    def update_live_params(self, values):
+        """Apply parameters marked "live" (display/metadata only) without restarting the
+        pipeline. `values` must already be validated (resolve_params)."""
+        live = self.pipeline_builder.live_params()
+        unexpected = [k for k in values if k not in live]
+        if unexpected:
+            raise ValueError(f"not live parameters: {', '.join(unexpected)}")
+        with self.lock:
+            self.params.update(values)
+            if self.queues:
+                self._outputs = self.pipeline_builder.get_outputs(self.queues, self.params)
+            self._jpg_cache = {}                # previews must use the new display settings
+
 
     # ------------------------------------------------------------------ device lifecycle
-    def configure(self,device_id=None, pipeline_builder=None):
-        """Open the device and start reading. Raises if the first open fails (nothing is left
-        running in that case); later failures are handled by reconnecting."""
+    def configure(self,device_id=None, pipeline_builder=None, params=None, profile=None):
+        """Open the device and start reading. Raises ValueError for invalid parameters and
+        other exceptions if the first open fails (nothing is left running in either case);
+        later failures are handled by reconnecting."""
+
+        builder = pipeline_builder or ALL_CAM_PIPELINE
+        resolved, used_profile = builder.resolve_params(params, profile)   # validate first
 
         self.stop()
 
         self.device_id = device_id
         self.device_info = dai.DeviceInfo(device_id) if device_id else None
-        self.pipeline_builder = pipeline_builder or ALL_CAM_PIPELINE
+        self.pipeline_builder = builder
+        self.params, self.profile = resolved, used_profile
         self._stream_list = []
 
         with self.lock:
@@ -135,10 +157,10 @@ class DepthAICamera(HealthMixin):
             self.device = dai.Device(self.device_info) if self.device_info else dai.Device()
             try:
                 self.pipeline = dai.Pipeline(self.device)
-                self.queues = self.pipeline_builder.build(self.pipeline, self.device)
+                self.queues = self.pipeline_builder.build(self.pipeline, self.device, self.params)
                 self.pipeline.start()
                 details = self._read_device_details()
-                outputs = self.pipeline_builder.get_outputs(self.queues)
+                outputs = self.pipeline_builder.get_outputs(self.queues, self.params)
                 try:
                     calibration = self.device.readCalibration()
                 except Exception as e:
@@ -297,7 +319,9 @@ class DepthAICamera(HealthMixin):
             return seq if seq > last_seq else None
 
 
-    def get_jpg_frame(self, stream=None):
+    def get_jpg_frame(self, stream=None, display_range=None):
+        """JPEG of the latest frame. display_range overrides the stream's colour range for
+        depth-like streams: [min, max], or "auto" (fit each frame). Overrides aren't cached."""
         with self.lock:
             name = self._resolve_stream(stream)
             if not self._fresh(name):
@@ -305,9 +329,14 @@ class DepthAICamera(HealthMixin):
             frame = self.latest_frames.get(name)
             seq = self.frame_seq.get(name, 0)
             cached_seq, cached_jpg = self._jpg_cache.get(name, (None, None))
+            meta = dict(self._outputs.get(name, {}))
 
         if frame is None:
             return None
+        if display_range is not None:
+            meta["range"] = None if display_range == "auto" else list(display_range)
+            ok, buffer = cv2.imencode('.jpg', to_display(frame, meta), [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+            return buffer.tobytes() if ok else None
         if cached_seq == seq:
             return cached_jpg
 

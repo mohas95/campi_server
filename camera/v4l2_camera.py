@@ -211,7 +211,7 @@ class V4l2Camera(HealthMixin):
             return self.frame_seq
 
 
-    def get_jpg_frame(self, stream=None):
+    def get_jpg_frame(self, stream=None, display_range=None):
         with self.lock:
             if not self._fresh():
                 return None

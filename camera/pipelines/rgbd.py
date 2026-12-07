@@ -13,8 +13,12 @@ Streams
 Sync group
     rgbd   [rgb, depth] - returned together by /capture
 
-Minimum distance (OAK-D Pro, 400P + extended disparity): about 20 cm. Anything closer to the
-camera has no depth (0). Mono cameras are fixed-focus from about 19.6 cm.
+Settings (see PARAMS) and two profiles:
+    near (default)  stereo 640x400 + extended disparity: minimum distance about 20 cm on an
+                    OAK-D Pro. Best for the plant rig; far surfaces get coarse/patchy.
+    far             stereo 1280x800 + subpixel: minimum distance about 70 cm, finer depth steps
+                    and better coverage at range (metres).
+Anything closer than the minimum distance has no depth (0).
 """
 
 from datetime import timedelta
@@ -24,15 +28,20 @@ import depthai as dai
 from camera.pipeline_definition import PipelineDefinition
 
 
-def build_rgbd(pipeline, device, rgb_size=(1280, 960), mono_size=(640, 400), fps=10,
-               extended_disparity=True, left_right_check=True, ir_projector=0.0,
-               depth_range_mm=(150, 1000)):
+MONO_SIZES = {"400p": (640, 400), "800p": (1280, 800)}
+
+
+def build_rgbd(pipeline, device, rgb_size=(1280, 960), mono_resolution="400p", fps=10,
+               extended_disparity=True, subpixel=False, left_right_check=True, ir_projector=0.0,
+               depth_display_min_mm=150, depth_display_max_mm=1000, **_ignored):
+    mono_size = MONO_SIZES[mono_resolution]
     cam_rgb = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A)
     left = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_B)
     right = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_C)
 
     stereo = pipeline.create(dai.node.StereoDepth)
     stereo.setExtendedDisparity(extended_disparity)
+    stereo.setSubpixel(subpixel)
     stereo.setLeftRightCheck(left_right_check)
 
     sync = pipeline.create(dai.node.Sync)
@@ -62,8 +71,8 @@ def build_rgbd(pipeline, device, rgb_size=(1280, 960), mono_size=(640, 400), fps
 
     return {
         "sync": sync.out.createOutputQueue(),
-        "_settings": {"rgb_size": tuple(rgb_size), "depth_range_mm": tuple(depth_range_mm),
-                      "fps": fps, "mono_size": tuple(mono_size)},
+        "_settings": {"rgb_size": tuple(rgb_size), "fps": fps, "mono_size": tuple(mono_size),
+                      "depth_range_mm": (depth_display_min_mm, depth_display_max_mm)},
     }
 
 
@@ -80,10 +89,13 @@ def rgbd_transform(output_queues):
     }
 
 
-def rgbd_outputs(output_queues):
+def rgbd_outputs(output_queues, params=None):
     s = (output_queues or {}).get("_settings", {})
     w, h = s.get("rgb_size", (1280, 960))
     lo, hi = s.get("depth_range_mm", (150, 1000))
+    if params:      # live parameters (display range) override what the pipeline was built with
+        lo = params.get("depth_display_min_mm", lo)
+        hi = params.get("depth_display_max_mm", hi)
     return {
         "rgb": {"kind": "color", "dtype": "uint8", "channels": 3, "width": w, "height": h,
                 "calibration": "CAM_A", "undistorted": True,
@@ -95,6 +107,40 @@ def rgbd_outputs(output_queues):
     }
 
 
+PARAMS = {
+    "rgb_size": {"type": "size", "default": "1280x960", "choices": ["640x480", "1280x960"],
+                 "group": "Image", "description": "colour image size; depth is aligned to it"},
+    "fps": {"type": "int", "default": 10, "min": 1, "max": 30, "group": "Image",
+            "description": "frames per second"},
+    "mono_resolution": {"type": "choice", "default": "400p", "choices": ["400p", "800p"],
+                        "group": "Depth",
+                        "description": "stereo camera resolution: 400p reaches closer (min ~20 cm with "
+                                       "extended disparity), 800p is finer at range (min ~70 cm)"},
+    "extended_disparity": {"type": "bool", "default": True, "group": "Depth",
+                           "description": "halves the minimum distance"},
+    "subpixel": {"type": "bool", "default": False, "group": "Depth",
+                 "description": "finer depth steps, better at long range"},
+    "left_right_check": {"type": "bool", "default": True, "group": "Depth",
+                         "description": "removes wrong matches at object edges"},
+    "ir_projector": {"type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "group": "Depth",
+                     "description": "IR dot projector intensity (OAK-D Pro): texture for plain "
+                                    "surfaces; 0 = off"},
+    "depth_display_min_mm": {"type": "int", "default": 150, "min": 0, "max": 20000, "live": True,
+                             "group": "Display",
+                             "description": "near end of the depth colour scale (red)"},
+    "depth_display_max_mm": {"type": "int", "default": 1000, "min": 1, "max": 20000, "live": True,
+                             "group": "Display",
+                             "description": "far end of the depth colour scale (blue)"},
+}
+
+PROFILES = {
+    "near": {"mono_resolution": "400p", "extended_disparity": True, "subpixel": False,
+             "depth_display_min_mm": 150, "depth_display_max_mm": 1000},
+    "far": {"mono_resolution": "800p", "extended_disparity": False, "subpixel": True,
+            "depth_display_min_mm": 500, "depth_display_max_mm": 6000},
+}
+
+
 RGBD_PIPELINE = PipelineDefinition(
     name="rgbd",
     description="colour + aligned depth (mm), synchronised",
@@ -102,13 +148,7 @@ RGBD_PIPELINE = PipelineDefinition(
     runtime_transform_fn=rgbd_transform,
     outputs=rgbd_outputs,
     sync_groups={"rgbd": ["rgb", "depth"]},
-    default_build_params={
-        "rgb_size": (1280, 960),
-        "mono_size": (640, 400),
-        "fps": 10,
-        "extended_disparity": True,
-        "left_right_check": True,
-        "ir_projector": 0.0,
-        "depth_range_mm": (150, 1000),
-    },
+    params=PARAMS,
+    profiles=PROFILES,
+    default_profile="near",
 )

@@ -7,7 +7,7 @@ from flask import Flask, Response, render_template,jsonify, request, flash, redi
 import subprocess
 import depthai as dai
 
-from utils import list_available_devices, load_config_file, save_camera_config, initialize_cameras, validate_camera_config, get_pipelineinfo
+from utils import list_available_devices, load_config_file, save_camera_config, initialize_cameras, validate_camera_config, get_pipelineinfo, check_configuration
 
 from camera.v4l2_camera import V4l2Camera, is_supported_codec
 from camera.display import to_display
@@ -83,6 +83,10 @@ def _restore_saved_camera(config):
                 else:
                     try:
                         cam, streams = initialize_cameras(config)
+                    except ValueError as e:
+                        print(f"Saved camera configuration is invalid ({e}); configure manually.")
+                        restore_state.update(pending=False, message=f"saved configuration is invalid: {e}")
+                        return
                     except Exception as e:
                         restore_state["message"] = f"could not start saved camera {dev_id}: {e}"
                         print(f"Could not start saved camera {dev_id}: {e} - retrying in {delay:g} s")
@@ -90,6 +94,8 @@ def _restore_saved_camera(config):
                         with camera_lock:
                             selected_camera = cam
                             ACTIVE_DEPTHAI_STREAMS.update(streams)
+                        global active_config
+                        active_config = dict(config)
                         restore_state.update(pending=False, message=None)
                         print(f"Saved camera configuration loaded ({dev_id})")
                         return
@@ -140,7 +146,19 @@ def resolve_stream(cam, stream, active_streams):
     return stream
 
 
-def generate_frames(stream = None):
+def parse_display_range(value):
+    """?range=min,max or ?range=auto -> [min, max] / "auto" / None. Raises ValueError."""
+    if value is None or value == "":
+        return None
+    if value.lower() == "auto":
+        return "auto"
+    lo, hi = (float(x) for x in value.split(","))
+    if hi <= lo:
+        raise ValueError("range max must be greater than min")
+    return [lo, hi]
+
+
+def generate_frames(stream = None, display_range=None):
     """
     MJPEG generator. Waits for each *new* frame instead of re-sending the latest one in a
     tight loop, so each viewer gets at most the camera's frame rate and idle CPU stays low.
@@ -183,7 +201,7 @@ def generate_frames(stream = None):
             last_seq = seq
             last_frame_time = time.monotonic()
 
-            frame = cam.get_jpg_frame(stream=current_stream)
+            frame = cam.get_jpg_frame(stream=current_stream, display_range=display_range)
             if frame is None:
                 continue
 
@@ -234,6 +252,10 @@ def index():
 def video_feed():
 
     stream = request.args.get("stream")
+    try:
+        display_range = parse_display_range(request.args.get("range"))
+    except ValueError as e:
+        return jsonify({"error": f"invalid range: {e}"}), 400
 
     with camera_lock:
         cam = selected_camera
@@ -241,7 +263,7 @@ def video_feed():
         return jsonify({"error": f"unknown stream '{stream}'",
                         "available_streams": list(cam.outputs())}), 404
     if cam:
-        return Response(generate_frames(stream),
+        return Response(generate_frames(stream, display_range),
                         mimetype='multipart/x-mixed-replace; boundary=frame',
                         headers={
                             "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
@@ -370,6 +392,12 @@ def stream_frame(name):
     stream, meta, error = lookup_stream(cam, name, active)
     if error:
         return error
+    try:
+        display_range = parse_display_range(request.args.get("range"))
+    except ValueError as e:
+        return jsonify({"error": f"invalid range: {e}"}), 400
+    if display_range is not None:
+        meta = {**meta, "range": None if display_range == "auto" else display_range}
     frame, captured = cam.get_latest(stream=stream)
     if frame is None:
         return camera_unavailable(cam, None if cam.health()["status"] != "ok" else f"no current frame for {stream}")
@@ -392,7 +420,11 @@ def stream_video(name):
     stream, _, error = lookup_stream(cam, name, active)
     if error:
         return error
-    return Response(generate_frames(stream),
+    try:
+        display_range = parse_display_range(request.args.get("range"))
+    except ValueError as e:
+        return jsonify({"error": f"invalid range: {e}"}), 400
+    return Response(generate_frames(stream, display_range),
                     mimetype='multipart/x-mixed-replace; boundary=frame',
                     headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                              "Pragma": "no-cache"})
@@ -509,25 +541,36 @@ def devices():
     return jsonify(list_available_devices(active_depthai_cameras=ACTIVE_DEPTHAI_STREAMS))
 
 
-@app.route("/configure", methods=["POST"])
-def configure():
-    """
-    Switch to the camera described by the JSON body. Returns 400 for a bad configuration
-    and 500 if the camera can't be opened; in both cases no camera is left half-running and
-    the saved startup configuration is not changed.
-    """
-    global selected_camera, ACTIVE_DEPTHAI_STREAMS
+active_config = {}      # the configuration the running camera was created from
 
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "request body must be a JSON object"}), 400
-    if data.get("type") not in ("v4l2", "depthai"):
-        return jsonify({"error": "'type' must be 'v4l2' or 'depthai'"}), 400
-    if not data.get("device_id"):
-        return jsonify({"error": "'device_id' is required"}), 400
 
-    if not configure_lock.acquire(blocking=False):
-        return jsonify({"error": "another configuration change is in progress"}), 409
+def effective_config(data, cam):
+    """The configuration to save: the request, with a DepthAI camera's resolved parameters,
+    so a restart reproduces exactly what is running."""
+    saved = dict(data)
+    if isinstance(cam, DepthAICamera):
+        saved["params"] = dict(cam.params)
+        saved["profile"] = cam.pipeline_builder.matching_profile(cam.params)
+        if saved["profile"] is None:
+            saved.pop("profile")
+    return saved
+
+
+def apply_configuration(data, lock_held=False):
+    """
+    Switch to the camera described by `data`. Returns (json body, status). 400 for a bad
+    configuration (checked before the running camera is touched), 500 if the camera can't be
+    opened (no camera is left half-running; the saved configuration is unchanged).
+    """
+    global selected_camera, ACTIVE_DEPTHAI_STREAMS, active_config
+
+    try:
+        check_configuration(data)
+    except ValueError as e:
+        return {"error": str(e)}, 400
+
+    if not lock_held and not configure_lock.acquire(blocking=False):
+        return {"error": "another configuration change is in progress"}, 409
 
     restore_cancelled.set()                 # a manual choice wins over the saved camera
     restore_state.update(pending=False, message=None)
@@ -548,20 +591,108 @@ def configure():
         try:
             new_camera, new_streams = initialize_cameras(data)
         except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+            return {"error": str(e)}, 400
         except Exception as e:
             print(f"Could not start camera {data.get('device_id')}: {e}")
-            return jsonify({"error": f"could not start camera: {e}"}), 500
+            return {"error": f"could not start camera: {e}"}, 500
 
         with camera_lock:
             selected_camera = new_camera
             ACTIVE_DEPTHAI_STREAMS.update(new_streams)
 
-        save_camera_config(CAMERA_CONFIG_PATH, data)
-        return jsonify({"status":"ok"})
+        active_config = effective_config(data, new_camera)
+        save_camera_config(CAMERA_CONFIG_PATH, active_config)
+        return {"status": "ok"}, 200
 
     finally:
-        configure_lock.release()
+        if not lock_held:
+            configure_lock.release()
+
+
+@app.route("/configure", methods=["POST"])
+def configure():
+    """
+    Switch to the camera described by the JSON body:
+      {"type": "v4l2", "device_id": "/dev/video0", "codec": "MJPG", "resolution": "1280x720", "fps": 30}
+      {"type": "depthai", "device_id": "...", "pipeline": "rgbd", "output_stream": "rgb",
+       "profile": "far", "params": {"fps": 15}}
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "request body must be a JSON object"}), 400
+    body, status = apply_configuration(data)
+    return jsonify(body), status
+
+
+# =========================================================================== pipelines & params
+
+@app.route("/pipelines")
+def pipelines():
+    """Every available DepthAI pipeline with its description, parameters and profiles."""
+    return jsonify({name: p.describe() for name, p in AVAILABLE_PIPELINES.items()})
+
+
+@app.route("/pipelines/<name>")
+def pipeline_info(name):
+    if name not in AVAILABLE_PIPELINES:
+        return jsonify({"error": f"unknown pipeline '{name}'",
+                        "available": list(AVAILABLE_PIPELINES)}), 404
+    return jsonify(AVAILABLE_PIPELINES[name].describe())
+
+
+@app.route("/pipeline/params", methods=["GET", "POST"])
+def pipeline_params():
+    """
+    GET: the running pipeline's parameter values, matching profile and parameter spec.
+    POST {"params": {...}, "profile": "far"}: change them. Values not given keep their current
+    value (a profile is applied first, then explicit params). If only "live" parameters change
+    they apply immediately; otherwise the pipeline restarts with the new values.
+    """
+    cam, _ = current_camera()
+    if cam is None:
+        return no_camera_response()
+    if not isinstance(cam, DepthAICamera):
+        return jsonify({"error": "the current camera has no pipeline parameters"}), 400
+    builder = cam.pipeline_builder
+
+    if request.method == "GET":
+        return jsonify({"pipeline": builder.name, "params": dict(cam.params),
+                        "profile": builder.matching_profile(cam.params),
+                        "spec": builder.describe()})
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("params", {}), dict):
+        return jsonify({"error": "body must be a JSON object like {\"params\": {...}, \"profile\": ...}"}), 400
+    try:
+        resolved, _ = builder.resolve_params(body.get("params"), body.get("profile"), base=cam.params)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    changed = {k: v for k, v in resolved.items() if cam.params.get(k) != v}
+    if not changed:
+        return jsonify({"status": "ok", "applied": "unchanged", "params": dict(cam.params)})
+
+    if set(changed) <= builder.live_params():
+        if not configure_lock.acquire(blocking=False):
+            return jsonify({"error": "another configuration change is in progress"}), 409
+        try:
+            cam.update_live_params(changed)
+            global active_config
+            active_config = effective_config(active_config, cam)
+            save_camera_config(CAMERA_CONFIG_PATH, active_config)
+        finally:
+            configure_lock.release()
+        return jsonify({"status": "ok", "applied": "live", "changed": changed, "params": dict(cam.params)})
+
+    data = dict(active_config)
+    data["params"] = resolved
+    data.pop("profile", None)
+    result, status = apply_configuration(data)
+    if status != 200:
+        return jsonify(result), status
+    cam, _ = current_camera()
+    return jsonify({"status": "ok", "applied": "restart", "changed": changed,
+                    "params": dict(cam.params) if cam else resolved})
 
 
 @app.route("/current_config")

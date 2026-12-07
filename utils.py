@@ -68,14 +68,47 @@ def _parse_v4l2_settings(data):
     return data.get("codec"), width, height, fps
 
 
+def check_configuration(data):
+    """
+    Validate a configuration (as sent to /configure) without touching any device: type,
+    device_id, V4L2 settings, pipeline name, pipeline parameters / profile. Raises ValueError.
+    Lets /configure reject a bad request *before* stopping the running camera.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("configuration must be a JSON object")
+    if data.get("type") not in ("v4l2", "depthai"):
+        raise ValueError("'type' must be 'v4l2' or 'depthai'")
+    if not data.get("device_id"):
+        raise ValueError("'device_id' is required")
+    if data["type"] == "v4l2":
+        codec, *_ = _parse_v4l2_settings(data)
+        if not is_supported_codec(codec):
+            raise ValueError(f"codec {codec} can't be decoded by OpenCV's V4L2 backend; use MJPG")
+        if data.get("params") or data.get("profile"):
+            raise ValueError("V4L2 cameras have no pipeline parameters")
+        return
+    builder = _pipeline_for(data.get("pipeline"))
+    if data.get("params") is not None and not isinstance(data.get("params"), dict):
+        raise ValueError("'params' must be a JSON object")
+    builder.resolve_params(data.get("params"), data.get("profile"))
+
+
+def _pipeline_for(pipeline_name):
+    if not pipeline_name:
+        return ALL_CAM_PIPELINE
+    if pipeline_name not in AVAILABLE_PIPELINES:
+        raise ValueError(f"unknown pipeline '{pipeline_name}' "
+                         f"(available: {', '.join(AVAILABLE_PIPELINES) or 'none'})")
+    return AVAILABLE_PIPELINES[pipeline_name]
+
+
 def initialize_cameras(data):
     """
     Create and start the camera described by a configuration dict (as sent to /configure).
     Returns (camera, active_depthai_streams). Raises ValueError for a bad configuration and
     other exceptions if the camera cannot be opened.
     """
-    if not isinstance(data, dict):
-        raise ValueError("configuration must be a JSON object")
+    check_configuration(data)
 
     active_depthai_streams = {}
     dev_id = data.get("device_id")
@@ -92,13 +125,7 @@ def initialize_cameras(data):
 
         pipeline_name = data.get("pipeline")
         selected_stream = data.get("output_stream")
-        if pipeline_name:
-            if pipeline_name not in AVAILABLE_PIPELINES:
-                raise ValueError(f"unknown pipeline '{pipeline_name}' "
-                                 f"(available: {', '.join(AVAILABLE_PIPELINES) or 'none'})")
-            pipeline_builder = AVAILABLE_PIPELINES[pipeline_name]
-        else:
-            pipeline_builder=None
+        pipeline_builder = _pipeline_for(pipeline_name)
 
         pipeline_info=get_pipelineinfo(dev_id)
 
@@ -108,7 +135,8 @@ def initialize_cameras(data):
             raise ValueError(f"pipeline '{effective_pipeline}' has no stream '{selected_stream}' "
                              f"(available: {', '.join(known_streams)})")
 
-        selected_camera = DepthAICamera(device_id=dev_id, pipeline_builder=pipeline_builder)
+        selected_camera = DepthAICamera(device_id=dev_id, pipeline_builder=pipeline_builder,
+                                        params=data.get("params"), profile=data.get("profile"))
 
         active_depthai_streams[dev_id] = {"dev":selected_camera,
                                             "selected_stream": selected_stream,
