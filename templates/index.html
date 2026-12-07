@@ -410,7 +410,11 @@
                     out = await res.json();
                 } catch (e) { msg.textContent = `failed: ${e}`; return; }
                 if (!res.ok){
-                    msg.textContent = `error: ${out.error || res.status}`;
+                    msg.textContent = `error: ${out.error || res.status}` +
+                        (out.rolled_back ? " (previous settings restored)" : "");
+                    await refreshConfig();
+                    const img = document.getElementById("video");
+                    if (out.rolled_back) img.src = img.src.split("?")[0] + "?" + new Date().getTime() + streamQuery();
                     return;
                 }
                 if (out.applied === "restart"){
@@ -639,9 +643,10 @@
                 });
 
                 if (!res.ok) {
-                    let msg = `HTTP ${res.status}`;
-                    try { msg = (await res.json()).error || msg; } catch (e) {}
-                    alert(`Could not apply configuration: ${msg}`);
+                    let msg = `HTTP ${res.status}`, rolledBack = false;
+                    try { const out = await res.json(); msg = out.error || msg; rolledBack = !!out.rolled_back; } catch (e) {}
+                    alert(`Could not apply configuration: ${msg}` +
+                          (rolledBack ? "\n\nThe previous camera configuration was restored." : ""));
                 }
 
                 const img = document.getElementById("video");

@@ -26,6 +26,7 @@ from datetime import timedelta
 import depthai as dai
 
 from camera.pipeline_definition import PipelineDefinition
+from camera.pipelines.sensor_utils import fit_to_sensor
 
 
 MONO_SIZES = {"400p": (640, 400), "800p": (1280, 800)}
@@ -47,6 +48,8 @@ def build_rgbd(pipeline, device, rgb_size=(1280, 960), mono_resolution="400p", f
     sync = pipeline.create(dai.node.Sync)
     sync.setSyncThreshold(timedelta(seconds=1 / (2 * fps)))     # half a frame period
 
+    # colour sensors differ between OAK models (IMX378 4056x3040, OV9782 1280x800)
+    rgb_size = fit_to_sensor(device, dai.CameraBoardSocket.CAM_A, rgb_size, label="rgb (CAM_A)")
     rgb_out = cam_rgb.requestOutput(size=tuple(rgb_size), fps=fps, enableUndistortion=True)
     left.requestOutput(size=tuple(mono_size), fps=fps).link(stereo.left)
     right.requestOutput(size=tuple(mono_size), fps=fps).link(stereo.right)

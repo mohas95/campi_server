@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (8) — sensor-size fitting, rollback on failed changes
+
+### Fixed
+- **`allCam` with size 1920x1080 failed to start on an OAK-D Pro** ("No available sensor config available for requested output configurations"). The size applies to every camera module, and the 1280×800 stereo cameras can't produce 1920×1080. Each module's output size is now fitted to its sensor (new `camera/pipelines/sensor_utils.py`, using `device.getConnectedCameraFeatures()`): scaled down with the aspect ratio kept and logged. For example, 1920×1080 gives 1920×1080 on the colour camera and 1280×720 on the stereo cameras. `rgbd` does the same for `rgb_size`, for OAK models with a 1280×800 colour sensor.
+- **A configuration or settings change that failed on the device left no camera running.** The old camera was already stopped. `/configure` and `POST /pipeline/params` now restart the previous configuration when the new one fails to start, and return `"rolled_back": true`. The web page reports "previous settings restored" (Apply settings) or "The previous camera configuration was restored" (Configure).
+
 ## 2026-12-07 (7) — pipeline settings
 
 ### Added

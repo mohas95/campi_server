@@ -582,6 +582,7 @@ def apply_configuration(data, lock_held=False):
             old_camera = selected_camera
             selected_camera = None
             ACTIVE_DEPTHAI_STREAMS.clear()
+        previous_config = dict(active_config) if old_camera else None
 
         if old_camera:
             old_camera.stop()
@@ -590,11 +591,12 @@ def apply_configuration(data, lock_held=False):
 
         try:
             new_camera, new_streams = initialize_cameras(data)
-        except ValueError as e:
-            return {"error": str(e)}, 400
         except Exception as e:
+            status = 400 if isinstance(e, ValueError) else 500
             print(f"Could not start camera {data.get('device_id')}: {e}")
-            return {"error": f"could not start camera: {e}"}, 500
+            body = {"error": str(e) if status == 400 else f"could not start camera: {e}"}
+            body["rolled_back"] = _restore_previous(previous_config)
+            return body, status
 
         with camera_lock:
             selected_camera = new_camera
@@ -607,6 +609,25 @@ def apply_configuration(data, lock_held=False):
     finally:
         if not lock_held:
             configure_lock.release()
+
+
+def _restore_previous(previous_config):
+    """After a failed switch, start the camera that was running before (caller holds
+    configure_lock). Returns True if it is running again."""
+    global selected_camera, ACTIVE_DEPTHAI_STREAMS
+    if not previous_config:
+        return False
+    print(f"Restoring the previous camera configuration ({previous_config.get('device_id')})")
+    time.sleep(1.0)
+    try:
+        cam, streams = initialize_cameras(previous_config)
+    except Exception as e:
+        print(f"Could not restore the previous camera: {e}")
+        return False
+    with camera_lock:
+        selected_camera = cam
+        ACTIVE_DEPTHAI_STREAMS.update(streams)
+    return True
 
 
 @app.route("/configure", methods=["POST"])

@@ -1,5 +1,6 @@
 import depthai as dai
 from camera.pipeline_definition import PipelineDefinition
+from camera.pipelines.sensor_utils import fit_to_sensor
 
 
 def build_all_cam_pipeline(pipeline, device, size, fps):
@@ -8,9 +9,12 @@ def build_all_cam_pipeline(pipeline, device, size, fps):
     output_queues={}
     for socket in sockets:
         cam = pipeline.create(dai.node.Camera).build(socket)
+        # one size for every module, scaled down for sensors that can't produce it
+        # (e.g. 1920x1080 on a 1280x800 stereo camera -> 1280x720)
+        out_size = fit_to_sensor(device, socket, size, label=str(socket))
 
         # output_queues[str(socket)] = cam.requestFullResolutionOutput().createOutputQueue()
-        output_queues[str(socket)] = cam.requestOutput(size, type=dai.ImgFrame.Type.NV12, 
+        output_queues[str(socket)] = cam.requestOutput(out_size, type=dai.ImgFrame.Type.NV12, 
                               resizeMode=dai.ImgResizeMode.CROP, 
                               enableUndistortion=True,
                               fps=fps).createOutputQueue()

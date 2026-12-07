@@ -264,7 +264,9 @@ DepthAI camera (`pipeline` and `output_stream` are names from `/devices`; withou
 ```
 
 - Returns `{"status": "ok"}` on success; the configuration is then saved and reloaded at the next start.
-- On failure returns `400` (invalid body, unknown pipeline or stream) or `500` (camera could not be started) with an `error` message. The previous camera has already been stopped by then, so no camera is running, and the saved configuration is not changed.
+- On failure, returns `400` (invalid body, unknown pipeline, stream or setting) or `500` (camera could not be started) with an `error` message, and the saved configuration is not changed:
+  - Problems that can be found without touching the hardware (wrong type, unknown pipeline, invalid settings) are rejected **before** the running camera is stopped.
+  - If the new camera fails to start, the server **restarts the previous configuration** and reports `"rolled_back": true` (`false` if there was no previous camera, or it couldn't be restarted).
 - Returns `409` if another configuration change is still in progress.
 
 
@@ -334,6 +336,7 @@ For OAK cameras with a stereo pair (OAK-D, OAK-D Pro). Select pipeline `rgbd` in
 | `depth` | Distance from the camera in **mm** (uint16), same size as `rgb` and **aligned pixel-for-pixel** to it. `0` = no measurement |
 
 - Sync group `rgbd`: `/capture` returns both from the same moment, with the RGB camera's calibration. The aligned depth uses the same intrinsics as `rgb`.
+- If `rgb_size` is larger than the colour sensor (some OAK models have a 1280×800 colour camera), it is scaled down to fit, keeping the aspect ratio, and the log says so.
 - Built like Luxonis' DepthAI v3 depth-align example: stereo at 640×400 with extended disparity, depth aligned with `StereoDepth.inputAlignTo` (RVC2) or `ImageAlign` (RVC4), paired by a Sync node.
 - **Minimum distance: about 20 cm** (OAK-D Pro at 400P with extended disparity). Anything closer to the camera returns 0. For plants on a board, keep the camera high enough that the tallest leaf stays beyond about 20 cm.
 - **Profiles:**
@@ -372,6 +375,7 @@ curl -X POST http://campi.local:5000/pipeline/params -H 'Content-Type: applicati
 ```
 - Order of precedence: declared defaults < current values (`/pipeline/params` only) < profile < explicit `params`.
 - Invalid values (unknown setting, out of range, wrong type, unknown profile) return `400` with the reason, and the running camera is **not** touched.
+- If valid settings still fail on the device (e.g. a mode the sensor can't produce), the previous settings are restarted automatically (`"rolled_back": true`), and the web page says "previous settings restored".
 - `/current_config` and `GET /pipeline/params` show the values in effect and the matching profile (`null` = custom).
 - The values in effect are saved with the camera configuration, so a restart (or an automatic restore after a crash) uses the same settings.
 - Webcams have no pipeline settings. Their codec, resolution and fps are set in `/configure` as before.
