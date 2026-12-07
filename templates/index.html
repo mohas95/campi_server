@@ -376,11 +376,17 @@
                     payload.output_stream = document.getElementById("resolution_or_stream").value;
                 }
 
-                await fetch("/configure", {
+                const res = await fetch("/configure", {
                     method: "POST",
                     headers: {"Content-Type": "application/json"},
                     body: JSON.stringify(payload)
                 });
+
+                if (!res.ok) {
+                    let msg = `HTTP ${res.status}`;
+                    try { msg = (await res.json()).error || msg; } catch (e) {}
+                    alert(`Could not apply configuration: ${msg}`);
+                }
 
                 const img = document.getElementById("video");
                 img.src = "{{ url_for('video_feed') }}" + "?" + new Date().getTime();
@@ -388,17 +394,31 @@
                 refreshConfig();
             }
 
+            setInterval(() => refreshConfig().catch(() => {}), 5000);   // keep camera status current
+
             async function refreshConfig() {
                 const res = await fetch("/current_config");
                 const cfg = await res.json();
 
-                if (cfg.type === "depthai") {
+                if (!res.ok || cfg.error) {
                     document.getElementById("current-config").textContent =
-                        `Current: ${cfg.device_id}, ${cfg.pipeline}, stream=${cfg.selected_stream}`;
+                        `Current: ${cfg.error || "unavailable"}`;
+                } else if (cfg.type === "depthai") {
+                    document.getElementById("current-config").textContent =
+                        `Current: ${cfg.device_id}, ${cfg.pipeline}, stream=${cfg.selected_stream}${healthText(cfg)}`;
                 } else {
                     document.getElementById("current-config").textContent =
-                        `Current: ${cfg.device_id}, ${cfg.codec}, ${cfg.width}x${cfg.height} @ ${cfg.fps}fps`;
+                        `Current: ${cfg.device_id}, ${cfg.codec}, ${cfg.width}x${cfg.height} @ ${cfg.fps}fps${healthText(cfg)}`;
                 }
+            }
+
+            function healthText(cfg) {
+                const h = cfg.health;
+                if (!h) return "";
+                if (h.status === "ok") {
+                    return h.reconnect_count ? ` [ok, reconnected ${h.reconnect_count}x]` : " [ok]";
+                }
+                return ` [${h.status}${h.last_error ? ": " + h.last_error : ""}]`;
             }
 
 

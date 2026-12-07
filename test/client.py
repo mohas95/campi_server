@@ -39,7 +39,8 @@ def get_raw_frame():
     dtype = np.dtype(resp.headers["X-Dtype"])
 
 
-    frame = np.frombuffer(resp.content, dtype=dtype).reshape((height, width, channels))
+    shape = (height, width) if channels == 1 else (height, width, channels)
+    frame = np.frombuffer(resp.content, dtype=dtype).reshape(shape)
     
     return frame
 
@@ -64,7 +65,7 @@ def stream_video():
             if cv2.waitKey(1) & 0xFF in [27, ord("q")]:  # ESC or q
                 break
             
-    cv2.destroyAllWindows("video feed")
+    cv2.destroyWindow("video feed")
 
 if __name__ == "__main__":
     

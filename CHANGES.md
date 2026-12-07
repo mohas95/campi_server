@@ -1,0 +1,56 @@
+# Changes
+
+All notable changes to this project are recorded here, newest first.
+
+## 2026-12-07 (2) — automatic reconnect
+
+### Added
+- **Automatic reconnect for crashed or stalled cameras** (DepthAI and V4L2). A camera counts as failed if the device raises an error, or sends no frame for 5 s (15 s after opening). It then closes the device and reopens it with the same settings, waiting 1, 2, 4 ... up to 30 s between attempts, until it works again. Before, a crashed camera stayed dead until someone pressed Apply in the web page or restarted the service. Shared logic and timings are in the new `camera/health.py`.
+- **Stale frames are never served.** Before, `/raw_frame` and `/lossless_frame` kept returning the last frame from before a crash, with a `200`, indefinitely. A capture client could log the same old image against new poses and sensor readings. Now a failed camera drops its frames, and these endpoints return `503` with `"camera reconnecting (last error: ...)"`. A single DepthAI stream that stops while others continue is handled the same way.
+- `X-Timestamp` header (capture time, Unix seconds) on `/raw_frame` and `/lossless_frame`.
+- `health` block in `/current_config`: `status`, `last_frame_age_s`, `last_error`, `last_error_time`, `reconnect_count`, `consecutive_failures`.
+- `/video_feed` stays open while the camera reconnects. It shows a "camera reconnecting..." frame once a second, then resumes real frames on the same connection.
+- Web UI shows the camera status (`ok`, `reconnecting: <error>`, reconnect count) and refreshes it every 5 s.
+- Both camera classes have `get_latest(stream)` → `(frame, capture_time)`, plus `health()` and `is_healthy()`.
+
+### Changed
+- `allCam` transform: if *every* queue fails (the device is gone), it raises so the camera reconnects. Before, it printed an error for every queue about a thousand times a second.
+- `DepthAICamera` reads device details (product name, board, camera modules) once per open, so `/current_config` no longer queries the device and works while it is reconnecting.
+- Frame sequence numbers keep increasing across reconnects, so open streams continue correctly.
+- `stop()` waits up to 20 s for a DepthAI worker that is in the middle of opening the device, and a worker that finishes opening after a stop closes the device again. A camera that is being reconfigured during a reconnect is never left open.
+- The change log file is renamed `changes.md` → `CHANGES.md`.
+
+## 2026-12-07 (1) — bug fixes and stream performance
+
+### Fixed
+- `/configure` without a valid `type` returned `{"status": "ok"}`, did nothing, and overwrote the saved startup configuration. It now returns `400` and saves nothing. The README example, which had no `type` field, is corrected.
+- A failed `/configure` (device can't be opened, unknown pipeline) left a stopped camera in place: `/video_feed` returned nothing forever and the client got an HTML 500 page. Now no camera is left running, the saved configuration is untouched, and the client gets a JSON error (`400` for a bad request, `500` if the camera won't start).
+- Two `/configure` requests at the same time could both open the device ("device already in use" or a leaked handle). A dedicated lock now covers the whole reconfigure; a second request gets `409`.
+- DepthAI devices were opened up to three times at startup, and once more on every `/devices` call, just to list stream names. Stream names are now cached per device after the first look.
+- `get_pipelineinfo` built every pipeline into one `dai.Pipeline`, so two pipelines using the same camera socket could fail together and stop the server from starting. Each pipeline is now built separately; a pipeline that fails is logged and skipped, and so is a device that can't be opened.
+- `DepthAICamera` left the device open if building or starting the pipeline failed. It now closes it.
+- `V4l2Camera` didn't check that the device opened, so a bad device ran a reader thread that never produced frames. It now raises an error, which `/configure` reports. `stop()` no longer waits forever for a stuck reader thread (2 s timeout).
+- `/raw_frame` crashed on single-channel frames (e.g. depth) because it assumed 3 channels. It now sends `X-Channels: 1`, and `test/client.py` reshapes accordingly.
+- `test/client.py`: `cv2.destroyAllWindows("video feed")` raised an error; it is now `cv2.destroyWindow("video feed")`.
+- README: the minimum Python is 3.10, not 3.9 (`Callable | None` in `pipeline_definition.py` fails on 3.9). Fixed the `guinicorn` typo.
+
+### Changed
+- **Video streaming is paced to the camera.** `/video_feed` used to resend the latest frame in a tight loop, re-encoding it every time for DepthAI. With a 20 fps test camera, one viewer got about 1.9 million duplicate frames in 2 s and a CPU core stayed at 100%. Each frame now gets a sequence number, and streams wait (on a `threading.Condition`) for a new one. Result: 41 frames in 2 s, near-zero idle CPU.
+- **One JPEG encode per frame, shared by all viewers.** It is done on demand, so `V4l2Camera` no longer encodes frames nobody is watching. Each DepthAI stream has its own sequence number and cache.
+- **Streams end when the camera is reconfigured** (the web page already reconnects), and after 10 s without frames. Before, a stream on a dead camera held a server thread forever.
+- `/video_feed?stream=<name>` with an unknown DepthAI stream returns `404` listing the available streams. Before, it hung.
+- `/configure` checks that `output_stream` exists in the chosen pipeline.
+- "No camera" responses are now `503` with `{"error": ...}`. Before, they were `200` with `{"status": ...}`, which clients could mistake for a frame. Clients that check the status code now see the failure.
+- Both camera classes share one interface: `wait_new_frame()`, `get_jpg_frame(stream)`, `get_raw_frame(stream)` and `stream_names()`. `app.py` no longer branches on camera type for frames.
+- `initialize_cameras()` is now the single place that creates cameras (used at startup and by `/configure`). It validates input and raises `ValueError` for bad configurations.
+- Gunicorn `--threads` raised from 4 to 16 in both service files and the README. Each MJPEG viewer holds a thread, so 4 viewers used to block every other request.
+- Web UI: shows an alert when `/configure` fails, and shows the error in the "Current" line when no camera is running.
+- `python -m camera.depthai_camera <device_id>` takes the device ID as an argument instead of a hard-coded serial number.
+- README: documented `?stream=`, error codes, the DepthAI `/configure` body, single-channel raw frames, and gunicorn worker/thread sizing. The change log moved here.
+
+## 0.0.1
+- Start integration with DepthAI cameras.
+- Access control to prevent pipeline breaking or conflicting stream access.
+- Fixes to initialization protocol.
+- Custom pipeline builder integrations for DepthAI cameras.
+- Change device identifier to `device_id` rather than `device`.

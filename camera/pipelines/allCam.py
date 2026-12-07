@@ -29,6 +29,7 @@ def default_imgframe_transform(output_queues, stream_name=None):
 
     output_frames = {}
     data_out={}
+    errors = {}
 
     for name, queue in output_queues.items():
         try:
@@ -41,7 +42,14 @@ def default_imgframe_transform(output_queues, stream_name=None):
             output_frames[name] = frame
 
         except Exception as e:
-            print(f"[DepthAI] queue {name} error:",e)
+            errors[name] = e
+
+    if errors and len(errors) == len(output_queues):
+        # every queue failed: the device is gone. Raise so the camera reconnects
+        # (instead of printing an error for every queue a thousand times a second)
+        raise RuntimeError(f"all {len(errors)} queues failed, e.g. {next(iter(errors.values()))}")
+    for name, e in errors.items():
+        print(f"[DepthAI] queue {name} error:", e)
 
 
     if not output_frames and not data_out:

@@ -7,6 +7,7 @@ import depthai as dai
 from camera.depthai_camera import DepthAICamera
 from camera.v4l2_camera import V4l2Camera
 from camera.pipelines import AVAILABLE_PIPELINES
+from camera.pipelines.allCam import ALL_CAM_PIPELINE
 
 
 
@@ -28,75 +29,92 @@ def save_camera_config(file_path, config):
         json.dump(config, f, indent=4)
 
 
-def get_pipelineinfo(dev_id):
+# Stream names per pipeline, per device: {dev_id: {pipeline_name: [stream, ...]}}.
+# Finding them means opening the device, which takes seconds and is impossible while the
+# device is in use, so it is done once per device and cached.
+_PIPELINE_INFO_CACHE = {}
+
+
+def get_pipelineinfo(dev_id, refresh=False):
+    if not refresh and dev_id in _PIPELINE_INFO_CACHE:
+        return _PIPELINE_INFO_CACHE[dev_id]
+
     pipeline_info={}
 
     with dai.Device(dai.DeviceInfo(dev_id)) as device:
-        pipeline = dai.Pipeline(device)
-
-
+        # each pipeline is built into its own dai.Pipeline: two pipelines that use the same
+        # camera socket would conflict if built into one
         for pipeline_name, pipeline_builder in AVAILABLE_PIPELINES.items():
+            try:
+                pipeline = dai.Pipeline(device)
+                output_queues = pipeline_builder.build(pipeline, device)
+                meta = pipeline_builder.get_output_meta(output_queues) or {}
+                pipeline_info[pipeline_name] = meta.get("img_streams", [])
+            except Exception as e:
+                print(f"Could not inspect pipeline '{pipeline_name}' on {dev_id}: {e}")
 
-            output_queues = pipeline_builder.build(pipeline, device)
-            output_img_streams= pipeline_builder.get_output_meta(output_queues).get("img_streams")
-            pipeline_info[pipeline_name] =  output_img_streams
-
+    _PIPELINE_INFO_CACHE[dev_id] = pipeline_info
     return pipeline_info
-        
+
+
+def _parse_v4l2_settings(data):
+    res = data.get("resolution")
+    fps = data.get("fps")
+    try:
+        width, height = map(int, res.split("x")) if res else (None, None)
+        fps = float(fps) if fps else None
+    except (ValueError, AttributeError):
+        raise ValueError(f"invalid resolution '{res}' or fps '{fps}' (expected e.g. 1280x720 and 30)")
+    return data.get("codec"), width, height, fps
 
 
 def initialize_cameras(data):
+    """
+    Create and start the camera described by a configuration dict (as sent to /configure).
+    Returns (camera, active_depthai_streams). Raises ValueError for a bad configuration and
+    other exceptions if the camera cannot be opened.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("configuration must be a JSON object")
+
     active_depthai_streams = {}
-    selected_camera = None
     dev_id = data.get("device_id")
     camera_type = data.get("type")
 
+    if not dev_id:
+        raise ValueError("'device_id' is required")
+
     if camera_type =="v4l2":
-        codec = data.get("codec")
-        res = data.get("resolution")
-        fps = data.get("fps")
-
-        if res:
-            width, height = map(int, res.split("x"))
-        else:
-            width, height = None, None
-
-        if fps:
-            fps = float(fps)
-        else:
-            fps = None
-
+        codec, width, height, fps = _parse_v4l2_settings(data)
         selected_camera = V4l2Camera(device= dev_id, codec = codec, width=width, height=height, fps = fps)
-    
+
     elif camera_type == "depthai":
 
         pipeline_name = data.get("pipeline")
         selected_stream = data.get("output_stream")
         if pipeline_name:
+            if pipeline_name not in AVAILABLE_PIPELINES:
+                raise ValueError(f"unknown pipeline '{pipeline_name}' "
+                                 f"(available: {', '.join(AVAILABLE_PIPELINES) or 'none'})")
             pipeline_builder = AVAILABLE_PIPELINES[pipeline_name]
         else:
             pipeline_builder=None
-        
-        
+
         pipeline_info=get_pipelineinfo(dev_id)
 
-        
-        # with dai.Device(dai.DeviceInfo(dev_id)) as temporary_device:
-        #     temporary_pipeline = dai.Pipeline(temporary_device)
+        effective_pipeline = pipeline_name or ALL_CAM_PIPELINE.name
+        known_streams = pipeline_info.get(effective_pipeline)
+        if selected_stream and known_streams and selected_stream not in known_streams:
+            raise ValueError(f"pipeline '{effective_pipeline}' has no stream '{selected_stream}' "
+                             f"(available: {', '.join(known_streams)})")
 
-
-        #     for temp_pipeline_name, temp_pipeline_builder in AVAILABLE_PIPELINES.items():
-
-        #         output_queues = temp_pipeline_builder.build(temporary_pipeline, temporary_device)
-        #         output_data= temp_pipeline_builder.transform(output_queues)
-        #         output_streams = output_data.get("img_out")
-        #         pipeline_info[temp_pipeline_name] =  list(output_streams.keys())
-        
         selected_camera = DepthAICamera(device_id=dev_id, pipeline_builder=pipeline_builder)
-    
+
         active_depthai_streams[dev_id] = {"dev":selected_camera,
                                             "selected_stream": selected_stream,
                                             "pipelines":pipeline_info}
+    else:
+        raise ValueError(f"'type' must be 'v4l2' or 'depthai', got {camera_type!r}")
 
     return selected_camera, active_depthai_streams
 
@@ -183,21 +201,11 @@ def list_available_devices(skip_non_device=True, active_depthai_cameras = None):
 
         dev_id = dev_info.getDeviceId()
 
-        pipeline_info=get_pipelineinfo(dev_id)
-
-        # with dai.Device(dev_info) as temporary_device:
-
-        #     pipeline_info={}
-
-        #     for pipeline_name, pipeline_builder in AVAILABLE_PIPELINES.items():
-        #         temporary_pipeline = dai.Pipeline(temporary_device)
-
-
-        #         output_queues = pipeline_builder.build(temporary_pipeline, temporary_device)
-        #         output_data= pipeline_builder.transform(output_queues)
-        #         output_streams = output_data.get("img_out")
-        #         pipeline_info[pipeline_name] =  list(output_streams.keys())
-
+        try:
+            pipeline_info=get_pipelineinfo(dev_id)
+        except Exception as e:
+            print(f"Could not open DepthAI device {dev_id}: {e}")
+            continue
 
         cameras[dev_id] = {"device": f"DepthAICam",
                             "pipelines":pipeline_info,

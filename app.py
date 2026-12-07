@@ -20,7 +20,21 @@ app = Flask(__name__)
 app.config["JSONIFY_PRETTYPRINT_REGULAR"] = True
 app.secret_key = "supersecretkey" 
 
-camera_lock = threading.Lock()
+camera_lock = threading.Lock()      # guards selected_camera / ACTIVE_DEPTHAI_STREAMS (held briefly)
+configure_lock = threading.Lock()   # held for a whole reconfigure, so two can't overlap
+
+STREAM_WAIT_TIMEOUT = 1.0           # seconds a stream waits for a new frame before re-checking
+STREAM_MAX_IDLE = 10.0              # end a stream after this long without frames (frees the thread)
+
+
+def _make_placeholder_jpg(text="camera reconnecting...", size=(640, 360)):
+    img = np.full((size[1], size[0], 3), 30, np.uint8)
+    (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 2)
+    cv2.putText(img, text, ((size[0] - tw) // 2, (size[1] + th) // 2),
+                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (200, 200, 200), 2, cv2.LINE_AA)
+    return cv2.imencode(".jpg", img)[1].tobytes()
+
+RECONNECTING_JPG = _make_placeholder_jpg()
 
 last_camera_config = load_config_file(CAMERA_CONFIG_PATH)
 available_devices = list_available_devices()
@@ -54,29 +68,55 @@ def handle_sigterm(signum, frame):
 
 signal.signal(signal.SIGTERM, handle_sigterm)
 
+def resolve_stream(cam, stream, active_streams):
+    """For DepthAI, no ?stream= means the stream selected in /configure."""
+    if stream is None and isinstance(cam, DepthAICamera):
+        return active_streams.get(cam.device_id, {}).get("selected_stream")
+    return stream
+
+
 def generate_frames(stream = None):
+    """
+    MJPEG generator. Waits for each *new* frame instead of re-sending the latest one in a
+    tight loop, so each viewer gets at most the camera's frame rate and idle CPU stays low.
+    Ends when the camera is reconfigured or stopped (the web page reconnects after /configure).
+    """
+    with camera_lock:
+        cam = selected_camera
+        current_stream = resolve_stream(cam, stream, ACTIVE_DEPTHAI_STREAMS)
+    if cam is None:
+        return
+
+    last_seq = 0
+    last_frame_time = time.monotonic()
     try:
         while True:
             with camera_lock:
-                cam = selected_camera
-                active_streams = dict(ACTIVE_DEPTHAI_STREAMS)
-            if cam is None:
-                return
-            
-            current_stream = stream
+                if selected_camera is not cam:      # camera was reconfigured or stopped
+                    return
 
-            if isinstance(cam,DepthAICamera):
-                if current_stream is None:
-                    dev_id = cam.device_id
-                    current_stream = active_streams.get(dev_id,{}).get("selected_stream")
-                
-                frame = cam.get_jpg_frame(stream=current_stream)
-            elif isinstance(cam,V4l2Camera):
-                frame = cam.get_jpg_frame()
-            
+            seq = cam.wait_new_frame(last_seq, timeout=STREAM_WAIT_TIMEOUT, stream=current_stream)
+            if seq is None:
+                if not cam.is_healthy():
+                    # camera is reconnecting: keep the stream open with a placeholder frame
+                    # (once per timeout). Sending something also detects viewers that left.
+                    # Real frames resume by themselves when the camera is back.
+                    last_frame_time = time.monotonic()
+                    yield(b'--frame\r\n'
+                          b'Content-Type: image/jpeg\r\n\r\n' + RECONNECTING_JPG + b'\r\n')
+                    continue
+                # healthy camera but no frames on this stream: a disconnected viewer can only be
+                # noticed when we send something, so give up instead of holding a thread forever
+                if time.monotonic() - last_frame_time > STREAM_MAX_IDLE:
+                    print("video stream: no frames for "
+                          f"{STREAM_MAX_IDLE:.0f} s, closing stream")
+                    return
+                continue                            # timed out or stopping: re-check above
+            last_seq = seq
+            last_frame_time = time.monotonic()
 
+            frame = cam.get_jpg_frame(stream=current_stream)
             if frame is None:
-                time.sleep(0.01)
                 continue
 
             yield(b'--frame\r\n'
@@ -85,8 +125,37 @@ def generate_frames(stream = None):
     except GeneratorExit:
         return
     except Exception as e:
-        print(e)
+        print(f"video stream error: {e}")
         return
+
+
+def get_current_raw_frame(stream):
+    """Returns (frame, capture_time, error_response). Either the frame or the error is None.
+    Only current frames are returned: never the last frame of a camera that has failed."""
+    with camera_lock:
+        cam = selected_camera
+        stream = resolve_stream(cam, stream, ACTIVE_DEPTHAI_STREAMS)
+
+    if cam is None:
+        return None, None, (jsonify({"error": "No camera is initialized"}), 503)
+
+    frame, captured = cam.get_latest(stream=stream)
+    if frame is None:
+        health = cam.health()
+        if health["status"] != "ok":
+            msg = f"camera {health['status']}"
+            if health["last_error"]:
+                msg += f" (last error: {health['last_error']})"
+        else:
+            msg = "no current frame available"
+        return None, None, (jsonify({"error": msg, "health": health}), 503)
+    return frame, captured, None
+
+
+def frame_headers(resp, captured):
+    resp.headers["X-Timestamp"] = f"{captured:.6f}"     # capture time, Unix seconds
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route('/')
@@ -100,47 +169,31 @@ def video_feed():
 
     with camera_lock:
         cam = selected_camera
+    if isinstance(cam, DepthAICamera) and stream is not None and stream not in cam.stream_names():
+        return jsonify({"error": f"unknown stream '{stream}'",
+                        "available_streams": cam.stream_names()}), 404
     if cam:
-        return Response(generate_frames(stream), 
+        return Response(generate_frames(stream),
                         mimetype='multipart/x-mixed-replace; boundary=frame',
                         headers={
                             "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                             "Pragma": "no-cache"})
     else:
-        return jsonify({"status":"No camera is initialized"})
+        return jsonify({"error":"No camera is initialized"}), 503
 
 @app.route("/lossless_frame")
 def lossless_frame():
-
-    stream = request.args.get("stream")
-
-    with camera_lock:
-        cam = selected_camera
-        active_streams = dict(ACTIVE_DEPTHAI_STREAMS)
-
-    if cam is None:
-        return jsonify({"status":"No camera is initialized"})
-
     try:
-        if isinstance(cam, DepthAICamera):
-            if stream is None:
-                dev_id = cam.device_id
-                stream = active_streams.get(dev_id,{}).get("selected_stream")
+        frame, captured, error = get_current_raw_frame(request.args.get("stream"))
+        if error:
+            return error
 
-            frame = cam.get_raw_frame(stream=stream)
-
-        elif isinstance(cam, V4l2Camera):
-            frame=cam.get_raw_frame()
-        
-        if frame is None:
-            return jsonify({"error": "no raw frame available"}), 500
-        
         ret, buf = cv2.imencode(".png", frame)
 
         if not ret:
             return jsonify({"error": "encoding failed"}), 500
 
-        return Response(buf.tobytes(), mimetype="image/png")
+        return frame_headers(Response(buf.tobytes(), mimetype="image/png"), captured)
     except Exception as e:
         print(e)
         return jsonify({"error":str(e)}), 500
@@ -148,38 +201,16 @@ def lossless_frame():
 
 @app.route("/raw_frame")
 def raw_frame():
-    stream = request.args.get("stream")
-
-
-    with camera_lock:
-        cam = selected_camera
-        active_streams = dict(ACTIVE_DEPTHAI_STREAMS)
-
-    if cam is None:
-        return jsonify({"status":"No camera is initialized"})
-
     try:
+        frame, captured, error = get_current_raw_frame(request.args.get("stream"))
+        if error:
+            return error
 
-        if isinstance(cam, DepthAICamera):
-            if stream is None:
-                dev_id = cam.device_id
-                stream = active_streams.get(dev_id,{}).get("selected_stream")
-            frame=cam.get_raw_frame(stream=stream)
-        elif isinstance(cam,V4l2Camera):
-            frame=cam.get_raw_frame()
-        
-        if frame is None:
-            return jsonify({"error": "no raw frame available"}), 500
-
-        data = frame.tobytes()
-        shape = frame.shape
-        dtype = str(frame.dtype)
-
-        resp = Response(data, mimetype="application/octet-stream")
-        resp.headers["X-Height"] = str(shape[0])
-        resp.headers["X-Width"] = str(shape[1])
-        resp.headers["X-Channels"] = str(shape[2])
-        resp.headers["X-Dtype"] = dtype
+        resp = frame_headers(Response(frame.tobytes(), mimetype="application/octet-stream"), captured)
+        resp.headers["X-Height"] = str(frame.shape[0])
+        resp.headers["X-Width"] = str(frame.shape[1])
+        resp.headers["X-Channels"] = str(frame.shape[2] if frame.ndim == 3 else 1)
+        resp.headers["X-Dtype"] = str(frame.dtype)
 
         return resp
     except Exception as e:
@@ -195,86 +226,54 @@ def devices():
 
 @app.route("/configure", methods=["POST"])
 def configure():
+    """
+    Switch to the camera described by the JSON body. Returns 400 for a bad configuration
+    and 500 if the camera can't be opened; in both cases no camera is left half-running and
+    the saved startup configuration is not changed.
+    """
     global selected_camera, ACTIVE_DEPTHAI_STREAMS
 
-    data = request.json
-    dev_id = data.get("device_id")
-    camera_type = data.get("type")
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "request body must be a JSON object"}), 400
+    if data.get("type") not in ("v4l2", "depthai"):
+        return jsonify({"error": "'type' must be 'v4l2' or 'depthai'"}), 400
+    if not data.get("device_id"):
+        return jsonify({"error": "'device_id' is required"}), 400
 
+    if not configure_lock.acquire(blocking=False):
+        return jsonify({"error": "another configuration change is in progress"}), 409
 
-    if camera_type =="v4l2":
-        codec = data.get("codec")
-        res = data.get("resolution")
-        fps = data.get("fps")
+    try:
+        # detach the old camera first: streams see the change and end, other requests get
+        # "no camera" instead of a camera that is being torn down
+        with camera_lock:
+            old_camera = selected_camera
+            selected_camera = None
+            ACTIVE_DEPTHAI_STREAMS.clear()
 
-        if res:
-            width, height = map(int, res.split("x"))
-        else:
-            width, height = None, None
+        if old_camera:
+            old_camera.stop()
+            gc.collect()
+            time.sleep(1.0)     # let the device be released (an OAK reboots when closed)
 
-        if fps:
-            fps = float(fps)
-        else:
-            fps = None
+        try:
+            new_camera, new_streams = initialize_cameras(data)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        except Exception as e:
+            print(f"Could not start camera {data.get('device_id')}: {e}")
+            return jsonify({"error": f"could not start camera: {e}"}), 500
 
         with camera_lock:
-            if selected_camera:
-                selected_camera.stop()
-                ACTIVE_DEPTHAI_STREAMS.clear()
-        gc.collect()
-        time.sleep(1.0)
-        
-        with camera_lock:
-            selected_camera = V4l2Camera(device= dev_id, codec = codec, width=width, height=height, fps = fps)
-    
-    elif camera_type == "depthai":
+            selected_camera = new_camera
+            ACTIVE_DEPTHAI_STREAMS.update(new_streams)
 
-        pipeline_name = data.get("pipeline")
-        selected_stream = data.get("output_stream")
-        if pipeline_name:
-            pipeline_builder = AVAILABLE_PIPELINES[pipeline_name]
-        else:
-            pipeline_builder=None
+        save_camera_config(CAMERA_CONFIG_PATH, data)
+        return jsonify({"status":"ok"})
 
-        with camera_lock:
-            if selected_camera:
-                selected_camera.stop()
-                ACTIVE_DEPTHAI_STREAMS.clear()
-
-        gc.collect()
-        time.sleep(1.0)
-
-
-        # pipeline_info={}
-        pipeline_info=get_pipelineinfo(dev_id)
-
-        
-        # with dai.Device(dai.DeviceInfo(dev_id)) as temporary_device:
-
-
-        #     for temp_pipeline_name, temp_pipeline_builder in AVAILABLE_PIPELINES.items():
-
-        #         temporary_pipeline = dai.Pipeline(temporary_device)
-
-
-        #         output_queues = temp_pipeline_builder.build(temporary_pipeline, temporary_device)
-        #         output_data= temp_pipeline_builder.transform(output_queues)
-        #         output_streams = output_data.get("img_out")
-        #         pipeline_info[temp_pipeline_name] =  list(output_streams.keys())
-        
-        gc.collect()
-        time.sleep(1.0)
-        
-        with camera_lock:
-            selected_camera = DepthAICamera(device_id=dev_id, pipeline_builder=pipeline_builder)
-        
-            ACTIVE_DEPTHAI_STREAMS[dev_id] = {"dev":selected_camera,
-                                              "selected_stream": selected_stream,
-                                              "pipelines":pipeline_info}
-
-    save_camera_config(CAMERA_CONFIG_PATH,data)
-
-    return jsonify({"status":"ok"})
+    finally:
+        configure_lock.release()
 
 
 @app.route("/current_config")
@@ -299,7 +298,7 @@ def info():
         return config
 
     else:
-        return jsonify({"status":"No camera is initialized"})
+        return jsonify({"error":"No camera is initialized"}), 503
 
 
 

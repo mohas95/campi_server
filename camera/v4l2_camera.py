@@ -2,104 +2,246 @@ import cv2
 import threading
 import time
 
+from camera.health import HealthMixin, FRAME_TIMEOUT, STATUS_OK, STATUS_STOPPED
 
-class V4l2Camera:
+
+JPEG_QUALITY = 95
+
+
+class V4l2Camera(HealthMixin):
+    """
+    USB / V4L2 camera read in a background thread.
+
+    Every new frame gets a sequence number. Clients call wait_new_frame() to block until a
+    frame newer than the one they already have arrives, so streams only send new frames.
+    JPEG encoding happens on demand (only if someone asks) and once per frame, shared by
+    all viewers.
+
+    If the camera stops delivering frames (unplugged, driver error), its last frame is
+    dropped and the device is reopened with the same settings, with backoff, until it works
+    again. See camera/health.py.
+    """
+
     def __init__(self, device="/dev/video0", codec = None, width= None, height = None, fps = None):
         self.thread = None
         self.cap = None
-        self.frame_jpg = None
+        self.device = device
+        self.codec = self.width = self.height = self.fps = None
+        self._requested = {}                # settings to reapply on reconnect
         self.frame_raw = None
+        self.frame_time = None
+        self.frame_seq = 0
+        self._jpg_cache = (None, None)      # (seq, jpeg bytes)
         self.running = False
         self.lock = threading.Lock()
+        self.new_frame = threading.Condition(self.lock)
+        self._encode_lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self._health_init()
         self.configure(device, codec, width, height, fps)
 
 
+    # ------------------------------------------------------------------ worker thread
     def update(self):
-        while self.running:
-            ret, frame = self.cap.read()
+        while not self.stop_event.is_set():
+
+            if self.cap is None:                            # reconnecting
+                try:
+                    self._open()
+                except Exception as e:
+                    if self._fail_and_wait(f"reopen failed: {e}"):
+                        return
+                    continue
+
+            try:
+                ret, frame = self.cap.read()
+            except Exception as e:
+                ret, frame = False, None
+                print(f"[{self._label()}] read error: {e}")
+
             if not ret:
-                time.sleep(0.05)
+                with self.lock:
+                    timed_out = self._health_timed_out()
+                if timed_out:
+                    if self._fail_and_wait("no frames received"):
+                        return
+                    continue
+                self.stop_event.wait(0.05)
                 continue
 
-            
-            ret, buffer = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
-            frame_jpg = buffer.tobytes()
-
             with self.lock:
-                self.frame_jpg = frame_jpg
                 self.frame_raw = frame
-            time.sleep(0.01)
+                self.frame_time = time.time()
+                self.frame_seq += 1
+                self._health_frame()
+                self.new_frame.notify_all()
+
+    def _fail_and_wait(self, error):
+        """Drop the frame, release the device and wait the backoff. Returns True if stopping."""
+        with self.lock:
+            delay = self._health_failure(error)
+            self.frame_raw = None
+            self.frame_time = None
+            self._jpg_cache = (None, None)
+            self.new_frame.notify_all()
+            cap, self.cap = self.cap, None
+        if cap is not None:
+            cap.release()
+        return self.stop_event.wait(delay)
 
 
+    # ------------------------------------------------------------------ config / info
     def get_config(self):
         with self.lock:
-
-            return {
+            if self.status == STATUS_STOPPED:
+                raise RuntimeError("camera is stopped")
+            out = {
                 "device_id": self.device,
                 "codec": self.codec,
                 "width": self.width,
                 "height": self.height,
                 "fps": self.fps
             }
+        out["health"] = self.health()
+        return out
 
 
+    def stream_names(self):
+        """A V4L2 camera has a single stream; ?stream= is not used."""
+        return []
 
-    def get_jpg_frame(self):
+
+    # ------------------------------------------------------------------ frames
+    def _fresh(self):
+        """Caller must hold self.lock."""
+        return (self.status == STATUS_OK and self.frame_time is not None
+                and time.time() - self.frame_time <= FRAME_TIMEOUT)
+
+    def wait_new_frame(self, last_seq=0, timeout=1.0, stream=None):
+        """Block until a frame newer than last_seq exists. Returns its sequence number,
+        or None on timeout / when the camera is stopped. `stream` is ignored (single stream).
+        Sequence numbers keep increasing across reconnects."""
         with self.lock:
-            return None if self.frame_jpg is None else self.frame_jpg
+            ready = lambda: (self.stop_event.is_set()
+                             or (self.frame_raw is not None and self.frame_seq > last_seq))
+            self.new_frame.wait_for(ready, timeout)
+            if self.stop_event.is_set() or self.frame_raw is None or self.frame_seq <= last_seq:
+                return None
+            return self.frame_seq
 
-    def get_raw_frame(self):
+
+    def get_jpg_frame(self, stream=None):
         with self.lock:
-            return None if self.frame_raw is None else self.frame_raw.copy()
+            if not self._fresh():
+                return None
+            frame, seq = self.frame_raw, self.frame_seq
+            cached_seq, cached_jpg = self._jpg_cache
+        if frame is None:
+            return None
+        if cached_seq == seq:
+            return cached_jpg
+
+        # one encode per frame even when several viewers ask at the same moment; encoding
+        # happens outside self.lock so the reader thread is never blocked by it
+        with self._encode_lock:
+            with self.lock:
+                cached_seq, cached_jpg = self._jpg_cache
+            if cached_seq == seq:
+                return cached_jpg
+            ok, buffer = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+            if not ok:
+                return None
+            jpg = buffer.tobytes()
+            with self.lock:
+                self._jpg_cache = (seq, jpg)
+        return jpg
+
+    def get_latest(self, stream=None):
+        """(frame copy, capture time as Unix seconds), or (None, None) if there is no
+        current frame (camera reconnecting or stalled)."""
+        with self.lock:
+            if self.frame_raw is None or not self._fresh():
+                return None, None
+            return self.frame_raw.copy(), self.frame_time
+
+    def get_raw_frame(self, stream=None):
+        return self.get_latest(stream)[0]
 
 
+    # ------------------------------------------------------------------ device lifecycle
     def stop(self):
-        self.running = False
-        if self.thread:
-            self.thread.join()
+        self.stop_event.set()
         with self.lock:
-            if self.cap:
-                self.cap.release()
-        
+            self.running = False
+            self.new_frame.notify_all()      # wake up any stream waiting for a frame
+        if self.thread:
+            self.thread.join(timeout=5)
+            if self.thread.is_alive():
+                print(f"[{self._label()}] warning: reader thread did not stop within 5 s")
+            self.thread = None
+        with self.lock:
+            cap, self.cap = self.cap, None
+            self.status = STATUS_STOPPED
+            self.frame_raw = None
+            self.frame_time = None
+            self._jpg_cache = (None, None)
+        if cap is not None:
+            cap.release()
+
         print("Camera stopped and released")
 
-    def configure(self, device=None, codec = None, width = None, height = None, fps = None):
+    def _open(self):
+        """Open the device with the requested settings. Raises if it can't be opened."""
+        cap = cv2.VideoCapture(self.device, cv2.CAP_V4L2)
+        if not cap.isOpened():
+            cap.release()
+            raise RuntimeError(f"Could not open V4L2 device {self.device}")
 
-        if self.running:
-            self.running = False
-            if self.thread:
-                self.thread.join()
+        r = self._requested
+        if r.get("codec"):
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*r["codec"]))
+        if r.get("width"):
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, r["width"])
+        if r.get("height"):
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, r["height"])
+        if r.get("fps"):
+            cap.set(cv2.CAP_PROP_FPS, r["fps"])
+
+        fourcc = int(cap.get(cv2.CAP_PROP_FOURCC))
         with self.lock:
-            if self.cap:
-                self.cap.release()
-            
-            if device is not None:
-                self.device = device
-            
-            self.cap = cv2.VideoCapture(self.device, cv2.CAP_V4L2)
+            self.cap = cap
+            self.codec = "".join([chr((fourcc>>8*i) & 0xFF) for i in range(4)]) if fourcc else "unknown"
+            self.width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+            self.height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+            self.fps = cap.get(cv2.CAP_PROP_FPS)
+            self._health_opened()
 
-            if codec:
-                self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*codec))
-            if width:
-                self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-            if height:
-                self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-            if fps:
-                self.cap.set(cv2.CAP_PROP_FPS, fps)
-        
-        fourcc = int(self.cap.get(cv2.CAP_PROP_FOURCC))
-        if fourcc:
-            self.codec = "".join([chr((fourcc>>8*i) & 0xFF) for i in range(4)])
-        else:
-            self.codec = "unknown"
-        self.width = self.cap.get(cv2.CAP_PROP_FRAME_WIDTH)
-        self.height = self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        self.fps = self.cap.get(cv2.CAP_PROP_FPS)
+    def configure(self, device=None, codec = None, width = None, height = None, fps = None):
+        """Open the device and start reading. Raises if the first open fails; later failures
+        are handled by reconnecting."""
 
+        if self.running or self.thread:
+            self.stop()
+
+        if device is not None:
+            self.device = device
+        self._requested = {"codec": codec, "width": width, "height": height, "fps": fps}
+        with self.lock:
+            self.frame_raw = None
+            self.frame_time = None
+            self._jpg_cache = (None, None)
+        self._health_init()
+        self.stop_event.clear()
+
+        try:
+            self._open()
+        except Exception:
+            with self.lock:
+                self.status = STATUS_STOPPED
+            raise
 
         print(f"Camera Device:{self.device} Active -> codec:{self.codec}, {self.width}x{self.height} @ {self.fps:.1f} fps")
-        
+
         self.running =True
         self.thread = threading.Thread(target=self.update, daemon=True)
         self.thread.start()
-        

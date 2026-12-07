@@ -20,6 +20,7 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 - Query and change camera configuration (`/current_config`, `/configure`)  
 - List available devices, codecs, resolutions, and FPS (`/devices`)  
 - Graceful shutdown (releases camera device when service stops)
+- **Automatic reconnect** when a camera crashes, stalls or is unplugged; stale frames are never served
 - Create custom pipelines for depthai cameras  
 - Works with **browsers**, **Python clients**, or custom UIs  
 
@@ -27,7 +28,7 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 ## Installation
 
 ### Requirements
-- Python 3.9+  
+- Python 3.10+  
 - OpenCV (`cv2`)  
 - NumPy  
 - Flask  
@@ -36,7 +37,7 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 ### Install dependencies
 ```bash
 sudo apt update
-sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-utils guinicorn
+sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-utils gunicorn
 ```
 ---
 
@@ -65,8 +66,10 @@ python3 app.py
 ```bash
 git clone https://github.com/mohas95/pi_cam_server.git
 cd pi_cam_server
-gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:5000 app:app
+gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app:app
 ```
+- **Always use `--workers 1`**: each worker would try to open the camera itself.
+- **Threads = maximum simultaneous connections.** Every open `/video_feed` viewer holds one thread for as long as it is connected, so `--threads` must be larger than the number of viewers you expect, with room left over for the other requests. 16 is plenty for a few viewers on a Pi.
 #### Systemd service Example (run on system boot)
 
 Save as /etc/systemd/system/campi.service:
@@ -79,7 +82,7 @@ After=network.target
 [Service]
 User=pi
 WorkingDirectory=/home/pi/pi_cam_server
-ExecStart=/usr/bin/gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:5000 app:app
+ExecStart=/usr/bin/gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app:app
 Restart=always
 
 [Install]
@@ -95,45 +98,71 @@ sudo systemctl start campi.service
 
 ## API Endpoints
 
+Errors are returned as JSON, `{"error": "..."}`, with a matching HTTP status:
+
+| Status | Meaning |
+|---|---|
+| `400` | Bad request (e.g. invalid `/configure` body) |
+| `404` | Unknown `stream` name |
+| `409` | Another `/configure` is still running |
+| `500` | The camera could not be started, or a frame could not be encoded |
+| `503` | No camera is configured, the camera is reconnecting, or it has no current frame |
+
+### Selecting a DepthAI stream
+
+A DepthAI pipeline can output several image streams (one per camera module, depth, ...). The frame endpoints below accept an optional `?stream=<name>`; without it, they use the `output_stream` chosen in `/configure`. The stream names for each pipeline are listed by `/devices`, and the running pipeline's names by `/current_config` (`output_streams`). V4L2 cameras have a single stream and ignore `?stream=`.
+
 ### 1. Live Video Stream
 ```bash
 GET /video_feed
+GET /video_feed?stream=<name>
 ```
 - Returns MJPEG stream (multipart/x-mixed-replace)
 - Usable directly in <img> tags or OpenCV clients
+- Each new camera frame is sent once (the stream runs at the camera's frame rate, never faster). All viewers share one JPEG encode per frame.
+- While the camera is reconnecting, the stream stays open and shows a "camera reconnecting..." frame once a second; real frames resume by themselves when the camera is back.
+- The stream ends when the camera is reconfigured (reconnect to get the new camera), or after 10 s without frames from a healthy camera (e.g. a stream that never produces frames).
 
 ### 2. PNG Snapshot (Lossless)
 ```bash
 GET /lossless_frame
+GET /lossless_frame?stream=<name>
 ```
 - Returns a single lossless PNG-encoded frame
 - Content-Type: image/png
 - Good for one-off snapshots or analysis
+- `X-Timestamp` header: when the frame was captured (Unix seconds)
 
 
 ### 3. Raw Frame (NumPy buffer)
 ```bash
 GET /raw_frame
+GET /raw_frame?stream=<name>
 ```
-- Returns raw BGR bytes (application/octet-stream)
+- Returns the raw frame bytes (application/octet-stream): BGR for colour frames, or a single channel (e.g. `uint16` depth)
 - Metadata in response headers:
     - X-Height → image height
     - X-Width → image width
-    - X-Channels → number of channels (3 for BGR)
-    - X-Dtype → NumPy dtype (e.g., uint8)
+    - X-Channels → number of channels (3 for BGR, 1 for single-channel frames)
+    - X-Dtype → NumPy dtype (e.g., uint8, uint16)
+    - X-Timestamp → capture time of the frame (Unix seconds, e.g. `1796674996.920007`)
 
 Client can reconstruct with:
 ``` python
-frame = np.frombuffer(resp.content, dtype=np.uint8).reshape(height, width, channels)
+dtype = np.dtype(resp.headers["X-Dtype"])
+h, w, c = (int(resp.headers[k]) for k in ("X-Height", "X-Width", "X-Channels"))
+shape = (h, w) if c == 1 else (h, w, c)
+frame = np.frombuffer(resp.content, dtype=dtype).reshape(shape)
 ```
 
 ### 4. Current Configuration
 ```bash
 GET /current_config
 ```
-- returns
+- returns (V4L2 camera)
 ```json
 {
+  "type": "v4l2",
   "device_id": "/dev/video0",
   "codec": "MJPG",
   "width": 1280,
@@ -141,17 +170,31 @@ GET /current_config
   "fps": 30
 }
 ```
+- for a DepthAI camera: `type`, `device_id`, `device`, `board`, `cam_modules`, `pipeline`, `output_streams` and `selected_stream`
+- both include `health` (see [Camera health and automatic reconnect](#camera-health-and-automatic-reconnect)):
+```json
+"health": {
+  "status": "ok",
+  "last_frame_age_s": 0.03,
+  "last_error": "pipeline error: X_LINK_ERROR ...",
+  "last_error_time": 1796674990.1,
+  "reconnect_count": 1,
+  "consecutive_failures": 0
+}
+```
 
 ### 5. List Devices
 ```bash
 GET /devices
 ```
-- Returns all available devices, codecs, resolutions, and FPS.
+- Returns all available devices: codecs, resolutions and FPS for V4L2 cameras, pipelines and their stream names for DepthAI cameras.
+- DepthAI stream names are found by opening the device once; they are then cached until the server restarts.
 - Example response:
 
 ```json
 {
   "/dev/video0": {
+    "type": "v4l2",
     "device": "C922_Pro_Stream_Webcam",
     "formats": [
       {
@@ -163,6 +206,13 @@ GET /devices
         ]
       }
     ]
+  },
+  "19443010313BFB4800": {
+    "type": "depthai",
+    "device": "DepthAICam",
+    "pipelines": {
+      "all cam modules pipeline": ["CameraBoardSocket.CAM_A", "CameraBoardSocket.CAM_B", "CameraBoardSocket.CAM_C"]
+    }
   }
 }
 ```
@@ -171,28 +221,52 @@ GET /devices
 ```bash
 POST /configure
 ```
-- Re-initializes the camera with new settings
+- Stops the current camera and starts the one described in the body
 - Content-Type: application/json
-- example of configuration to send:
+- `type` (`"v4l2"` or `"depthai"`) and `device_id` are required
+
+V4L2 camera:
 ```json
 {
+  "type": "v4l2",
   "device_id": "/dev/video0",
   "codec": "MJPG",
   "resolution": "1280x720",
   "fps": 30
 }
 ```
-- Returns { "status": "ok" } if successful
+
+DepthAI camera (`pipeline` and `output_stream` are names from `/devices`; without `pipeline`, the all-cameras pipeline is used):
+```json
+{
+  "type": "depthai",
+  "device_id": "19443010313BFB4800",
+  "pipeline": "all cam modules pipeline",
+  "output_stream": "CameraBoardSocket.CAM_A"
+}
+```
+
+- Returns `{"status": "ok"}` on success; the configuration is then saved and reloaded at the next start.
+- On failure returns `400` (invalid body, unknown pipeline or stream) or `500` (camera could not be started) with an `error` message. The previous camera has already been stopped by then, so no camera is running, and the saved configuration is not changed.
+- Returns `409` if another configuration change is still in progress.
 
 
 
 --- 
 
+## Camera health and automatic reconnect
+
+OAK cameras (and USB cameras) can crash, stall or drop off USB. The server handles this without a restart:
+
+1. **Detect.** A camera counts as failed if the device raises an error (e.g. `X_LINK_ERROR`), or if no frame arrives for 5 s (15 s right after opening, since an OAK boots slowly).
+2. **Never serve stale frames.** On failure, the camera drops its last frames. `/raw_frame` and `/lossless_frame` return `503` with `"camera reconnecting (last error: ...)"` until it is back. Every frame they do return carries an `X-Timestamp` header, so clients can also check freshness themselves. A single DepthAI stream that stops while the others continue is treated the same way.
+3. **Reconnect.** The device is closed and reopened with the same settings (same device ID and pipeline, or the same V4L2 device, codec, resolution and fps). If reopening fails, the camera waits 1 s, 2 s, 4 s, ... up to 30 s between attempts, and keeps trying until it works or the camera is reconfigured.
+4. **Report.** `/current_config` → `health` shows `status` (`starting`, `ok`, `reconnecting`), the age of the last frame, the last error and how many times the camera has reconnected. The web page shows the status and refreshes it every 5 s. The log gets one line per failure and one when the camera recovers.
+
+**For capture clients:** treat `503` as "try again shortly" (retry with a delay), and don't record an image when you don't get a `200`. Optionally, compare `X-Timestamp` with the time of the request.
+
+The timings live in `camera/health.py` (`FRAME_TIMEOUT`, `STARTUP_TIMEOUT`, `BACKOFF_START`, `BACKOFF_MAX`).
+
 ## Change log
 
-### 0.0.1
-- start integration with depthai cameras
-- access control to prevent pipeline breaking or conflicting stream access
-- fixes to initialization protocol
-- custom pipeline builder integrations for depthai cameras
-- change device identifier to device_id rather than device
+See [CHANGES.md](CHANGES.md).
