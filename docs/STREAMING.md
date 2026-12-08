@@ -71,6 +71,10 @@ Rough CPU cost on a Pi 5:
 
 ## Install (once, on the Pi)
 
+**From the web page:** ⚙ Settings → Plugins → Publishing → **Install / update**. It runs the
+script below as root and shows its output (see [PLUGINS.md](PLUGINS.md#install-scripts-from-the-web-page)
+for how, and how to turn it off). **Or in a terminal:**
+
 ```bash
 cd /home/pi/campi_server
 sudo bash plugins/publish/install.sh
@@ -215,7 +219,8 @@ It takes precedence over the file. To remove the saved key, use the API:
 ## Troubleshooting
 | Problem | Check |
 |---------|-------|
-| panel says "Streaming isn't set up" | `sudo bash plugins/publish/install.sh` (or `--ffmpeg-only`); the panel updates within a few seconds |
+| panel says "Streaming isn't set up" | Settings → Plugins → Publishing → Install / update (or `sudo bash plugins/publish/install.sh`); the panel updates within a few seconds |
+| the install button failed | read its output on the Settings page; common causes: no internet, GitHub unreachable, apt locked by an update in progress (try again in a few minutes) |
 | "MediaMTX is installed but not running" | `sudo systemctl start mediamtx`; if it stops again, `journalctl -u mediamtx -n 50` |
 | `local: failed` (Connection refused) | MediaMTX isn't running: `systemctl status mediamtx`, `journalctl -u mediamtx -n 50` |
 | `youtube: failed` | wrong/expired key, or no internet. The error text in the panel is ffmpeg's message. Retried every 30 s |

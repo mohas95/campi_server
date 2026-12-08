@@ -12,6 +12,7 @@
 #
 # Safe to run again: an existing /usr/local/etc/mediamtx.yml is never overwritten.
 set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive     # never stop to ask questions (also run from the Settings page)
 
 BIN=/usr/local/bin/mediamtx
 CONF=/usr/local/etc/mediamtx.yml

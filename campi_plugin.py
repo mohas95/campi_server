@@ -61,7 +61,13 @@ class PluginDefinition:
                   shown in the web page; a plugin can't be switched on while a required one is
                   missing)
     install       the command that installs the requirements, shown to the user
-                  (e.g. "sudo bash plugins/publish/install.sh")
+                  (e.g. "sudo bash plugins/publish/install.sh"). Default: derived from
+                  install_script.
+    install_script  path (relative to the plugin folder) of a bash script that installs the
+                  requirements. The Settings page can run it (as root, with sudo) and show its
+                  output. It must be safe to run again, and must not ask questions.
+    install_actions {button label: [script arguments]}: what the Settings page offers, e.g.
+                  {"Install / update": [], "Remove": ["--uninstall"]}. Default: {"Install": []}
     panel         path to a JavaScript file that draws the plugin's status in the web page
                   (optional; without it a generic status line is shown)
     docs          link or path to the plugin's documentation (shown in the panel)
@@ -80,6 +86,8 @@ class PluginDefinition:
     secrets: dict = field(default_factory=dict)
     requirements: list = field(default_factory=list)
     install: str = ""
+    install_script: Union[str, None] = None
+    install_actions: dict = field(default_factory=lambda: {"Install": []})
     panel: Union[str, None] = None
     docs: str = ""
     legacy_config: dict = field(default_factory=dict)
@@ -98,9 +106,12 @@ class Plugin:
                                     last_error  text or None
                                     summary     one line for the generic status display
         settings_changed(names)   after settings marked "live" changed while running
-        register_routes(bp)       once, at startup: add endpoints to `bp`, a Flask Blueprint
-                                  mounted at /plugins/<name>/ (names "start", "stop" and
-                                  "panel.js" are taken)
+        register_routes(bp)       when the plugin is activated: add endpoints with
+                                  @bp.route(rule, methods=[...]) (like Flask's), served under
+                                  /plugins/<name>/. The views run in a normal Flask request
+                                  (request, jsonify, send_file, abort work). First path parts
+                                  "start", "stop", "panel.js", "install", "activate" and
+                                  "deactivate" are taken by the server.
     start() and stop() must return quickly: do the work in your own thread. Exceptions from
     start() are shown to the user as the plugin's error.
     """

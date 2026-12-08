@@ -42,7 +42,8 @@ What the server does with the camera's output is extended by **plugins**: publis
 **Plugins** ([guide](docs/PLUGINS.md))
 - Features built on the camera's output, each with its own panel, settings, secrets, endpoints and on/off state (restored after a reboot).
 - From `plugins/` (built in), `custom_plugins/` (yours) or pip packages (entry point `campi.plugins`). A broken plugin is reported and doesn't affect the rest.
-- The page shows what a plugin needs that isn't installed (programs, services) with the command to fix it.
+- A **Settings page** (⚙, `/settings`) to manage them: activate / deactivate (show or hide on the main page, no restart), see their requirements, run their install scripts with live output, and pick up newly added plugins. Plugins you add start inactive.
+- The main page shows what a plugin needs that isn't installed, with a link to install it.
 - Built in: **publish** (below) and **timelapse**, which saves the chosen streams, data and calibration every N seconds, with clean-up by age or size and a pause when the disk is nearly full.
 
 **Streaming** (the `publish` plugin, [guide](docs/STREAMING.md))
@@ -58,7 +59,7 @@ What the server does with the camera's output is extended by **plugins**: publis
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
-- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per plugin (settings, start/stop, status, setup help); Wi-Fi setup.
+- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). A Settings page with plugin management and Wi-Fi setup.
 
 **Clients**
 - Works with browsers, `curl`, or Python. Examples: `test/capture_client.py` (captures), `test/live_client.py` (live matched sets, with detections drawn), `test/client.py` (classic endpoints).
@@ -107,6 +108,7 @@ Only needed for publishing to OBS / VLC / browsers / YouTube:
 ```bash
 sudo bash plugins/publish/install.sh     # ffmpeg (apt) + MediaMTX (service)
 ```
+Or from the web page: ⚙ Settings → Plugins → Publishing → **Install / update**.
 No campi restart needed: the Publishing panel checks for them and updates by itself. Until they're installed, it shows what's missing and the command instead of the settings. See [docs/STREAMING.md](docs/STREAMING.md).
 
 ### Optional
@@ -129,6 +131,7 @@ The server keeps its configuration in a **config folder**: `config/` inside the 
 |---|---|---|
 | `last_camera_config.json` | the server | The camera to restore at startup (device, pipeline, stream, settings) |
 | `custom_pipelines.json` | you (optional) | Your pipeline list. When present it **replaces** the built-in list, so include the built-in pipelines you want too |
+| `plugins.json` | the server | Which plugins are active (Settings page) |
 | `plugins/<name>/settings.json` | the server | Each plugin's settings and on/off state |
 | `plugins/<name>/secrets.json` | the server | A plugin's secrets (e.g. the YouTube stream key), readable only by the server's user (mode 600) |
 
@@ -521,13 +524,18 @@ MY_PIPELINE = PipelineDefinition(
 
 | Endpoint | Method | |
 |---|---|---|
-| `/plugins` | GET | all plugins: name, source, enabled, running, state, ready, load error |
+| `/plugins` | GET | all plugins: name, source, active, enabled, running, state, ready, load error |
+| `/plugins/<name>/activate`, `/deactivate` | POST | show / hide on the main page (no restart) |
+| `/plugins/<name>/install` | POST / GET | run the plugin's install script (`{"action": "..."}`) / its output and result |
+| `/plugins/rescan` | POST | find plugins added since the server started |
 | `/plugins/<name>` | GET | settings, spec, requirements, status; secrets only as "set or not" |
-| `/plugins/<name>` | POST | `{"settings": {...}, "secrets": {...}, "enabled": true}`, any part. `400` invalid (nothing changes), `409` a required program is missing |
+| `/plugins/<name>` | POST | `{"settings": {...}, "secrets": {...}, "enabled": true}`, any part. `400` invalid (nothing changes), `409` inactive or a required program is missing |
 | `/plugins/<name>/start`, `/stop` | POST | switch on / off (remembered across restarts) |
 | `/plugins/<name>/...` | | the plugin's own endpoints, e.g. `/plugins/timelapse/latest?stream=rgb` |
 
 A plugin is a folder in `custom_plugins/` with a `PLUGIN = PluginDefinition(...)` and a `Plugin` subclass with `start()`, `stop()` and `status()`. It uses the camera only through its context (`ctx.latest_frame()`, `ctx.capture()`, `ctx.settings`, `ctx.data_dir`, ...), so server changes don't break it. The API is versioned (`campi_plugin.API_VERSION`).
+
+Install scripts run from the Settings page as root via `sudo -n` (like the Wi-Fi and reboot features). Set `CAMPI_WEB_INSTALL=0` in the service file to turn that off; the page then shows the commands to run yourself.
 
 ## Streaming (OBS, VLC, browsers, YouTube)
 

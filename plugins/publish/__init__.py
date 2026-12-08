@@ -68,6 +68,9 @@ PLUGIN = PluginDefinition(
         MediaServer(),
     ],
     install=INSTALL,
+    install_script="install.sh",
+    install_actions={"Install / update": [], "Install ffmpeg only (YouTube only)": ["--ffmpeg-only"],
+                     "Remove MediaMTX": ["--uninstall"]},
     panel="panel.js",
     docs="docs/STREAMING.md",
     # settings from before publishing became a plugin (config/publish.json, config/secrets.json)

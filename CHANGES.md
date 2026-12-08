@@ -2,6 +2,35 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (18) — Settings page: plugin management and Wi-Fi
+
+### Added
+- **Settings page** (`/settings`, ⚙ link on the main page) with two tabs.
+  - **Plugins:** a card per plugin with its version, source, active/running state, requirements (✓ / ✗ with the fix) and load errors.
+    - **Activate / Deactivate:** show or hide the plugin on the main page, immediately and without a restart.
+    - **Install buttons** for the plugin's install script, with a confirmation step and the script's output shown live.
+    - **Look for new plugins.**
+  - **Wi-Fi:** the existing Wi-Fi setup, moved from the main page and laid out as a form; messages (e.g. "SSID is required") are now shown.
+- **Active / inactive plugins** (separate from on/off).
+  - Inactive plugins are only read (name, requirements, install script): never created, started or given endpoints, and hidden from the main page; their settings are kept. Deactivating a running plugin stops it.
+  - Built-in plugins start active. Plugins you add (`custom_plugins/`, pip) start inactive.
+  - Stored in `config/plugins.json`.
+  - Endpoints `POST /plugins/<name>/activate|deactivate`. Using an inactive plugin gives `409`.
+- **Install scripts from the web page.**
+  - `PluginDefinition.install_script` (a bash script inside the plugin's folder) and `install_actions` (button label → arguments). The publish plugin offers *Install / update*, *Install ffmpeg only* and *Remove MediaMTX*.
+  - `POST /plugins/<name>/install {"action": ...}` → `202` and a job. `GET /plugins/<name>/install` returns its state, exit code and output (colour codes removed, last 3000 lines).
+  - Scripts run as root with `sudo -n` (or directly when the server is root); one at a time, 30-minute limit. Requirements are re-checked when one finishes.
+  - `GET /plugins` → `web_install` says whether installing from the page works here, and why not. `CAMPI_WEB_INSTALL=0` turns it off.
+- **Rescan:** `POST /plugins/rescan` finds plugin folders and pip packages added since the server started, and retries plugins that failed to load.
+
+### Changed
+- Plugin endpoints are dispatched by the server (`/plugins/<name>/<path>`), so they appear and disappear with activation. For plugins, `register_routes(bp)` keeps the same `@bp.route(rule, methods=[...])` usage. Reserved first path parts: `start`, `stop`, `install`, `activate`, `deactivate`, `panel.js`.
+- Main page: panels only for active plugins, a note with a link to Settings when none are active, and the "not set up" box links to the install buttons in Settings. Wi-Fi moved to Settings.
+- `/configure_wifi` returns to `/settings#wifi` instead of the main page.
+- `plugins/publish/install.sh` sets `DEBIAN_FRONTEND=noninteractive`.
+- `.gitignore`: `config/plugins.json`.
+- docs/PLUGINS.md (Settings page, install scripts, sudo, activation), docs/STREAMING.md (installing from the page) and README updated.
+
 ## 2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin
 
 ### Added

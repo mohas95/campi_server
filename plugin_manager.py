@@ -1,5 +1,6 @@
 """
-Loads and runs plugins (see campi_plugin.py for the plugin side, docs/PLUGINS.md for the guide).
+Loads, activates and runs plugins (see campi_plugin.py for the plugin side, docs/PLUGINS.md for
+the guide).
 
 Where plugins come from, in this order (the first plugin with a given name wins):
     plugins/<name>/ or plugins/<name>.py                 built in
@@ -9,20 +10,33 @@ Where plugins come from, in this order (the first plugin with a given name wins)
 Each needs a module-level PLUGIN = PluginDefinition(...). A plugin that fails to load is listed
 with its error; the server and the other plugins keep running.
 
+Two separate switches per plugin:
+    active     managed on the Settings page. An active plugin is created, gets its endpoints and
+               a panel on the main page. Inactive plugins are only read (name, description,
+               requirements, install script), so they can be installed first.
+               Default: active for built-in plugins, inactive for the others.
+               Stored in <config folder>/plugins.json.
+    enabled    on/off (running), from its panel or POST /plugins/<name>/start|stop. Remembered,
+               so a running plugin starts again after a reboot.
+
 Per plugin, in <config folder>/plugins/<name>/:
     settings.json   {"enabled": bool, "settings": {...}}
     secrets.json    secrets, readable only by the server's user (mode 600)
 Files it produces go in <data folder>/<name>/ (paths.py: DATA_DIR, CAMPI_DATA_DIR).
 
 Endpoints (registered by register()):
-    GET  /plugins                    all plugins, short form
-    GET  /plugins/<name>             settings, spec, secrets set?, requirements, status
-    POST /plugins/<name>             {"settings": {...}, "secrets": {...}, "enabled": bool}
-                                     400 invalid (nothing changed), 409 can't switch on (missing
-                                     requirement)
+    GET  /plugins                        all plugins (short form) + whether web installs work
+    POST /plugins/rescan                 look for plugins added since the server started
+    GET  /plugins/<name>                 settings, spec, secrets set?, requirements, status
+    POST /plugins/<name>                 {"settings": {...}, "secrets": {...}, "enabled": bool}
+                                         400 invalid (nothing changed), 409 can't (inactive, or a
+                                         required requirement missing)
     POST /plugins/<name>/start|stop
-    GET  /plugins/<name>/panel.js    the plugin's status script for the web page (if it has one)
-    ...  /plugins/<name>/<route>     the plugin's own endpoints
+    POST /plugins/<name>/activate|deactivate
+    GET  /plugins/<name>/install         the last install run (output, exit code)
+    POST /plugins/<name>/install         {"action": "<label>"}: run the plugin's install script
+    GET  /plugins/<name>/panel.js        the plugin's status script for the web page
+    ...  /plugins/<name>/<route>         the plugin's own endpoints (while active)
 """
 
 import importlib
@@ -30,21 +44,31 @@ import importlib.metadata
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
 import traceback
+from collections import deque
 from pathlib import Path
 
-from flask import Blueprint, abort, jsonify, request, send_file
+from flask import abort, jsonify, request, send_file
+from werkzeug.exceptions import MethodNotAllowed, NotFound
+from werkzeug.routing import Map, Rule
 
 from campi_plugin import API_VERSION, Check, PluginDefinition, Plugin
 from camera.pipeline_definition import PARAM_TYPES, coerce_param
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-RESERVED_ROUTES = ("start", "stop", "panel.js")
+RESERVED_NAMES = ("rescan",)
+RESERVED_ROUTES = ("start", "stop", "panel.js", "install", "activate", "deactivate")
 REQUIREMENTS_CACHE = 3.0         # s
 ENTRY_POINT_GROUP = "campi.plugins"
+WEB_INSTALL_ENV = "CAMPI_WEB_INSTALL"      # "0" turns off running install scripts from the web page
+INSTALL_TIMEOUT = 1800           # s
+CAPABILITY_CACHE = 30.0          # s
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 class NotReady(Exception):
@@ -53,6 +77,10 @@ class NotReady(Exception):
     def __init__(self, message, report):
         super().__init__(message)
         self.report = report
+
+
+class Conflict(Exception):
+    """The request is valid but can't be done now (inactive plugin, install already running...)."""
 
 
 class PluginContext:
@@ -101,16 +129,72 @@ class PluginContext:
         return self._manager.camera.capture(streams)
 
 
+class PluginRoutes:
+    """What a plugin's register_routes(bp) receives: bp.route(rule, methods=[...]) like Flask.
+    The server dispatches /plugins/<name>/<path> to these while the plugin is active, so plugins
+    can be activated and deactivated without restarting the server."""
+
+    def __init__(self, name):
+        self.name = name
+        self.map = Map(strict_slashes=False)
+        self.views = {}
+
+    def route(self, rule, methods=None, endpoint=None, **_options):
+        def decorator(fn):
+            path = "/" + rule.lstrip("/")
+            first = path.strip("/").split("/")[0]
+            if first in RESERVED_ROUTES:
+                print(f"[plugins] {self.name}: route {rule} not added: '{first}' is used by the server")
+                return fn
+            ep = endpoint or fn.__name__
+            while ep in self.views:
+                ep += "_"
+            self.map.add(Rule(path, endpoint=ep, methods=methods or ["GET"]))
+            self.views[ep] = fn
+            return fn
+        return decorator
+
+    def get(self, rule, **kw):
+        return self.route(rule, methods=["GET"], **kw)
+
+    def post(self, rule, **kw):
+        return self.route(rule, methods=["POST"], **kw)
+
+    def dispatch(self, path):
+        adapter = self.map.bind("campi", url_scheme="http")
+        endpoint, args = adapter.match("/" + path, method=request.method)
+        return self.views[endpoint](**args)
+
+
+class InstallJob:
+    def __init__(self, plugin, action, command):
+        self.plugin, self.action, self.command = plugin, action, command
+        self.lines = deque(maxlen=3000)
+        self.started, self.finished = time.time(), None
+        self.exit_code = None
+        self.state = "running"                  # running, succeeded, failed
+
+    def as_dict(self):
+        return {"plugin": self.plugin, "action": self.action, "command": " ".join(self.command),
+                "state": self.state, "exit_code": self.exit_code, "started": self.started,
+                "finished": self.finished, "log": list(self.lines)}
+
+
 class PluginRecord:
     def __init__(self, name, source):
         self.name = name
         self.source = source                 # "built-in", "custom", "pip: <distribution>"
+        self.module = None                   # where it was loaded from (to retry after a fix)
         self.definition = None
-        self.error = None                    # load error (the plugin isn't usable)
+        self.base_dir = None
+        self.error = None                    # load error: the plugin can't be used at all
+        self.activate_error = None           # create() / register_routes() failed
         self.start_error = None              # last start() failure
-        self.instance = None
+        self.active = False                  # wanted on the main page (Settings)
+        self.instance = None                 # exists while active
+        self.routes = None
         self.ctx = None
-        self.enabled = False
+        self.enabled = False                 # switched on (running)
         self.running = False
         self.settings = {}
         self.secrets = {}
@@ -118,26 +202,62 @@ class PluginRecord:
         self.data_dir = None
         self.lock = threading.RLock()
         self.req_cache = (None, 0.0, None)   # (report, time, settings snapshot)
+        self.last_install = None
 
 
 class PluginManager:
     def __init__(self, camera, config_dir, data_dir, folders, entry_point_group=ENTRY_POINT_GROUP,
-                 legacy_config_dir=None):
+                 base_dir=None):
         """
         camera: the server's camera access (app.ServerCamera): info(), latest_frame(), capture()
         folders: [(path, package name, source label)] searched for plugins, in order
         """
         self.camera = camera
-        self.config_dir = Path(config_dir) / "plugins"
+        self.server_config_dir = Path(config_dir)
+        self.config_dir = self.server_config_dir / "plugins"
+        self.active_path = self.server_config_dir / "plugins.json"
         self.data_dir = Path(data_dir)
-        self.legacy_config_dir = Path(legacy_config_dir or config_dir)
+        self.base_dir = Path(base_dir) if base_dir else None
+        self.folders = folders
+        self.entry_point_group = entry_point_group
         self.records = {}
-        self._extra = []                     # load errors without a usable name
-        for path, package, label in folders:
-            self._discover_folder(Path(path), package, label)
-        self._discover_entry_points(entry_point_group)
+        self._seen = set()                   # module names / entry points already looked at
+        self._install_lock = threading.Lock()
+        self._job = None
+        self._capability = (None, 0.0)
+        self._active_config = self._load_active()
+        self._discover()
+        for rec in list(self.records.values()):
+            if rec.active and rec.definition is not None:
+                self._activate(rec, save=False)
 
     # ================================================================== discovery
+    def _discover(self):
+        for path, package, label in self.folders:
+            self._discover_folder(Path(path), package, label)
+        self._discover_entry_points(self.entry_point_group)
+
+    def rescan(self):
+        """Look for plugins added since the server started (a new folder in custom_plugins/, a
+        pip install) and retry the ones that failed to load. Returns the new names."""
+        importlib.invalidate_caches()
+        before = set(self.records)
+        before_ok = {r.module for r in self.records.values() if r.definition is not None and r.module}
+        for name, rec in list(self.records.items()):
+            if rec.definition is None and rec.module:          # failed before: try again
+                self._seen.discard(rec.module)
+                sys.modules.pop(rec.module, None)
+                del self.records[name]
+        self._discover()
+        # new = not there before, or loaded now after failing before
+        new = [n for n, r in self.records.items()
+               if n not in before or (r.definition is not None and r.module and r.module not in before_ok)]
+        for n in new:
+            rec = self.records[n]
+            if rec.active and rec.definition is not None:
+                self._activate(rec, save=False)
+        return new
+
     def _discover_folder(self, folder, package, label):
         if not folder.is_dir():
             return
@@ -153,14 +273,17 @@ class PluginManager:
                 mod_name = f"{package}.{entry.stem}"
             else:
                 continue
+            if mod_name in self._seen:
+                continue
+            self._seen.add(mod_name)
             try:
                 module = importlib.import_module(mod_name)
                 definition = getattr(module, "PLUGIN", None)
                 if definition is None:
                     raise ValueError(f"{mod_name} has no PLUGIN = PluginDefinition(...)")
-                self._add(definition, label, base_dir=entry if entry.is_dir() else entry.parent)
+                self._add(definition, label, base_dir=entry if entry.is_dir() else entry.parent, module=mod_name)
             except Exception as e:
-                self._load_error(entry.stem, label, e)
+                self._load_error(entry.stem, label, e, mod_name)
 
     def _discover_entry_points(self, group):
         try:
@@ -169,6 +292,10 @@ class PluginManager:
             print(f"[plugins] could not list installed plugins: {e}")
             return
         for ep in eps:
+            key = f"ep:{ep.name}={ep.value}"
+            if key in self._seen:
+                continue
+            self._seen.add(key)
             dist = getattr(getattr(ep, "dist", None), "name", None) or ep.value.split(":")[0]
             label = f"pip: {dist}"
             try:
@@ -176,11 +303,11 @@ class PluginManager:
                 definition = getattr(obj, "PLUGIN", obj)          # module or the definition
                 mod = sys.modules.get(ep.value.split(":")[0])
                 base = Path(mod.__file__).parent if mod is not None and getattr(mod, "__file__", None) else None
-                self._add(definition, label, base_dir=base)
+                self._add(definition, label, base_dir=base, module=None)
             except Exception as e:
-                self._load_error(ep.name, label, e)
+                self._load_error(ep.name, label, e, key)
 
-    def _load_error(self, name, source, exc):
+    def _load_error(self, name, source, exc, module):
         detail = f"{type(exc).__name__}: {exc}"
         print(f"[plugins] could not load {name} ({source}): {detail}")
         if not isinstance(exc, (ValueError, TypeError)):        # our own checks explain themselves
@@ -188,13 +315,14 @@ class PluginManager:
         key = name if NAME_RE.match(name or "") and name not in self.records else f"{name} ({source})"
         rec = PluginRecord(key, source)
         rec.error = detail
+        rec.module = module
         self.records[key] = rec
 
-    def _add(self, definition, source, base_dir=None):
+    def _add(self, definition, source, base_dir=None, module=None):
         if not isinstance(definition, PluginDefinition):
             raise TypeError("PLUGIN must be a campi_plugin.PluginDefinition")
         name = definition.name
-        if not NAME_RE.match(name or ""):
+        if not NAME_RE.match(name or "") or name in RESERVED_NAMES:
             raise ValueError(f"invalid plugin name {name!r}: use lowercase letters, digits, '_' or '-'")
         if name in self.records:
             first = self.records[name]
@@ -207,37 +335,92 @@ class PluginManager:
                 if spec.get("type") not in PARAM_TYPES:
                     raise ValueError(f"{kind} '{key}': type must be one of {', '.join(PARAM_TYPES)}")
                 coerce_param(key, spec, spec.get("default", "" if spec.get("type") == "string" else None))
-        if definition.panel:
-            panel = Path(definition.panel)
-            if not panel.is_absolute() and base_dir is not None:
-                panel = Path(base_dir) / panel
-            definition.panel = str(panel)
+        for label, args in (definition.install_actions or {}).items():
+            if not isinstance(args, (list, tuple)) or not all(isinstance(a, str) for a in args):
+                raise ValueError(f"install action '{label}': arguments must be a list of strings")
+        if definition.panel and base_dir is not None and not Path(definition.panel).is_absolute():
+            definition.panel = str(Path(base_dir) / definition.panel)
 
         rec = PluginRecord(name, source)
         rec.definition = definition
+        rec.module = module
+        rec.base_dir = Path(base_dir) if base_dir is not None else None
         rec.config_dir = self.config_dir / name
         rec.data_dir = self.data_dir / name
         self._migrate_legacy(rec)
         rec.enabled, rec.settings = self._load_settings(rec)
         rec.secrets = self._load_secrets(rec)
         rec.ctx = PluginContext(rec, self)
+        rec.active = self._active_config.get(name, source == "built-in")
         self.records[name] = rec
+        print(f"[plugins] found {name} ({source}){'' if rec.active else ', inactive'}")
+
+    # ================================================================== activation
+    def _load_active(self):
         try:
-            rec.instance = definition.create(rec.ctx)
-            if not isinstance(rec.instance, Plugin):
-                raise TypeError("create(ctx) must return a campi_plugin.Plugin")
+            return {k: bool(v) for k, v in json.loads(self.active_path.read_text()).get("active", {}).items()}
+        except FileNotFoundError:
+            return {}
         except Exception as e:
-            rec.instance = None
-            rec.error = f"could not create the plugin: {type(e).__name__}: {e}"
-            print(f"[plugins] {name}: {rec.error}")
-            traceback.print_exc()
-            return
-        print(f"[plugins] loaded {name} ({source})")
+            print(f"[plugins] ignoring invalid {self.active_path}: {e}")
+            return {}
+
+    def _save_active(self):
+        self._active_config.update({n: r.active for n, r in self.records.items() if r.definition is not None})
+        self.server_config_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.active_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"active": self._active_config}, indent=4))
+        os.replace(tmp, self.active_path)
+
+    def _activate(self, rec, save=True):
+        """Create the plugin and its endpoints. Doesn't start it (that's 'enabled')."""
+        with rec.lock:
+            rec.active = True
+            if save:
+                self._save_active()
+            if rec.instance is not None:
+                return
+            try:
+                instance = rec.definition.create(rec.ctx)
+                if not isinstance(instance, Plugin):
+                    raise TypeError("create(ctx) must return a campi_plugin.Plugin")
+                routes = PluginRoutes(rec.name)
+                instance.register_routes(routes)
+            except Exception as e:
+                rec.activate_error = f"could not create the plugin: {type(e).__name__}: {e}"
+                print(f"[plugins] {rec.name}: {rec.activate_error}")
+                traceback.print_exc()
+                return
+            rec.instance, rec.routes, rec.activate_error = instance, routes, None
+            print(f"[plugins] activated {rec.name}")
+
+    def activate(self, name):
+        rec = self.get(name)
+        if rec.definition is None:
+            raise Conflict(f"plugin '{name}' couldn't be loaded: {rec.error}")
+        self._activate(rec)
+        if rec.instance is None:
+            raise Conflict(rec.activate_error)
+
+    def deactivate(self, name):
+        """Stop it, remove its endpoints and panel. Its settings are kept."""
+        rec = self.get(name)
+        if rec.definition is None:
+            raise Conflict(f"plugin '{name}' couldn't be loaded: {rec.error}")
+        with rec.lock:
+            self._stop(rec)
+            if rec.enabled:
+                rec.enabled = False
+                self._save(rec)
+            rec.instance = rec.routes = None
+            rec.active, rec.activate_error, rec.start_error = False, None, None
+            self._save_active()
+        print(f"[plugins] deactivated {name}")
 
     # ================================================================== storage
     def _migrate_legacy(self, rec):
         for kind, filename in (rec.definition.legacy_config or {}).items():
-            old = self.legacy_config_dir / filename
+            old = self.server_config_dir / filename
             new = rec.config_dir / f"{kind}.json"
             if old.exists() and not new.exists():
                 rec.config_dir.mkdir(parents=True, exist_ok=True)
@@ -320,7 +503,7 @@ class PluginManager:
                 text = f"{req.name}: {c.detail}" + (f" (fix: {c.hint})" if c.hint else "")
                 (problems if req.required else warnings).append(text)
         report = {"ready": not problems, "items": items, "problems": problems, "warnings": warnings,
-                  "install": rec.definition.install}
+                  "install": self.install_command(rec)}
         if settings is None:
             rec.req_cache = (report, time.monotonic(), snapshot)
         return report
@@ -333,8 +516,12 @@ class PluginManager:
         return rec
 
     def _usable(self, rec):
+        if rec.definition is None:
+            raise Conflict(f"plugin '{rec.name}' couldn't be loaded: {rec.error}")
+        if not rec.active:
+            raise Conflict(f"plugin '{rec.name}' is not active: activate it on the Settings page")
         if rec.instance is None:
-            raise RuntimeError(f"plugin '{rec.name}' isn't available: {rec.error}")
+            raise Conflict(f"plugin '{rec.name}' isn't available: {rec.activate_error}")
 
     def _start(self, rec):
         try:
@@ -347,7 +534,8 @@ class PluginManager:
             traceback.print_exc()
 
     def _stop(self, rec):
-        if not rec.running:
+        if not rec.running or rec.instance is None:
+            rec.running = False
             return
         try:
             rec.instance.stop()
@@ -425,7 +613,7 @@ class PluginManager:
         self.update(name, enabled=False)
 
     def start_enabled(self):
-        """At server start: start the plugins that were on."""
+        """At server start: start the active plugins that were on."""
         for rec in self.records.values():
             if rec.instance is not None and rec.enabled:
                 print(f"[plugins] {rec.name} was on before the restart: starting it")
@@ -438,6 +626,119 @@ class PluginManager:
             if rec.instance is not None:
                 with rec.lock:
                     self._stop(rec)
+
+    # ================================================================== install scripts
+    def install_script(self, rec):
+        d = rec.definition
+        if d is None or not d.install_script or rec.base_dir is None:
+            return None
+        script = (rec.base_dir / d.install_script).resolve()
+        if not script.is_file() or rec.base_dir.resolve() not in script.parents:
+            return None
+        return script
+
+    def install_command(self, rec):
+        """The command shown to the user (to run it themselves)."""
+        if rec.definition is None:
+            return ""
+        if rec.definition.install:
+            return rec.definition.install
+        script = self.install_script(rec)
+        if script is None:
+            return ""
+        shown = script
+        if self.base_dir is not None:
+            try:
+                shown = script.relative_to(self.base_dir.resolve())
+            except ValueError:
+                pass
+        return f"sudo bash {shown}"
+
+    def install_capability(self, fresh=False):
+        """Can the web page run install scripts? They need root: the server runs them with
+        `sudo -n` (no password prompt), or directly when it runs as root."""
+        cap, when = self._capability
+        if cap and not fresh and time.monotonic() - when < CAPABILITY_CACHE:
+            return cap
+        user = None
+        try:
+            import pwd
+            user = pwd.getpwuid(os.geteuid()).pw_name
+        except Exception:
+            pass
+        if os.environ.get(WEB_INSTALL_ENV, "1").strip().lower() in ("0", "false", "no", "off"):
+            cap = {"allowed": False, "reason": f"turned off on this server ({WEB_INSTALL_ENV}=0)", "hint": ""}
+        elif os.geteuid() == 0:
+            cap = {"allowed": True, "as_root": True, "reason": "the server runs as root", "hint": ""}
+        elif not shutil.which("sudo"):
+            cap = {"allowed": False, "reason": "sudo isn't installed", "hint": "run the install command on the Pi yourself"}
+        else:
+            try:
+                ok = subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=5).returncode == 0
+            except Exception:
+                ok = False
+            if ok:
+                cap = {"allowed": True, "as_root": False, "reason": f"via sudo (user {user})", "hint": ""}
+            else:
+                cap = {"allowed": False,
+                       "reason": f"the server's user ({user}) can't use sudo without a password",
+                       "hint": "run the install command on the Pi yourself, or allow it (see docs/PLUGINS.md)"}
+        cap["user"] = user
+        self._capability = (cap, time.monotonic())
+        return cap
+
+    def install(self, name, action):
+        """Run the plugin's install script with the arguments of `action` (a label from
+        install_actions). Returns the job; output is collected in the background."""
+        rec = self.get(name)
+        d = rec.definition
+        if d is None:
+            raise Conflict(f"plugin '{name}' couldn't be loaded: {rec.error}")
+        script = self.install_script(rec)
+        if script is None:
+            raise Conflict(f"plugin '{name}' has no install script")
+        actions = d.install_actions or {"Install": []}
+        if action not in actions:
+            raise ValueError(f"unknown install action {action!r} (available: {', '.join(actions)})")
+        cap = self.install_capability(fresh=True)
+        if not cap["allowed"]:
+            raise Conflict(f"can't run install scripts from the web page: {cap['reason']}. "
+                           f"Run it on the Pi instead: {self.install_command(rec)}")
+        with self._install_lock:
+            if self._job is not None and self._job.state == "running":
+                raise Conflict(f"another install is running ({self._job.plugin}: {self._job.action})")
+            command = ([] if cap.get("as_root") else ["sudo", "-n"]) + ["/bin/bash", str(script), *actions[action]]
+            job = InstallJob(name, action, command)
+            self._job = rec.last_install = job
+        threading.Thread(target=self._run_install, args=(job,), daemon=True, name=f"install-{name}").start()
+        return job
+
+    def _run_install(self, job):
+        print(f"[plugins] {job.plugin}: running {' '.join(job.command)}")
+        env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
+        try:
+            proc = subprocess.Popen(job.command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, env=env, cwd=str(self.base_dir or "/"))
+        except Exception as e:
+            job.lines.append(f"could not run it: {e}")
+            job.state, job.exit_code, job.finished = "failed", None, time.time()
+            return
+        timer = threading.Timer(INSTALL_TIMEOUT, proc.kill)
+        timer.start()
+        try:
+            for raw in iter(proc.stdout.readline, b""):
+                line = ANSI_RE.sub("", raw.decode(errors="replace").rstrip("\n")).split("\r")[-1]
+                job.lines.append(line)
+            job.exit_code = proc.wait()
+        finally:
+            timer.cancel()
+        job.finished = time.time()
+        job.state = "succeeded" if job.exit_code == 0 else "failed"
+        if job.exit_code == -9:
+            job.lines.append(f"stopped: took longer than {INSTALL_TIMEOUT // 60} minutes")
+        print(f"[plugins] {job.plugin}: install {job.state} (exit code {job.exit_code})")
+        for rec in self.records.values():                     # re-check requirements now
+            rec.req_cache = (None, 0.0, None)
 
     # ================================================================== reporting
     def _status(self, rec, host):
@@ -454,51 +755,68 @@ class PluginManager:
         d = rec.definition
         out = {"name": rec.name, "title": (d.title if d else "") or rec.name,
                "description": d.description if d else "", "version": d.version if d else "",
-               "source": rec.source, "error": rec.error, "enabled": rec.enabled, "running": rec.running}
+               "source": rec.source, "error": rec.error or rec.activate_error,
+               "active": rec.active, "loaded": rec.instance is not None,
+               "enabled": rec.enabled, "running": rec.running}
+        if d is not None:
+            out["ready"] = self.requirements(rec)["ready"]
         if rec.instance is not None:
             out["state"] = self._status(rec, host).get("state")
-            out["ready"] = self.requirements(rec)["ready"]
         return out
 
     def info(self, name, host=""):
         rec = self.get(name)
         out = self.summary(rec, host)
+        d = rec.definition
+        if d is None:
+            return out
+        out.update({
+            "requirements": self.requirements(rec),
+            "install": self.install_command(rec),
+            "install_actions": list(d.install_actions or {}) if self.install_script(rec) else [],
+            "install_job": rec.last_install.as_dict() if rec.last_install else None,
+            "docs": d.docs,
+        })
         if rec.instance is None:
             return out
-        d = rec.definition
         out.update({
             "settings": rec.settings,
             "settings_spec": d.settings,
             "settings_order": d.settings_order or list(d.settings),
             "secrets_spec": {k: {kk: vv for kk, vv in s.items() if kk != "default"} for k, s in d.secrets.items()},
             "secrets_set": {k: bool(v) for k, v in rec.secrets.items()},
-            "requirements": self.requirements(rec),
-            "install": d.install,
-            "docs": d.docs,
             "panel": f"/plugins/{rec.name}/panel.js" if d.panel else None,
             "status": self._status(rec, host),
         })
         return out
 
     def overview(self):
-        """Short state of every usable plugin (for /current_config)."""
+        """Short state of every active plugin (for /current_config)."""
         return {r.name: {"enabled": r.enabled, "running": r.running, "state": self._status(r, "").get("state")}
                 for r in self.records.values() if r.instance is not None}
 
     # ================================================================== HTTP
     def register(self, app):
-        bp = Blueprint("plugins", __name__)
         mgr = self
 
         def host():
             return request.host.rsplit(":", 1)[0] if request.host else ""
 
-        @bp.route("/plugins")
+        def known(name):
+            if name not in mgr.records:
+                abort(404)
+
+        @app.route("/plugins")
         def list_plugins():
-            return jsonify({"api_version": API_VERSION,
+            return jsonify({"api_version": API_VERSION, "web_install": mgr.install_capability(),
                             "plugins": [mgr.summary(r, host()) for r in mgr.records.values()]})
 
-        @bp.route("/plugins/<name>", methods=["GET", "POST"])
+        @app.route("/plugins/rescan", methods=["POST"])
+        def rescan_plugins():
+            new = mgr.rescan()
+            return jsonify({"new": new, "plugins": [mgr.summary(r, host()) for r in mgr.records.values()]})
+
+        @app.route("/plugins/<name>", methods=["GET", "POST"])
         def plugin(name):
             if name not in mgr.records:
                 return jsonify({"error": f"unknown plugin '{name}'", "available": list(mgr.records)}), 404
@@ -515,47 +833,59 @@ class PluginManager:
                     return error
             return jsonify(mgr.info(name, host()))
 
-        @bp.route("/plugins/<name>/start", methods=["POST"])
+        @app.route("/plugins/<name>/start", methods=["POST"])
         def plugin_start(name):
-            if name not in mgr.records:
-                abort(404)
+            known(name)
             return mgr._http(lambda: mgr.start(name)) or jsonify(mgr.info(name, host()))
 
-        @bp.route("/plugins/<name>/stop", methods=["POST"])
+        @app.route("/plugins/<name>/stop", methods=["POST"])
         def plugin_stop(name):
-            if name not in mgr.records:
-                abort(404)
+            known(name)
             return mgr._http(lambda: mgr.stop(name)) or jsonify(mgr.info(name, host()))
 
-        @bp.route("/plugins/<name>/panel.js")
+        @app.route("/plugins/<name>/activate", methods=["POST"])
+        def plugin_activate(name):
+            known(name)
+            return mgr._http(lambda: mgr.activate(name)) or jsonify(mgr.info(name, host()))
+
+        @app.route("/plugins/<name>/deactivate", methods=["POST"])
+        def plugin_deactivate(name):
+            known(name)
+            return mgr._http(lambda: mgr.deactivate(name)) or jsonify(mgr.info(name, host()))
+
+        @app.route("/plugins/<name>/install", methods=["GET", "POST"])
+        def plugin_install(name):
+            known(name)
+            rec = mgr.records[name]
+            if request.method == "POST":
+                body = request.get_json(silent=True) or {}
+                error = mgr._http(lambda: mgr.install(name, body.get("action")))
+                if error:
+                    return error
+                return jsonify({"job": rec.last_install.as_dict()}), 202
+            return jsonify({"job": rec.last_install.as_dict() if rec.last_install else None,
+                            "web_install": mgr.install_capability()})
+
+        @app.route("/plugins/<name>/panel.js")
         def plugin_panel(name):
             rec = mgr.records.get(name)
             if rec is None or rec.definition is None or not rec.definition.panel:
                 abort(404)
             return send_file(rec.definition.panel, mimetype="text/javascript", max_age=0)
 
-        app.register_blueprint(bp)
-
-        # each plugin's own endpoints
-        for rec in self.records.values():
-            if rec.instance is None:
-                continue
-            pbp = Blueprint(f"plugin_{rec.name}".replace("-", "_"), rec.name)
+        # each active plugin's own endpoints
+        @app.route("/plugins/<name>/<path:sub>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+        def plugin_route(name, sub):
+            rec = mgr.records.get(name)
+            routes = rec.routes if rec is not None and rec.instance is not None else None
+            if routes is None:
+                return jsonify({"error": f"no plugin '{name}' is active"}), 404
             try:
-                rec.instance.register_routes(pbp)
-                app.register_blueprint(pbp, url_prefix=f"/plugins/{rec.name}")
-            except Exception as e:
-                rec.error = f"could not register its endpoints: {e}"
-                rec.instance = None
-                print(f"[plugins] {rec.name}: {rec.error}")
-                traceback.print_exc()
-                continue
-            clashes = [rule.rule for rule in app.url_map.iter_rules()
-                       if rule.endpoint.startswith(pbp.name + ".")
-                       and rule.rule.rstrip("/").rsplit("/", 1)[-1] in RESERVED_ROUTES
-                       and rule.rule.count("/") == 3]
-            if clashes:
-                print(f"[plugins] {rec.name}: these routes are hidden by the server's own: {clashes}")
+                return routes.dispatch(sub)
+            except NotFound:
+                return jsonify({"error": f"plugin '{name}' has no endpoint /{sub}"}), 404
+            except MethodNotAllowed:
+                return jsonify({"error": f"method {request.method} not allowed here"}), 405
 
     def _http(self, fn):
         """Run fn; return None or an error response."""
@@ -565,6 +895,6 @@ class PluginManager:
             return jsonify({"error": str(e)}), 400
         except NotReady as e:
             return jsonify({"error": str(e), "requirements": e.report}), 409
-        except RuntimeError as e:
+        except Conflict as e:
             return jsonify({"error": str(e)}), 409
         return None

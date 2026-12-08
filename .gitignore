@@ -6,6 +6,7 @@ config/publish.json
 # plugin settings and secrets (e.g. the YouTube stream key): never commit
 config/secrets.json
 config/plugins/
+config/plugins.json
 # files the server produces (timelapse images)
 data/
 

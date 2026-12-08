@@ -17,7 +17,7 @@ from plugin_manager import PluginManager
 import atexit, signal, sys
 
 from paths import (CONFIG_DIR, CAMERA_CONFIG_PATH, DATA_DIR,      # absolute; see paths.py
-                   BUILTIN_PLUGINS_DIR, CUSTOM_PLUGINS_DIR)
+                   BASE_DIR, BUILTIN_PLUGINS_DIR, CUSTOM_PLUGINS_DIR)
 os.makedirs(CONFIG_DIR, exist_ok=True)
 print(f"Configuration folder: {CONFIG_DIR}")
 
@@ -920,6 +920,12 @@ def restart_pi():
     subprocess.Popen(["sudo", "reboot"])
     return "Restarting...", 200
 
+@app.route("/settings")
+def settings_page():
+    """Settings: plugins (activate, install) and Wi-Fi."""
+    return render_template("settings.html")
+
+
 @app.route("/configure_wifi", methods=["POST"])
 def configure_wifi():
     ssid = request.form.get("ssid")
@@ -927,7 +933,7 @@ def configure_wifi():
 
     if not ssid:
         flash("⚠️ SSID is required.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("settings_page") + "#wifi")
 
     try:
         # Example using nmcli (you might adapt based on your setup)
@@ -935,12 +941,12 @@ def configure_wifi():
         flash(f"✅ Connected to {ssid}. Restarting system...", "success")
     except subprocess.CalledProcessError as e:
         flash(f"❌ Failed to connect to {ssid}: {e}", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("settings_page") + "#wifi")
 
     # ✅ Restart the Raspberry Pi
     subprocess.Popen(["sudo", "reboot"])
 
-    return redirect(url_for("index"))
+    return redirect(url_for("settings_page") + "#wifi")
 
 
 @app.route("/scan_wifi")
@@ -1045,7 +1051,8 @@ class ServerCamera:
 
 plugins = PluginManager(
     ServerCamera(), CONFIG_DIR, DATA_DIR,
-    folders=[(BUILTIN_PLUGINS_DIR, "plugins", "built-in"), (CUSTOM_PLUGINS_DIR, "custom_plugins", "custom")])
+    folders=[(BUILTIN_PLUGINS_DIR, "plugins", "built-in"), (CUSTOM_PLUGINS_DIR, "custom_plugins", "custom")],
+    base_dir=BASE_DIR)
 plugins.register(app)
 plugins.start_enabled()
 
@@ -1064,17 +1071,17 @@ def _publish_alias(result):
 
 @app.route("/publish", methods=["GET", "POST"])
 def publish_alias():
-    return _publish_alias(app.view_functions["plugins.plugin"]("publish"))
+    return _publish_alias(app.view_functions["plugin"]("publish"))
 
 
 @app.route("/publish/start", methods=["POST"])
 def publish_start_alias():
-    return _publish_alias(app.view_functions["plugins.plugin_start"]("publish"))
+    return _publish_alias(app.view_functions["plugin_start"]("publish"))
 
 
 @app.route("/publish/stop", methods=["POST"])
 def publish_stop_alias():
-    return _publish_alias(app.view_functions["plugins.plugin_stop"]("publish"))
+    return _publish_alias(app.view_functions["plugin_stop"]("publish"))
 
 
 if __name__=="__main__":

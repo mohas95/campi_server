@@ -19,13 +19,34 @@ Two plugins ship with campi:
 ---
 ## Using plugins
 
-### Web page
-Every plugin gets a panel on the main page. The panel is generated from the plugin's settings,
+### Settings page: managing plugins
+Open **⚙ Settings** (top right of the main page, or `http://<pi>:5000/settings`) and go to the
+**Plugins** tab. It lists every plugin found, with:
+- **Active / inactive.** Active plugins have a panel on the main page and can be started there.
+  Inactive plugins are hidden, never run, and their endpoints are off; their settings are kept.
+  **Activate** and **Deactivate** take effect immediately. Deactivating a running plugin stops it.
+  Built-in plugins start active. Plugins you add (`custom_plugins/`, pip) start **inactive**, so
+  nothing new runs until you decide.
+- **Requirements**: what the plugin needs outside Python (✓ found, ✗ missing), with the fix.
+- **Install buttons**, if the plugin has an install script (e.g. publish: *Install / update*,
+  *Install ffmpeg only*, *Remove MediaMTX*). After a confirmation it runs the script as root and
+  shows its output live. The requirements are re-checked as soon as it finishes. See
+  [Install scripts from the web page](#install-scripts-from-the-web-page).
+- **Look for new plugins**: picks up a plugin folder you just added, or a package you just
+  pip-installed, without restarting the server. It also retries plugins that failed to load, so
+  you can fix one and try again.
+- Plugins that failed to load, with their error.
+
+The **Wi-Fi** tab (`/settings#wifi`) is where the Wi-Fi setup is now. Joining a network restarts
+the Pi, as before.
+
+### Main page: using a plugin
+Every active plugin gets a panel on the main page. The panel is generated from the plugin's settings,
 the same way pipeline settings are. It shows:
 - the plugin's **state** and a one-line summary;
 - a **setup box** instead of the settings when something it needs isn't installed. The box says
-  what's missing and gives the command to run. Start is disabled until then, and the box goes
-  away by itself once it's installed;
+  what's missing and links to Settings to install it (or gives the command to run). Start is
+  disabled until then, and the box goes away by itself once it's installed;
 - a **heads-up** for optional things that are missing (e.g. MediaMTX for publishing);
 - its own status display, if the plugin has one (destination states and viewer links for
   publishing, latest images for timelapse);
@@ -33,12 +54,34 @@ the same way pipeline settings are. It shows:
 
 On/off is remembered: a plugin that was running starts again after a reboot.
 
+### Install scripts from the web page
+Programs like ffmpeg need root to install. The server runs install scripts with `sudo -n` (no
+password prompt), as the Wi-Fi and reboot features already do. On Raspberry Pi OS the default user
+can do this. The Plugins tab says whether it works on your Pi; if it doesn't, it shows the command
+to run in a terminal instead.
+
+- Only the script the plugin declares can run, only with the arguments of its buttons, and only
+  one install at a time. The output is kept (last 3000 lines) until the next run. Scripts are
+  stopped after 30 minutes.
+- Only plugin scripts **inside the plugin's own folder** are run.
+- To turn this off, set `CAMPI_WEB_INSTALL=0` in the service file
+  (`Environment=CAMPI_WEB_INSTALL=0`). The page then shows the commands to run yourself.
+- If your user needs a password for sudo, you can allow just the install scripts without one:
+  ```bash
+  echo 'pi ALL=(root) NOPASSWD: /bin/bash /home/pi/campi_server/plugins/publish/install.sh *' | sudo tee /etc/sudoers.d/campi-install
+  sudo chmod 440 /etc/sudoers.d/campi-install
+  ```
+
 ### API
 | Endpoint | Method | |
 |---|---|---|
-| `/plugins` | GET | all plugins: name, title, source, version, enabled, running, state, ready, error |
+| `/plugins` | GET | all plugins: name, title, source, version, active, loaded, enabled, running, state, ready, error; plus `web_install` (can install scripts run from the web page, and why not) |
+| `/plugins/rescan` | POST | look for new plugins (and retry failed ones); returns `new` |
+| `/plugins/<name>/activate`, `/plugins/<name>/deactivate` | POST | show / hide the plugin (create it and its endpoints / stop and remove them) |
+| `/plugins/<name>/install` | POST | `{"action": "Install / update"}`: run the plugin's install script → `202` with the job. `409` if another install is running or installing from the web is off |
+| `/plugins/<name>/install` | GET | the last install run: `state` (running, succeeded, failed), `exit_code`, `log` |
 | `/plugins/<name>` | GET | everything about one plugin: `settings`, `settings_spec`, `secrets_set` (secrets are never returned), `requirements`, `status`, ... |
-| `/plugins/<name>` | POST | `{"settings": {...}, "secrets": {...}, "enabled": true/false}`, any part. Invalid → `400` and nothing changes. Switching on while a required program is missing → `409` with `requirements` |
+| `/plugins/<name>` | POST | `{"settings": {...}, "secrets": {...}, "enabled": true/false}`, any part. Invalid → `400` and nothing changes. Inactive plugin, or switching on while a required program is missing → `409` (with `requirements`) |
 | `/plugins/<name>/start`, `/plugins/<name>/stop` | POST | switch on / off |
 | `/plugins/<name>/...` | | the plugin's own endpoints (e.g. `/plugins/timelapse/latest`) |
 
@@ -52,6 +95,7 @@ curl -X POST http://<pi>:5000/plugins/timelapse -H 'Content-Type: application/js
 ### Where things are stored
 | What | Where |
 |---|---|
+| which plugins are active | `<config folder>/plugins.json` |
 | settings and on/off | `<config folder>/plugins/<name>/settings.json` |
 | secrets (keys, passwords) | `<config folder>/plugins/<name>/secrets.json`: readable only by the server's user (mode 600), never returned by the API |
 | files a plugin produces | `<data folder>/<name>/`: `data/` in the repository, or `$CAMPI_DATA_DIR` |
@@ -177,14 +221,15 @@ PLUGIN = PluginDefinition(
 )
 ```
 
-### 2. Restart the server
-```bash
-sudo systemctl restart campi
-journalctl -u campi -n 30 | grep plugins      # "[plugins] loaded brightness_log (custom)"
-```
-Plugins are found when the server starts. The panel appears on the web page, and
-`GET /plugins/brightness_log/value` works. If it fails to load, the page and `GET /plugins` show
-why. The rest of the server keeps running.
+### 2. Load and activate it
+On the Settings page, press **Look for new plugins**: "Brightness log" appears, inactive. Press
+**Activate**. Its panel is now on the main page, and `GET /plugins/brightness_log/value` works.
+If it fails to load, the Settings page shows why; fix it and press **Look for new plugins** again.
+The rest of the server keeps running. (Restarting the server, `sudo systemctl restart campi`, also
+finds it.)
+
+**Changing the code** of a loaded plugin needs a server restart: Python doesn't reload modules
+that are already imported.
 
 ---
 ## Reference
@@ -200,17 +245,20 @@ why. The rest of the server keeps running.
 | `settings_order` | display order (default: declaration order) |
 | `secrets` | `{name: spec}` for keys and passwords: stored mode 600, never returned (only `secrets_set`). Extra key `"env"`: an environment variable that overrides the stored value |
 | `requirements` | `[Requirement]`: see below |
-| `install` | the command that installs the requirements, shown in the setup box |
+| `install_script` | path of a bash script in the plugin folder that installs the requirements (run as root from the Settings page; see below) |
+| `install_actions` | `{button label: [script arguments]}`, e.g. `{"Install / update": [], "Remove": ["--uninstall"]}`. Default `{"Install": []}` |
+| `install` | the command shown to run it by hand. Default: `sudo bash <path to install_script>` |
 | `panel` | a JavaScript file (relative to the plugin folder) that draws the plugin's status |
 
 ### `Plugin` (your class)
 | Method | Called |
 |---|---|
+| `__init__(ctx)` | when the plugin is activated (at startup for active plugins). Don't start work here |
 | `start()` | when switched on, and at boot if it was on. Return quickly (start a thread). An exception is shown as the plugin's error |
-| `stop()` | when switched off, before a restart, at server shutdown. Return when stopped |
+| `stop()` | when switched off or deactivated, before a restart, at server shutdown. Return when stopped |
 | `status(host)` | every few seconds while the page is open: keep it cheap. Return a JSON-able dict; conventional keys `state`, `summary`, `last_error`. `host` is the address the client used (for links) |
 | `settings_changed(names)` | after settings marked `live` changed while running. Any other change, or a secret change, restarts the plugin (`stop()` then `start()`) |
-| `register_routes(bp)` | once, at startup: add Flask routes to `bp`, mounted at `/plugins/<name>/`. `start`, `stop` and `panel.js` are taken |
+| `register_routes(bp)` | when activated: add endpoints with `@bp.route(rule, methods=[...])` (Flask-style rules like `/files/<day>/<name>`), served at `/plugins/<name>/...` while the plugin is active. Views run in a normal Flask request (`request`, `jsonify`, `send_file`, `abort`). First path parts `start`, `stop`, `install`, `activate`, `deactivate`, `panel.js` are taken |
 
 ### The context: `self.ctx`
 This is everything a plugin can use from the server. Anything else is internal and may change.
@@ -248,9 +296,15 @@ requirements=[
 - Your own: subclass `Requirement` and return `Check(ok, detail, hint, needed)` from
   `check(settings)`. See `MediaServer` in `plugins/publish/__init__.py`.
 
-If your plugin needs system packages or services, ship an `install.sh` and put its command in
-`install=`. `plugins/publish/install.sh` is an example: idempotent, checksum-checked downloads,
-and a systemd service.
+If your plugin needs system packages or services, ship an install script and set
+`install_script="install.sh"`. The Settings page offers its `install_actions` as buttons and runs it
+as root. Write it so that it:
+- can be run again safely (an upgrade is just another run);
+- never asks questions: `export DEBIAN_FRONTEND=noninteractive`, `apt-get install -y`;
+- prints what it's doing (users see the output) and exits non-zero on failure (`set -e`);
+- checks downloads (checksums).
+
+`plugins/publish/install.sh` is an example, including a systemd service and `--uninstall`.
 
 ### Status in the web page (`panel.js`)
 Without a `panel`, the page shows `status.state` and `status.summary`. For more, write a script:
@@ -290,10 +344,10 @@ brightness_log = "campi_brightness_log:PLUGIN"
 [tool.setuptools.package-data]
 campi_brightness_log = ["panel.js"]
 ```
-Users install it into the server's environment and restart:
+Users install it into the server's environment, then press **Look for new plugins** and
+**Activate** on the Settings page:
 ```bash
 /home/pi/campi_server/venv/bin/pip install campi-brightness-log     # or: pip install git+https://github.com/you/campi-brightness-log
-sudo systemctl restart campi
 ```
 `GET /plugins` shows it with `"source": "pip: campi-brightness-log"`. Name packages
 `campi-<something>` so they're easy to find.
@@ -304,7 +358,8 @@ sudo systemctl restart campi
 **Load order and errors.** Plugins are searched in `plugins/` (built-in), then `custom_plugins/`,
 then installed packages. The first plugin with a given name wins; a later one is listed with an
 error. A plugin that fails to import, or whose `create()` fails, is listed with the error, and
-nothing else is affected.
+nothing else is affected. Inactive plugins are still imported (to show their name, requirements
+and install script), but never created or started.
 
 **API versions.** `campi_plugin.API_VERSION` (currently 1) changes only when the plugin API
 changes incompatibly. A plugin that needs a newer API than the server has isn't loaded, and its
@@ -325,4 +380,5 @@ can change in any release.
 - Its `panel.js` runs in the web page.
 - There's no sandbox, so only install plugins whose source you trust, as with any pip package.
 - The server has no login yet, so anyone who can reach port 5000 can change plugin settings
-  (but can't read secrets). Keep it on a trusted network.
+  (but can't read secrets), activate plugins, and run their install scripts as root. They can't
+  run anything else, but keep the Pi on a trusted network, or set `CAMPI_WEB_INSTALL=0`.

@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Campi Server: Settings</title>
+    <style>
+        body { font-family: sans-serif; margin: 0; color: #222; }
+        .wrap { width: 90%; max-width: 800px; margin: 0 auto; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; margin: 0.4em auto 0; }
+        .topbar .brand { font-weight: bold; color: #333; }
+        a { color: #3c73e9; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        h1 { font-size: 1.3em; margin: 0.6em 0 0.4em; }
+        .tabs { display: flex; gap: 0.3em; border-bottom: 1px solid #ddd; margin-bottom: 1em; }
+        .tabs a { padding: 0.45em 1em; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0;
+                  color: #555; margin-bottom: -1px; }
+        .tabs a.current { border-color: #ddd; background: #fff; color: #222; font-weight: bold; }
+        .tab { display: none; }
+        .tab.current { display: block; }
+        .note { color: #666; font-size: 0.85em; }
+        .toolbar { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; margin-bottom: 0.8em; }
+        button { padding: 0.35em 0.8em; border-radius: 4px; border: 1px solid #bbb; background: #f6f6f6; cursor: pointer; }
+        button:hover:not(:disabled) { background: #eee; }
+        button.primary { background: #3c73e9; border-color: #3c73e9; color: #fff; }
+        button.primary:hover:not(:disabled) { background: #3263cc; }
+        button.danger { border-color: #d99; color: #b22; }
+        button:disabled { opacity: 0.5; cursor: default; }
+        code { background: #f4f4f6; border: 1px solid #ddd; border-radius: 3px; padding: 0.1em 0.4em; font-size: 0.9em; user-select: all; }
+
+        .card { border: 1px solid #ddd; border-radius: 6px; padding: 0.7em 1em 0.8em; margin-bottom: 0.8em; font-size: 0.92em; }
+        .card.inactive { background: #fafafa; }
+        .card.highlight { box-shadow: 0 0 0 2px #3c73e9; }
+        .card h3 { margin: 0 0 0.2em; font-size: 1.05em; display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; }
+        .badge { font-size: 0.72em; font-weight: normal; padding: 0.1em 0.5em; border-radius: 10px; border: 1px solid #ccc; color: #555; }
+        .badge.on { border-color: #2a7; color: #2a7; }
+        .badge.bad { border-color: #c33; color: #c33; }
+        .badge.run { background: #2a7; border-color: #2a7; color: #fff; }
+        .meta { color: #999; font-size: 0.8em; font-weight: normal; }
+        .error { color: #c33; font-family: monospace; font-size: 0.85em; margin: 0.3em 0; }
+        .reqs { list-style: none; padding: 0; margin: 0.5em 0; }
+        .reqs li { margin: 0.15em 0; }
+        .reqs .ok { color: #2a7; } .reqs .bad { color: #c33; } .reqs .opt { color: #b80; } .reqs .na { color: #999; }
+        .actions { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; margin-top: 0.5em; }
+        .confirm { background: #fff7e0; border: 1px solid #e8c860; border-radius: 4px; padding: 0.5em 0.7em; margin-top: 0.5em; }
+        .msg { font-family: monospace; font-size: 0.85em; }
+        pre.log { background: #1e1e1e; color: #ddd; padding: 0.6em; border-radius: 4px; max-height: 260px; overflow: auto;
+                  font-size: 0.78em; margin: 0.5em 0 0; white-space: pre-wrap; }
+        .jobstate.ok { color: #2a7; } .jobstate.bad { color: #c33; } .jobstate.wait { color: #b80; }
+
+        .flash { padding: 0.5em 0.8em; border-radius: 4px; margin-bottom: 0.8em; background: #eef3ff; border: 1px solid #c9d8ff; }
+        .flash.error { background: #fff0f0; border-color: #f0c0c0; }
+        .form-row { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; margin: 0.6em 0; }
+        .form-row label { min-width: 6em; font-weight: bold; }
+        .form-row input, .form-row select { padding: 0.35em 0.5em; border-radius: 4px; border: 1px solid #ccc; flex: 1; min-width: 12em; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="topbar">
+        <span class="brand">campi</span>
+        <a href="/">← Camera</a>
+    </div>
+    <h1>Settings</h1>
+    <div class="tabs">
+        <a href="#plugins" data-tab="plugins">Plugins</a>
+        <a href="#wifi" data-tab="wifi">Wi-Fi</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <!-- ===================================================== plugins -->
+    <div class="tab" id="tab_plugins">
+        <p class="note">Active plugins have a panel on the main page, where you set them up and start or stop them.
+           Inactive plugins are hidden and never run; their settings are kept.</p>
+        <div class="toolbar">
+            <button id="rescan">Look for new plugins</button>
+            <span class="msg" id="rescan_msg"></span>
+        </div>
+        <div class="note" id="web_install"></div>
+        <div id="plugin_cards" style="margin-top:0.8em"></div>
+        <p class="note">
+            Add a plugin: put its folder in <code>custom_plugins/</code>, or install its package into the server's
+            Python environment (<code>venv/bin/pip install campi-…</code>), then press <b>Look for new plugins</b>.
+            New plugins start inactive. Only add plugins you trust: they run with the server's permissions.
+            Guide: docs/PLUGINS.md.
+        </p>
+    </div>
+
+    <!-- ===================================================== wifi -->
+    <div class="tab" id="tab_wifi">
+        <p>Connected to: <b id="current_ssid">Loading...</b></p>
+        <form id="wifi_form" action="{{ url_for('configure_wifi') }}" method="POST">
+            <div class="form-row">
+                <label for="wifi_dropdown">Network</label>
+                <select id="wifi_dropdown"><option value="">-- Select a network --</option></select>
+                <button type="button" id="refresh_wifi">Scan</button>
+            </div>
+            <div class="form-row">
+                <label for="ssid_input">SSID</label>
+                <input type="text" id="ssid_input" name="ssid" placeholder="Select above or type the name">
+            </div>
+            <div class="form-row">
+                <label for="wifi_password">Password</label>
+                <input type="password" id="wifi_password" name="password" placeholder="Wi-Fi password">
+            </div>
+            <div class="form-row">
+                <button type="submit" class="primary">Connect and restart the Pi</button>
+            </div>
+            <p class="note">The Pi connects to the new network and then restarts. If it joins a different network,
+               it will probably get a different IP address. Raspberry Pi OS usually also makes it reachable
+               by name: <code>http://&lt;hostname&gt;.local:5000</code>.</p>
+        </form>
+    </div>
+</div>
+
+<script>
+    const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+    let webInstall = null;
+    const cards = {};          // name -> {el, info, confirming, msg}
+    let highlight = null;
+
+    // ---------------------------------------------------------------- tabs
+    function showTab(){
+        const hash = location.hash.replace("#", "") || "plugins";
+        let tab = hash === "wifi" ? "wifi" : "plugins";
+        highlight = hash.startsWith("plugin-") ? decodeURIComponent(hash.slice(7)) : null;
+        for (const a of document.querySelectorAll(".tabs a")) a.classList.toggle("current", a.dataset.tab === tab);
+        for (const t of document.querySelectorAll(".tab")) t.classList.toggle("current", t.id === "tab_" + tab);
+        if (tab === "wifi") { getCurrentWiFi(); scanWiFi(); }
+        if (highlight && cards[highlight]) focusCard(highlight);
+    }
+    window.addEventListener("hashchange", showTab);
+
+    function focusCard(name){
+        const el = cards[name].el;
+        el.classList.add("highlight");
+        el.scrollIntoView({block: "center"});
+        setTimeout(() => el.classList.remove("highlight"), 2500);
+    }
+
+    // ---------------------------------------------------------------- plugins
+    async function post(url, body){
+        const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+        let data = {};
+        try { data = await res.json(); } catch (e) {}
+        return {ok: res.ok, status: res.status, data};
+    }
+
+    function reqLine(i){
+        let mark, cls;
+        if (!i.needed) { mark = "–"; cls = "na"; }
+        else if (i.ok) { mark = "✓"; cls = "ok"; }
+        else if (i.ok === false) { mark = "✗"; cls = i.required ? "bad" : "opt"; }
+        else { mark = "?"; cls = "na"; }
+        return `<li><span class="${cls}">${mark}</span> <b>${esc(i.name)}</b>` +
+               `${i.description ? ' <span class="note">(' + esc(i.description) + (i.required ? "" : ", optional") + ")</span>" : (i.required ? "" : ' <span class="note">(optional)</span>')}: ` +
+               `<span class="${cls}">${esc(i.detail)}</span>${i.hint && i.ok === false ? " Fix: <code>" + esc(i.hint) + "</code>" : ""}</li>`;
+    }
+
+    function renderCard(name){
+        const c = cards[name], info = c.info, el = c.el;
+        el.className = "card" + (info.active ? "" : " inactive");
+        el.id = "plugin-" + name;
+        const badges = [];
+        if (info.error && !info.loaded) badges.push(`<span class="badge bad">${info.active ? "failed" : "can't load"}</span>`);
+        else badges.push(info.active ? `<span class="badge on">active</span>` : `<span class="badge">inactive</span>`);
+        if (info.running) badges.push(`<span class="badge run">running</span>`);
+        const meta = [info.version ? "v" + info.version : "", info.source].filter(Boolean).join(" · ");
+
+        let html = `<h3>${esc(info.title)} ${badges.join(" ")} <span class="meta">${esc(meta)}</span></h3>`;
+        if (info.description) html += `<div class="note">${esc(info.description)}</div>`;
+        if (info.error) html += `<div class="error">${esc(info.error)}</div>`;
+
+        const req = info.requirements;
+        if (req && req.items.length) html += `<ul class="reqs">${req.items.map(reqLine).join("")}</ul>`;
+        else if (req) html += `<div class="note" style="margin:0.4em 0">Needs nothing extra.</div>`;
+
+        // install
+        const actions = info.install_actions || [];
+        if (actions.length) {
+            if (webInstall && webInstall.allowed) {
+                html += `<div class="actions">` + actions.map((a, i) =>
+                    `<button class="install ${/remove|uninstall/i.test(a) ? "danger" : ""}" data-i="${i}">${esc(a)}</button>`).join("") + `</div>`;
+            } else {
+                html += `<div class="note" style="margin-top:0.4em">To install, run on the Pi (in the campi_server folder): ` +
+                        `<code>${esc(info.install)}</code>${webInstall ? "<br>Installing from this page isn't available: " + esc(webInstall.reason) + "." : ""}</div>`;
+            }
+        } else if (info.install && req && !req.ready) {
+            html += `<div class="note">To install, run on the Pi: <code>${esc(info.install)}</code></div>`;
+        }
+        if (c.confirming !== null && c.confirming !== undefined) {
+            const label = actions[c.confirming];
+            html += `<div class="confirm">This runs <code>${esc(info.install)}</code>${label ? " (" + esc(label) + ")" : ""} as <b>root</b> on the Pi.
+                     It can take a few minutes and needs internet. <div class="actions"><button class="primary run">Run it</button><button class="cancel">Cancel</button></div></div>`;
+        }
+        const job = info.install_job;
+        if (job) {
+            const cls = job.state === "succeeded" ? "ok" : (job.state === "failed" ? "bad" : "wait");
+            const when = job.finished ? ` (finished ${new Date(job.finished * 1000).toLocaleTimeString()}, exit code ${job.exit_code})` : " …";
+            html += `<div style="margin-top:0.5em"><b>${esc(job.action)}</b>: <span class="jobstate ${cls}">${esc(job.state)}</span>${esc(when)}</div>` +
+                    `<pre class="log">${esc(job.log.join("\n"))}</pre>`;
+        }
+
+        // activate / deactivate
+        // plugins whose code couldn't be read have no requirements: nothing to activate
+        html += `<div class="actions">`;
+        if (req) {
+            html += info.active ? `<button class="toggle">Deactivate</button>` + (info.loaded ? ` <a href="/">open the main page</a>` : "")
+                                : `<button class="toggle primary">Activate</button>`;
+        }
+        html += ` <span class="msg">${esc(c.msg || "")}</span></div>`;
+
+        const logScroll = el.querySelector("pre.log");
+        const atBottom = !logScroll || logScroll.scrollTop + logScroll.clientHeight >= logScroll.scrollHeight - 5;
+        el.innerHTML = html;
+        const log = el.querySelector("pre.log");
+        if (log && atBottom) log.scrollTop = log.scrollHeight;
+
+        for (const b of el.querySelectorAll("button.install")) b.onclick = () => { c.confirming = +b.dataset.i; renderCard(name); };
+        const disabled = job && job.state === "running";
+        for (const b of el.querySelectorAll("button.install")) b.disabled = disabled;
+        const run = el.querySelector("button.run");
+        if (run) run.onclick = () => runInstall(name, actions[c.confirming]);
+        const cancel = el.querySelector("button.cancel");
+        if (cancel) cancel.onclick = () => { c.confirming = null; renderCard(name); };
+        const toggle = el.querySelector("button.toggle");
+        if (toggle) toggle.onclick = () => setActive(name, !info.active);
+    }
+
+    async function refreshCard(name){
+        const res = await fetch(`/plugins/${encodeURIComponent(name)}`);
+        if (!res.ok) return;
+        cards[name].info = await res.json();
+        renderCard(name);
+    }
+
+    async function setActive(name, active){
+        const c = cards[name];
+        c.msg = "...";
+        renderCard(name);
+        const r = await post(`/plugins/${encodeURIComponent(name)}/${active ? "activate" : "deactivate"}`);
+        c.msg = r.ok ? (active ? "activated: it's on the main page now" : "deactivated: stopped and hidden from the main page") : (r.data.error || "failed");
+        if (r.ok) c.info = r.data;
+        await refreshCard(name);
+    }
+
+    async function runInstall(name, action){
+        const c = cards[name];
+        c.confirming = null;
+        const r = await post(`/plugins/${encodeURIComponent(name)}/install`, {action});
+        c.msg = r.ok ? "" : (r.data.error || "failed");
+        await refreshCard(name);
+        pollJob(name);
+    }
+
+    async function pollJob(name){
+        const c = cards[name];
+        while (true) {
+            await new Promise(r => setTimeout(r, 1000));
+            await refreshCard(name);
+            const job = c.info.install_job;
+            if (!job || job.state !== "running") break;
+        }
+        const job = c.info.install_job;
+        if (job) c.msg = job.state === "succeeded" ? "installed: requirements re-checked" : "the install script failed: see its output";
+        renderCard(name);
+    }
+
+    async function loadPlugins(){
+        const res = await fetch("/plugins");
+        const data = await res.json();
+        webInstall = data.web_install;
+        document.getElementById("web_install").innerHTML = webInstall.allowed
+            ? `Install scripts can be run from this page (${esc(webInstall.reason)}).`
+            : `Install scripts can't be run from this page: ${esc(webInstall.reason)}. ${esc(webInstall.hint || "")}`;
+        const container = document.getElementById("plugin_cards");
+        for (const p of data.plugins) {
+            if (!cards[p.name]) {
+                const el = document.createElement("div");
+                container.appendChild(el);
+                cards[p.name] = {el, info: p, confirming: null, msg: ""};
+            }
+            await refreshCard(p.name);
+            if (cards[p.name].info.install_job && cards[p.name].info.install_job.state === "running") pollJob(p.name);
+        }
+        if (!data.plugins.length) container.innerHTML = `<p class="note">No plugins found.</p>`;
+    }
+
+    document.getElementById("rescan").onclick = async () => {
+        const msg = document.getElementById("rescan_msg");
+        msg.textContent = "...";
+        const r = await post("/plugins/rescan");
+        msg.textContent = r.ok ? (r.data.new.length ? `found: ${r.data.new.join(", ")}` : "nothing new") : (r.data.error || "failed");
+        await loadPlugins();
+    };
+
+    setInterval(() => {
+        if (!document.getElementById("tab_plugins").classList.contains("current")) return;
+        for (const [name, c] of Object.entries(cards)) {
+            const running = c.info.install_job && c.info.install_job.state === "running";
+            if (c.confirming === null && !running) refreshCard(name).catch(() => {});
+        }
+    }, 5000);
+
+    // ---------------------------------------------------------------- wifi
+    async function getCurrentWiFi(){
+        try {
+            const [w, ip] = await Promise.all([fetch("/current_wifi").then(r => r.json()), fetch("/ip").then(r => r.json())]);
+            document.getElementById("current_ssid").textContent = `${w.ssid || "not connected"}${ip.ip ? " (" + ip.ip + ")" : ""}`;
+        } catch (e) {
+            document.getElementById("current_ssid").textContent = "unknown";
+        }
+    }
+
+    async function scanWiFi(){
+        const dropdown = document.getElementById("wifi_dropdown");
+        try {
+            const data = await (await fetch("/scan_wifi")).json();
+            dropdown.innerHTML = '<option value="">-- Select a network --</option>';
+            for (const n of data.networks) {
+                const o = document.createElement("option");
+                o.value = n.ssid; o.textContent = `${n.ssid} (${n.signal}%)`;
+                dropdown.appendChild(o);
+            }
+        } catch (e) {}
+    }
+    document.getElementById("refresh_wifi").onclick = scanWiFi;
+    document.getElementById("wifi_dropdown").onchange = function () {
+        if (this.value) document.getElementById("ssid_input").value = this.value;
+    };
+
+    // ---------------------------------------------------------------- start
+    loadPlugins().then(showTab).catch(e => { console.error(e); showTab(); });
+</script>
+</body>
+</html>
