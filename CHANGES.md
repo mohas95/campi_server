@@ -18,6 +18,7 @@ All notable changes to this project are recorded here, newest first.
 
 ### Changed
 - README: new "Quick install" section (clone, run the script, open the page). The manual steps are kept under "Manual install", now with the OAK udev rule.
+- README: a "Quick start" right under the introduction (clone, run the script, open the page, how to update), and the installer listed under Features → Reliability.
 - "Passwordless sudo" explained in the README: Raspberry Pi OS 6.2 (April 2026) turned it off by default on new installations; how to turn it on (raspi-config / Control Centre, or a sudoers file).
 
 ## 2026-12-08 (19) — restart campi from the Settings page

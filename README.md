@@ -8,6 +8,14 @@ On OAK cameras, work is described by **pipelines**: plug-in modules that define 
 
 What the server does with the camera's output is extended by **plugins**: publishing to OBS / VLC / YouTube and timelapse recording ship with it, and you can write your own or install shared ones with pip ([docs/PLUGINS.md](docs/PLUGINS.md)).
 
+#### Quick start
+On a Raspberry Pi (or any Debian-based Linux), as the user that should run campi:
+```bash
+git clone https://github.com/mohas95/campi_server.git && cd campi_server
+sudo bash scripts/install.sh       # dependencies + service that starts on boot; add --with-streaming for OBS / YouTube
+```
+Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash scripts/install.sh`. Details: [Installation](#installation).
+
 #### In the project pipeline
 - Authentication and restricted system access (reboot / Wi-Fi endpoints)
 - Lighter per-viewer video (`?quality=`, `?fps=`, `?width=`) and more simultaneous viewers
@@ -56,6 +64,7 @@ What the server does with the camera's output is extended by **plugins**: publis
 - The saved camera is restored at startup, waiting for the device if it isn't connected yet.
 - A failed configuration change restores the previous camera.
 - Health status (`/current_config`), clear JSON errors with matching HTTP codes, and graceful shutdown.
+- One-command install and update (`scripts/install.sh`): system packages, Python environment, camera permissions (OAK udev rule, `video` group) and the systemd service, generated for your folder, user and port ([details](#quick-install-recommended)).
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
