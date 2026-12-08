@@ -86,7 +86,36 @@ def restart_service(command):
     threading.Thread(target=run, daemon=True, name="restart").start()
 
 
+def reboot_capability(fresh=False):
+    """Can the Settings page restart the whole Pi? Needs root or passwordless sudo."""
+    if os.geteuid() == 0:
+        return {"allowed": True, "command": ["systemctl", "reboot"], "reason": "systemctl reboot"}
+    if passwordless_sudo(fresh):
+        return {"allowed": True, "command": ["sudo", "-n", "systemctl", "reboot"], "reason": "sudo systemctl reboot"}
+    return {"allowed": False, "command": None,
+            "reason": f"the server's user ({current_user()}) can't use sudo without a password: "
+                      "run `sudo reboot` on the Pi"}
+
+
+def reboot(command):
+    """Restart the machine, after a short delay (in the background)."""
+    def run():
+        time.sleep(RESTART_DELAY)
+        print(f"Reboot requested from the Settings page: {' '.join(command)}", flush=True)
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    threading.Thread(target=run, daemon=True, name="reboot").start()
+
+
+def system_uptime():
+    try:
+        with open("/proc/uptime") as f:
+            return round(float(f.read().split()[0]))
+    except (OSError, ValueError):
+        return None
+
+
 def info():
     unit = systemd_unit()
     return {"started": STARTED, "uptime_s": round(time.time() - STARTED), "pid": os.getpid(),
-            "user": current_user(), "unit": unit}
+            "user": current_user(), "unit": unit, "system_uptime_s": system_uptime()}

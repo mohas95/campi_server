@@ -71,6 +71,8 @@ class PluginDefinition:
     panel         path to a JavaScript file that draws the plugin's status in the web page
                   (optional; without it a generic status line is shown)
     docs          link or path to the plugin's documentation (shown in the panel)
+    default_enabled  switched on the first time it's activated (before the user ever switched it
+                  on or off). For light, always-useful plugins such as monitoring.
     legacy_config {"settings": "old.json", "secrets": "old_secrets.json"}: files in the server's
                   config folder from before the plugin existed; moved into the plugin's folder
                   once (internal use; you won't need this)
@@ -91,6 +93,7 @@ class PluginDefinition:
     panel: Union[str, None] = None
     docs: str = ""
     legacy_config: dict = field(default_factory=dict)
+    default_enabled: bool = False
 
 
 # =========================================================================== plugin base

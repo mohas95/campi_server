@@ -2,6 +2,30 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off
+
+Background: after about 17 hours, every stream became very slow for other machines (about 1 Mbit/s, even for a single download), while on the Pi itself everything stayed fast. Restarting campi didn't help; rebooting the Pi did. The cause is below campi (the Pi's networking), so this release adds a way to see such problems as they build up, and to recover without walking to the Pi.
+
+### Added
+- **Monitor plugin** (`plugins/monitor/`), built in and on by default. Every minute (`interval_s`) it records:
+  - camera: the frame rate actually delivered by the selected stream (from frame counters), status, reconnects;
+  - network: sent/received Mbit/s, loss and round trip of five 1400-byte pings to the router (catches links that pass small packets but lose large ones), Wi-Fi signal, link speed, retried and failed packets, power saving;
+  - Pi: temperature, `vcgencmd get_throttled` flags, CPU clock, load, free memory and disk;
+  - campi: threads, memory, open files, established connections.
+
+  Around the recording:
+  - **Logs:** a daily CSV in `data/monitor/`, kept `keep_days` (14). The last 48 h are reloaded at start, so charts survive restarts.
+  - **Panel:** current values; charts over 1, 6, 24 or 48 h; events; and warnings for throttling, heat (80 °C or more), large-ping loss (20 % or more), a weak signal, power saving on, a frame rate below 60 % of its usual value, and low disk or memory.
+  - **Restart Wi-Fi now:** `nmcli radio wifi off/on`, answered first and then done in the background.
+  - **Optional automatic Wi-Fi recovery** (off by default): after `recover_after` samples with at least `recover_loss_pct` % loss, with a cooldown.
+  - **Endpoints:** `GET /plugins/monitor/history`, `GET /plugins/monitor/logs`, `GET /plugins/monitor/logs/<day>.csv`, `POST /plugins/monitor/restart-wifi`.
+- Settings → Server → **Restart the Pi** (`POST /server/reboot`: `systemctl reboot`, with `sudo -n` unless root). It asks to confirm, then waits up to 5 minutes for campi to answer again and reloads. It's disabled, with the reason, without passwordless sudo. The tab also shows the Pi's uptime.
+- `scripts/install.sh` turns **Wi-Fi power saving off** permanently (`/etc/NetworkManager/conf.d/campi-wifi-powersave.conf`, `wifi.powersave = 2`) and right away on every wireless interface. `--uninstall` removes it. It also installs `iw` and `iputils-ping`.
+- Plugin API (still version 1, additions only):
+  - `PluginDefinition.default_enabled`;
+  - `ctx.camera_info()` now includes `frame_counts` (frames per stream so far) and `instance`.
+- `GET /server` includes `reboot` (allowed, reason) and `system_uptime_s`.
+
 ## 2026-12-08 (22) — music as the stream's sound
 
 ### Added

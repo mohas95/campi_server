@@ -433,7 +433,7 @@ class PluginManager:
     def _load_settings(self, rec):
         spec = rec.definition.settings
         values = {k: coerce_param(k, s, s["default"]) for k, s in spec.items()}
-        enabled = False
+        enabled = bool(rec.definition.default_enabled)       # until the user decides
         path = rec.config_dir / "settings.json"
         try:
             data = json.loads(path.read_text())

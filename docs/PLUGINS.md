@@ -11,8 +11,10 @@ Two plugins ship with campi:
 |-------------|--------------|-------|
 | `publish`   | One stream as H.264 to OBS / VLC / browsers (via MediaMTX) and YouTube Live | [STREAMING.md](STREAMING.md) |
 | `timelapse` | Saves the selected streams, data and metadata every N seconds, with clean-up | [below](#the-timelapse-plugin) |
+| `monitor`   | Records the camera's frame rate, the network, the Pi's health and campi's resources every minute, with charts and daily logs | [below](#the-monitor-plugin) |
 
 **Contents:** [Using plugins](#using-plugins) · [The timelapse plugin](#the-timelapse-plugin) ·
+[The monitor plugin](#the-monitor-plugin) ·
 [Writing a plugin](#writing-a-plugin) · [Reference](#reference) ·
 [Sharing a plugin (pip)](#sharing-a-plugin-pip) · [Rules and safety](#rules-and-safety)
 
@@ -159,6 +161,59 @@ for f in latest["files"]:
 ```
 
 ---
+## The monitor plugin
+
+Records how things are doing every minute, so problems that build up over hours (a network
+that gets slow after a day, a camera losing frames, heat, a process that grows) show up as a
+line on a chart instead of a guess. It's on by default.
+
+**What it records:**
+| Group | Values |
+|---|---|
+| Camera | **frame rate actually delivered** by the selected stream (average since the last sample), status, reconnects |
+| Network | **sending / receiving** (Mbit/s), **large-ping loss and time** to your router, Wi-Fi signal, link speed, **retried / failed packets**, power saving |
+| Pi | temperature, **throttling flags** (power supply / heat), CPU clock, load, free memory and disk |
+| campi | threads, memory, open files, open connections |
+
+**The large-ping test** sends five 1400-byte pings to your router each sample. A link that passes
+small packets but loses large ones (fast `ping`, slow downloads) shows up here as loss, even
+though a normal ping looks fine.
+
+**The panel** shows:
+- the current values;
+- charts over 1, 6, 24 or 48 hours;
+- warnings when something looks wrong: throttling, heat, weak signal, power saving on, large-ping
+  loss, a frame rate well below its usual value, or disk or memory nearly full;
+- recent events;
+- a **Restart Wi-Fi now** button: the radio goes off and on (needs passwordless sudo).
+
+**Logs:** one CSV per day in `data/monitor/`, downloadable from the panel ("daily logs") or
+`GET /plugins/monitor/logs`. They're kept for `keep_days` (14). The last 48 hours are reloaded at
+start, so the charts survive a restart or reboot, which is often exactly when you want to see
+what happened before.
+
+**Automatic Wi-Fi recovery** (off by default): when at least `recover_loss_pct` % of the large
+pings fail for `recover_after` samples in a row, it turns the Wi-Fi off and on, at most once per
+`recover_cooldown_min`. Turn it on once the logs show that a Wi-Fi restart fixes your problem.
+Each restart is listed under events and in the log.
+
+| Setting | Default | |
+|---|---|---|
+| `interval_s` | `60` | seconds between samples |
+| `keep_days` | `14` | how long logs are kept |
+| `wifi_interface` | `auto` | the Wi-Fi interface (auto: the first one) |
+| `ping_target` | `gateway` | your router, another host or IP, or empty for no ping test |
+| `ping_size` | `1400` | bytes per ping |
+| `wifi_auto_recover`, `recover_loss_pct`, `recover_after`, `recover_cooldown_min` | off, 50, 3, 30 | automatic Wi-Fi restart |
+
+**Finding a slowdown:**
+- **Camera frame rate drops, network looks normal:** it's the camera or USB (check its
+  reconnects and the throttling flags).
+- **Camera frame rate normal, viewers stutter, and sending, large-ping loss or retried packets
+  get worse:** it's the network.
+- **Something in campi keeps growing** (threads, memory, connections): tell me, it's a campi bug.
+
+---
 ## Writing a plugin
 
 ### 1. Create the plugin
@@ -253,6 +308,7 @@ modules that are already imported: Settings → **Server** → **Restart campi**
 | `install_actions` | `{button label: [script arguments]}`, e.g. `{"Install / update": [], "Remove": ["--uninstall"]}`. Default `{"Install": []}` |
 | `install` | the command shown to run it by hand. Default: `sudo bash <path to install_script>` |
 | `panel` | a JavaScript file (relative to the plugin folder) that draws the plugin's status |
+| `default_enabled` | switch the plugin on the first time it's activated (until the user switches it off). For light, always-useful plugins such as monitoring. Default `False` |
 
 ### `Plugin` (your class)
 | Method | Called |
@@ -275,7 +331,7 @@ This is everything a plugin can use from the server. Anything else is internal a
 | `ctx.data_dir` | the plugin's data folder (files it produces; create it when needed) |
 | `ctx.log(message)` | a line in the server log, prefixed `[plugin <name>]` |
 | `ctx.requirements(fresh=False)` | the requirements report (`ready`, `items`, `problems`, `warnings`) |
-| `ctx.camera_info()` | `None`, or `{type, device_id, pipeline, health, default_stream, streams, data_outputs, sync_groups}` |
+| `ctx.camera_info()` | `None`, or `{type, device_id, pipeline, health, default_stream, streams, data_outputs, sync_groups, frame_counts, instance}`. `frame_counts` is frames received so far per stream; two readings give the delivered frame rate. It only increases while `instance` stays the same |
 | `ctx.latest_frame(stream="default")` | a `Frame`: `.image` (as delivered: uint8 BGR/grey, or uint16 depth in mm), `.stream`, `.time` (Unix s), `.meta`, `.camera`, `.key` (changes exactly when the frame does), `.display()` (8-bit BGR for viewing/video) |
 | `ctx.capture(streams=None)` | a `Capture`, like `GET /capture`: `.frames`, `.data`, `.metadata` (times, camera, stream descriptions, calibration), `.display(stream)`. Default: the first sync group |
 

@@ -9,13 +9,14 @@
 #   sudo bash scripts/install.sh --port 8080       serve on another port (default: 5000, or the
 #                                                  port of the existing install)
 #   sudo bash scripts/install.sh --user alice      run campi as this user (default: who ran sudo)
-#   sudo bash scripts/install.sh --uninstall       remove the service and the OAK udev rule
-#                                                  (keeps the code, venv, config and data)
+#   sudo bash scripts/install.sh --uninstall       remove the service, the OAK udev rule and the
+#                                                  Wi-Fi setting (keeps the code, venv, config and data)
 #
 # What it does:
-#   1. apt: python3-venv, v4l-utils, git, curl, and the libraries OpenCV needs
+#   1. apt: python3-venv, v4l-utils, git, curl, iw + ping (monitor plugin), and the libraries OpenCV needs
 #   2. venv/ in this folder (created as the service user) + pip install -r requirements.txt
-#   3. OAK cameras: udev rule so a normal user can open them; webcams: the 'video' group
+#   3. OAK cameras: udev rule so a normal user can open them; webcams: the 'video' group;
+#      Wi-Fi power saving off (it causes stutter and slow streams on Raspberry Pis)
 #   4. /etc/systemd/system/campi.service for this folder, user and port (keeps Environment= lines
 #      you added to an existing one), enabled and (re)started
 #   5. checks: passwordless sudo (Wi-Fi, restart button, plugin installs need it) and that the
@@ -31,6 +32,7 @@ OLD_SERVICE=campi_systemlvl.service
 UNIT_DIR="${CAMPI_UNIT_DIR:-/etc/systemd/system}"
 UDEV_RULE="${CAMPI_UDEV_RULE:-/etc/udev/rules.d/80-movidius.rules}"
 UDEV_LINE='SUBSYSTEM=="usb", ATTRS{idVendor}=="03e7", MODE="0666"'
+NM_CONF="${CAMPI_NM_CONF:-/etc/NetworkManager/conf.d/campi-wifi-powersave.conf}"
 START_TIMEOUT="${CAMPI_START_TIMEOUT:-90}"
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -50,7 +52,7 @@ while [ $# -gt 0 ]; do
         --uninstall)      MODE=uninstall ;;
         --port)           [ $# -ge 2 ] || die "--port needs a number"; PORT="$2"; shift ;;
         --user)           [ $# -ge 2 ] || die "--user needs a name"; RUN_USER="$2"; shift ;;
-        -h|--help)        sed -n '2,22p' "$0"; exit 0 ;;
+        -h|--help)        sed -n '2,23p' "$0"; exit 0 ;;
         *) die "unknown option '$1' (see --help)" ;;
     esac
     shift
@@ -75,6 +77,11 @@ if [ "$MODE" = uninstall ]; then
         udevadm control --reload-rules || true
         echo "Removed the OAK udev rule ($UDEV_RULE)."
     fi
+    if [ -f "$NM_CONF" ]; then
+        rm -f "$NM_CONF"
+        systemctl reload NetworkManager 2>/dev/null || true
+        echo "Removed the Wi-Fi power saving setting ($NM_CONF); it applies from the next reconnect/reboot."
+    fi
     echo "Kept: the code, venv/, your config and data. Delete the folder to remove everything:"
     echo "  rm -rf $REPO"
     exit 0
@@ -93,7 +100,7 @@ echo "port:         $PORT"
 # ------------------------------------------------------------------ 1. system packages
 say "Installing system packages (apt)"
 apt-get update
-apt-get install -y python3 python3-venv python3-pip v4l-utils git curl ca-certificates libgl1
+apt-get install -y python3 python3-venv python3-pip v4l-utils git curl ca-certificates libgl1 iw iputils-ping
 # OpenCV also needs GLib; the package was renamed in Debian 13 (trixie)
 apt-get install -y libglib2.0-0t64 2>/dev/null || apt-get install -y libglib2.0-0
 
@@ -129,6 +136,26 @@ else
     usermod -aG video "$RUN_USER"
     echo "added $RUN_USER to the 'video' group (webcams)"
 fi
+
+# Wi-Fi power saving: on by default on Raspberry Pi OS; it makes the radio doze between packets,
+# which causes stutter and slow transfers when streaming. Turn it off for good (NetworkManager:
+# 2 = disabled) and right now on every wireless interface.
+say "Wi-Fi power saving"
+if command -v nmcli >/dev/null 2>&1 || [ -d "$(dirname "$NM_CONF")" ]; then
+    mkdir -p "$(dirname "$NM_CONF")"
+    printf '# Written by campi scripts/install.sh: Wi-Fi power saving off (2 = disabled)\n[connection]\nwifi.powersave = 2\n' > "$NM_CONF"
+    systemctl reload NetworkManager 2>/dev/null || true
+    echo "turned off permanently ($NM_CONF)"
+else
+    warn "NetworkManager not found: Wi-Fi power saving not changed"
+fi
+for dev in /sys/class/net/*; do
+    [ -d "$dev/wireless" ] || continue
+    iface="$(basename "$dev")"
+    if command -v iw >/dev/null 2>&1 && iw dev "$iface" set power_save off 2>/dev/null; then
+        echo "$iface: power saving off now"
+    fi
+done
 
 # ------------------------------------------------------------------ 4. service
 if [ "$WITH_SERVICE" = 1 ]; then

@@ -917,6 +917,7 @@ def ip_route():
 
 @app.route("/restart", methods=["POST"])
 def restart_pi():
+    """Old endpoint (reboots the Pi); kept for existing scripts. Prefer POST /server/reboot."""
     print("🔄 Restart requested!")
     subprocess.Popen(["sudo", "reboot"])
     return "Restarting...", 200
@@ -931,7 +932,7 @@ def settings_page():
 def server_info():
     """This server process: when it started (changes on every restart), its systemd service, and
     whether the Settings page can restart it."""
-    return jsonify({**system.info(), "restart": system.restart_capability()})
+    return jsonify({**system.info(), "restart": system.restart_capability(), "reboot": system.reboot_capability()})
 
 
 @app.route("/server/restart", methods=["POST"])
@@ -944,6 +945,18 @@ def server_restart():
         return jsonify({"error": f"can't restart from here: {cap['reason']}", "restart": cap}), 409
     system.restart_service(cap["command"])
     return jsonify({"restarting": True, "unit": cap["unit"], "started": system.STARTED}), 202
+
+
+@app.route("/server/reboot", methods=["POST"])
+def server_reboot():
+    """Restart the whole Pi (systemctl reboot). 202: it goes down about a second later and is
+    back after its normal boot time (GET /server "started" changes). 409 with the reason when
+    not possible (no passwordless sudo)."""
+    cap = system.reboot_capability(fresh=True)
+    if not cap["allowed"]:
+        return jsonify({"error": f"can't restart the Pi from here: {cap['reason']}", "reboot": cap}), 409
+    system.reboot(cap["command"])
+    return jsonify({"rebooting": True, "started": system.STARTED}), 202
 
 
 @app.route("/configure_wifi", methods=["POST"])
@@ -1027,8 +1040,15 @@ class ServerCamera:
         cam, active = current_camera()
         if cam is None:
             return None
-        return {**camera_info(cam), "health": cam.health(), "default_stream": resolve_stream(cam, "default", active),
-                "streams": cam.outputs(), "data_outputs": cam.data_outputs(), "sync_groups": cam.sync_groups()}
+        default = resolve_stream(cam, "default", active)
+        # frames received so far per stream (they only go up while this camera object lives;
+        # "instance" changes when the camera is replaced): two readings give the delivered fps
+        with cam.lock:
+            seq = getattr(cam, "frame_seq", None)
+            counts = dict(seq) if isinstance(seq, dict) else ({default: seq} if isinstance(seq, int) else {})
+        return {**camera_info(cam), "health": cam.health(), "default_stream": default,
+                "streams": cam.outputs(), "data_outputs": cam.data_outputs(), "sync_groups": cam.sync_groups(),
+                "frame_counts": counts, "instance": id(cam)}
 
     def latest_frame(self, stream="default"):
         cam, active = current_camera()

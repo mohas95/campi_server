@@ -52,7 +52,7 @@ Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash sc
 - From `plugins/` (built in), `custom_plugins/` (yours) or pip packages (entry point `campi.plugins`). A broken plugin is reported and doesn't affect the rest.
 - A **Settings page** (⚙, `/settings`) to manage them: activate / deactivate (show or hide on the main page, no restart), see their requirements, run their install scripts with live output, and pick up newly added plugins. Plugins you add start inactive.
 - The main page shows what a plugin needs that isn't installed, with a link to install it.
-- Built in: **publish** (below) and **timelapse**, which saves the chosen streams, data and calibration every N seconds, with clean-up by age or size and a pause when the disk is nearly full.
+- Built in: **publish** (below); **timelapse**, which saves the chosen streams, data and calibration every N seconds, with clean-up by age or size and a pause when the disk is nearly full; and **monitor**, which records the delivered frame rate, network health (throughput, large-packet loss, Wi-Fi retries and signal), the Pi's temperature and throttling, and campi's threads and memory every minute, with charts, warnings, daily CSV logs and an optional automatic Wi-Fi restart.
 
 **Streaming** (the `publish` plugin, [guide](docs/STREAMING.md))
 - Publish any stream as H.264 video to a media server (MediaMTX): `rtsp://<pi>:8554/campi` for OBS and VLC, WebRTC and HLS for browsers. Any number of viewers for one encode.
@@ -69,7 +69,7 @@ Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash sc
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
-- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). A Settings page with plugin management, Wi-Fi setup and a restart button.
+- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). A Settings page with plugin management, Wi-Fi setup, and buttons to restart campi or the whole Pi.
 
 **Clients**
 - Works with browsers, `curl`, or Python. Examples: `test/capture_client.py` (captures), `test/live_client.py` (live matched sets, with detections drawn), `test/client.py` (classic endpoints).
@@ -91,10 +91,13 @@ Then open `http://<pi-address>:5000`. The script prints the address at the end.
 1. **apt packages:** `python3-venv`, `v4l-utils`, `git`, `curl`, and the libraries OpenCV needs.
 2. **Python:** creates `venv/` in the folder, as your user, and installs `requirements.txt`. Then
    checks that everything imports.
-3. **Camera access:**
+3. **Camera access and network:**
    - the udev rule that lets a normal user open OAK cameras (`/etc/udev/rules.d/80-movidius.rules`;
      replug an OAK that was already connected);
-   - adds you to the `video` group for webcams.
+   - adds you to the `video` group for webcams;
+   - turns **Wi-Fi power saving off** permanently
+     (`/etc/NetworkManager/conf.d/campi-wifi-powersave.conf`). It's on by default on Raspberry Pi OS,
+     and it causes stutter and slow streams.
 4. **The service:** writes `/etc/systemd/system/campi.service` for *this* folder, user and port,
    enables it (starts on boot) and starts it.
    - `Environment=` lines you added to an existing one are kept.
@@ -111,7 +114,7 @@ rewrites the service and restarts campi.
 | `--port N` | serve on another port. A later run without `--port` keeps the port |
 | `--user NAME` | run campi as another user (default: the one who ran `sudo`) |
 | `--no-service` | only install the dependencies |
-| `--uninstall` | remove the service and the OAK udev rule. Keeps the code, `venv/`, config and data |
+| `--uninstall` | remove the service, the OAK udev rule and the Wi-Fi power saving setting. Keeps the code, `venv/`, config and data |
 
 **Passwordless sudo.** Wi-Fi setup, Settings → Server → Restart, and installing plugin
 requirements from the web page all run `sudo -n` (no password prompt). Everything else works
@@ -268,7 +271,10 @@ delete the old file: `sudo rm -f /etc/systemd/system/campi_systemlvl.service && 
 
 ### Restarting from the web page
 Settings → **Server** → **Restart campi** restarts the service (`systemctl restart`, through
-passwordless `sudo` like the Wi-Fi feature) and reloads the page once it's back. The camera and
+passwordless `sudo` like the Wi-Fi feature) and reloads the page once it's back.
+**Restart the Pi** on the same tab reboots the whole Raspberry Pi (`systemctl reboot`), for when
+restarting campi isn't enough. The page waits up to 5 minutes for it to come back, then reloads.
+API: `POST /server/reboot`. The camera and
 running plugins come back by themselves. The button is disabled, with the reason, when the server
 wasn't started by systemd (e.g. `python3 app.py`) or the user can't use sudo without a password.
 API: `GET /server` (start time, uptime, service name, whether restart is possible) and

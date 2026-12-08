@@ -111,6 +111,21 @@
                 <div class="actions"><button class="primary" id="restart_yes">Restart</button><button id="restart_no">Cancel</button></div>
             </div>
         </div>
+        <div class="card">
+            <h3>Restart the Pi</h3>
+            <div class="note">Reboots the whole Raspberry Pi. Use it when a restart of campi isn't enough,
+                for example when the network has become slow after a long time running. campi and its
+                plugins start again by themselves; this takes about a minute.</div>
+            <div class="actions">
+                <button class="danger" id="reboot_btn">Restart the Pi</button>
+                <span class="msg" id="reboot_msg"></span>
+            </div>
+            <div class="confirm" id="reboot_confirm" style="display:none">
+                Restart the Raspberry Pi now? Everything on it stops for about a minute: the camera,
+                streaming, timelapse, and anything else running on the Pi.
+                <div class="actions"><button class="danger" id="reboot_yes">Restart the Pi</button><button id="reboot_no">Cancel</button></div>
+            </div>
+        </div>
     </div>
 
     <!-- ===================================================== wifi -->
@@ -344,27 +359,30 @@
         } catch (e) { return; }
         const i = serverInfo;
         document.getElementById("server_info").innerHTML =
-            `Running since ${esc(new Date(i.started * 1000).toLocaleString())} (${duration(i.uptime_s)})` +
-            `${i.unit ? ", service <code>" + esc(i.unit) + "</code>" : ""}${i.user ? ", user " + esc(i.user) : ""}.`;
+            `campi running since ${esc(new Date(i.started * 1000).toLocaleString())} (${duration(i.uptime_s)})` +
+            `${i.unit ? ", service <code>" + esc(i.unit) + "</code>" : ""}${i.user ? ", user " + esc(i.user) : ""}.` +
+            (i.system_uptime_s != null ? ` The Pi has been up for ${duration(i.system_uptime_s)}.` : "");
+        const rb = document.getElementById("reboot_btn");
+        rb.disabled = !i.reboot.allowed;
+        if (!i.reboot.allowed) document.getElementById("reboot_msg").textContent = "Not available: " + i.reboot.reason;
         const btn = document.getElementById("restart_btn");
         btn.disabled = !i.restart.allowed;
         document.getElementById("restart_msg").textContent = i.restart.allowed ? "" : "Not available: " + i.restart.reason;
     }
     document.getElementById("restart_btn").onclick = () => { document.getElementById("restart_confirm").style.display = ""; };
     document.getElementById("restart_no").onclick = () => { document.getElementById("restart_confirm").style.display = "none"; };
-    document.getElementById("restart_yes").onclick = async () => {
-        document.getElementById("restart_confirm").style.display = "none";
-        const msg = document.getElementById("restart_msg"), btn = document.getElementById("restart_btn");
+    // ask the server to restart (campi or the whole Pi), then wait until a new server process
+    // answers (its start time changes) and reload the page
+    async function restartAndWait(url, btn, msg, label, timeoutS, failText){
         const before = serverInfo ? serverInfo.started : null;
         btn.disabled = true;
-        const r = await post("/server/restart");
+        const r = await post(url);
         if (!r.ok) { msg.textContent = r.data.error || "failed"; btn.disabled = false; return; }
         const t0 = Date.now();
-        msg.textContent = "Restarting...";
-        // wait until a new server process answers (its start time changes)
-        while (Date.now() - t0 < 120000) {
-            await new Promise(res => setTimeout(res, 1000));
-            msg.textContent = `Restarting... ${Math.round((Date.now() - t0) / 1000)} s`;
+        msg.textContent = label + "...";
+        while (Date.now() - t0 < timeoutS * 1000) {
+            await new Promise(res => setTimeout(res, 1500));
+            msg.textContent = `${label}... ${Math.round((Date.now() - t0) / 1000)} s`;
             try {
                 const res = await fetch("/server", {cache: "no-store"});
                 if (res.ok) {
@@ -377,8 +395,21 @@
                 }
             } catch (e) {}          // not up yet
         }
-        msg.textContent = `campi isn't back after 2 minutes. On the Pi: journalctl -u ${(serverInfo && serverInfo.unit) || "campi"} -n 50`;
+        msg.textContent = failText;
         btn.disabled = false;
+    }
+    document.getElementById("restart_yes").onclick = () => {
+        document.getElementById("restart_confirm").style.display = "none";
+        restartAndWait("/server/restart", document.getElementById("restart_btn"), document.getElementById("restart_msg"),
+                       "Restarting", 120, `campi isn't back after 2 minutes. On the Pi: journalctl -u ${(serverInfo && serverInfo.unit) || "campi"} -n 50`);
+    };
+    document.getElementById("reboot_btn").onclick = () => { document.getElementById("reboot_confirm").style.display = ""; };
+    document.getElementById("reboot_no").onclick = () => { document.getElementById("reboot_confirm").style.display = "none"; };
+    document.getElementById("reboot_yes").onclick = () => {
+        document.getElementById("reboot_confirm").style.display = "none";
+        restartAndWait("/server/reboot", document.getElementById("reboot_btn"), document.getElementById("reboot_msg"),
+                       "The Pi is restarting", 300, "The Pi isn't back after 5 minutes. Check its power and network, " +
+                       "or connect a screen to see what it's doing.");
     };
 
     // ---------------------------------------------------------------- wifi
