@@ -20,13 +20,6 @@ def build_all_cam_pipeline(pipeline, device, size, fps):
                               fps=fps).createOutputQueue()
     
 
-    # cam = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A)
-    # output = cam.requestOutput(size, type=dai.ImgFrame.Type.NV12, 
-    #                           resizeMode=dai.ImgResizeMode.CROP, 
-    #                           enableUndistortion=True,
-    #                           fps=fps).createOutputQueue()
-    
-    # return {"CAM_A_rgb":output}
     return output_queues
 
 def default_imgframe_transform(output_queues, stream_name=None):
@@ -65,19 +58,6 @@ def default_imgframe_transform(output_queues, stream_name=None):
     }
 
 
-def all_cam_output_meta(output_queues):
-
-    img_streams =list(output_queues.keys()) or []
-    data_streams = []
-
-    if output_queues is None:
-        return None
-
-    return {"img_streams":img_streams, "data_streams":data_streams}
-
-
-
-
 def all_cam_outputs(output_queues):
     """One colour stream per connected camera module, named after its socket."""
     return {name: {"kind": "color", "dtype": "uint8", "channels": 3,
@@ -91,7 +71,6 @@ ALL_CAM_PIPELINE = PipelineDefinition(
     description="one stream per camera module",
     outputs=all_cam_outputs,
     build_fn=build_all_cam_pipeline,
-    output_meta_fn=all_cam_output_meta,
     runtime_transform_fn=default_imgframe_transform,
     params={
         "size": {"type": "size", "default": "1280x800",

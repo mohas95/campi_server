@@ -2,6 +2,35 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR
+
+### Fixed
+- **The server only worked when started from the repository folder.** `app.py` and `camera/pipelines/__init__.py` looked for `config/` in the current directory. Started anywhere else (e.g. `python3 ~/campi_server/app.py` from the home folder), it crashed at startup with `FileNotFoundError: config/custom_pipelines.default.json`, and a camera configured from such a run could be saved in the wrong place. All paths are now absolute.
+
+### Added
+- `paths.py`: one place for the server's paths. `BASE_DIR` is the repository folder; `CONFIG_DIR`, `CAMERA_CONFIG_PATH`, `CUSTOM_PIPELINES_CONFIG` and `DEFAULT_PIPELINES_CONFIG` are derived from it.
+- `CAMPI_CONFIG_DIR` environment variable: keep `last_camera_config.json` and `custom_pipelines.json` in another folder (created if missing; `~` allowed). The built-in pipeline list is always read from the repository. Both service files have it as a commented-out `Environment=` line.
+- The pipeline loader puts the repository folder on Python's import path, so pipelines in `custom_pipelines/` import from any working directory.
+- Startup log line `Configuration folder: …`.
+- README "Configuration files" section; `docs/PIPELINES.md` notes where `custom_pipelines.json` lives.
+
+### Removed
+- Unused `CUSTOM_PIPELINE_DIR` in `camera/pipelines/__init__.py`.
+
+## 2026-12-07 (12) — docs: repository name, service setup
+
+### Changed
+- The repository is now `campi_server`. The README clone command (`https://github.com/mohas95/campi_server.git`) and the paths in `campi.service` and `campi_systemlvl.service` (`/home/pi/campi_server`) are updated.
+- README "Running the Server" rewritten:
+  - development and Gunicorn commands use the venv;
+  - the stale inline service example is replaced by instructions for installing the repository's own service files, with a table of which one to use;
+  - adds `journalctl` / `systemctl` commands.
+- README "Installation" now starts with cloning the repository.
+
+### Removed
+- `camera/pipelines/SpatialDepth.py` (never loaded; superseded by `rgbd`), `test/client_video_feed.py` (duplicate of `test/client.py`), `assets/Plan.xopp`.
+- Unused code: `allCam.all_cam_output_meta`, unused imports in `app.py`, commented-out blocks in `camera/pipelines/__init__.py` and `allCam.py`.
+
 ## 2026-12-07 (11) — YOLO pipeline
 
 ### Added

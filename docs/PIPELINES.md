@@ -62,7 +62,7 @@ MY_PIPELINE = PipelineDefinition(
 )
 ```
 
-**3. Register it in `config/custom_pipelines.json`.** That file is also git-ignored. When it exists, it **replaces** `config/custom_pipelines.default.json`, so keep the built-in pipelines in it too:
+**3. Register it in `config/custom_pipelines.json`.** That file is also git-ignored, and if you've set `CAMPI_CONFIG_DIR` it lives in that folder instead (see the README's "Configuration files"). When it exists, it **replaces** the built-in list `config/custom_pipelines.default.json`, so keep the built-in pipelines in it too:
 
 ```json
 {
@@ -74,7 +74,7 @@ MY_PIPELINE = PipelineDefinition(
 
 Each value is `<module path>.<variable name>`. The keys are only labels: the pipeline is known by its `name` (`"my pipeline"`), which is what `/configure` and the web page use.
 
-**4. Restart the server.** The log should show `Pipline loaded: my pipeline`. If it shows `Failed to load pipeline MY_PIPELINE`, the next line has the Python error.
+**4. Restart the server.** The log shows which list was read (`Loading pipelines configuration found at: …`), then `Pipeline loaded: my pipeline`. If it shows `Failed to load pipeline MY_PIPELINE`, the next line has the Python error.
 
 **5. Use it.** In the web page, pick the OAK, then `my pipeline`, then a stream, then Configure. Or through the API:
 
@@ -399,7 +399,7 @@ For a complete, larger example, read `camera/pipelines/rgbd.py`. It aligns depth
 
 ## 6. Testing a pipeline
 
-1. **Does it load?** Restart the server and look for `Pipline loaded: <name>`, then `curl http://campi.local:5000/pipelines/<name>`. That shows your settings exactly as the web page will use them.
+1. **Does it load?** Restart the server and look for `Pipeline loaded: <name>`, then `curl http://campi.local:5000/pipelines/<name>`. That shows your settings exactly as the web page will use them.
 2. **Does it build?** `curl http://campi.local:5000/devices`. Your pipeline should appear under the OAK with its stream names. An empty list means `build_fn` failed during discovery; the log has a `Could not inspect pipeline` line with the reason.
 3. **Does it run?** Configure it (web page or `/configure`), then:
    - `curl http://campi.local:5000/current_config`: `health.status` should become `ok` within a few seconds;

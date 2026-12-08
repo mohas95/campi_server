@@ -37,6 +37,14 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 - Flask  
 - Gunicorn (for production with systemd)
 
+### Get the code
+```bash
+cd ~
+git clone https://github.com/mohas95/campi_server.git
+cd campi_server
+```
+The service files assume the code is in `/home/pi/campi_server` and runs as user `pi` (see [Run as a service](#run-as-a-service-start-on-boot)).
+
 ### Install dependencies
 
 **With a virtual environment (used by `campi.service`):**
@@ -55,6 +63,7 @@ sudo apt update
 sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-utils gunicorn
 ```
 `depthai` isn't packaged in apt; install it with pip.
+
 ---
 
 ### Optional
@@ -69,47 +78,69 @@ sudo ./installconfig.sh
 # Follow installer script prompts
 ```
 
+## Configuration files
+
+The server keeps its configuration in a **config folder**: `config/` inside the repository by default.
+
+| File | Written by | Contents |
+|---|---|---|
+| `last_camera_config.json` | the server | The camera to restore at startup (device, pipeline, stream, settings) |
+| `custom_pipelines.json` | you (optional) | Your pipeline list. When present it **replaces** the built-in list, so include the built-in pipelines you want too |
+
+Both are git-ignored. The built-in list, `config/custom_pipelines.default.json`, is part of the code and always read from the repository.
+
+All paths are absolute (see `paths.py`), so the server works whichever directory it's started from. The startup log shows `Configuration folder: …` and `Loading pipelines configuration found at: …`.
+
+**Keeping the configuration outside the repository.** Set `CAMPI_CONFIG_DIR` to use another folder, created if missing; `~` is allowed. Your saved camera and pipeline list then survive deleting or re-cloning the code. In the service file, uncomment:
+```ini
+Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi
+```
+If you move to a new folder, copy your existing `config/last_camera_config.json` (and `custom_pipelines.json`, if you have one) into it first. Your own pipeline code stays in the repository's `custom_pipelines/` folder.
+
 ## Running the Server
 
-### Development Mode (Flask backend)
+All commands are run from the `campi_server` folder.
+
+### Development mode (Flask's built-in server)
 ```bash
-git clone https://github.com/mohas95/pi_cam_server.git
-cd pi_cam_server
+source venv/bin/activate
 python3 app.py
 ```
-### Production Mode (gunicorn backend)
-#### one time run (not as a service)
+Good for trying changes. Nothing restarts the server if it crashes, so use Gunicorn and systemd for real use.
+
+### Production mode (Gunicorn), one-off run
 ```bash
-git clone https://github.com/mohas95/pi_cam_server.git
-cd pi_cam_server
-gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app:app
+venv/bin/gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app:app
 ```
 - **Always use `--workers 1`**: each worker would try to open the camera itself.
-- **Threads = maximum simultaneous connections.** Every open `/video_feed` viewer holds one thread for as long as it is connected, so `--threads` must be larger than the number of viewers you expect, with room left over for the other requests. 16 is plenty for a few viewers on a Pi.
-#### Systemd service Example (run on system boot)
+- **Threads = maximum simultaneous connections.** Every open video or live viewer holds one thread for as long as it is connected, so `--threads` must be larger than the number of viewers you expect, with room left over for the other requests. 16 is plenty for a few viewers on a Pi.
 
-Save as /etc/systemd/system/campi.service:
+### Run as a service (start on boot)
 
-``` ini
-[Unit]
-Description=Campi Server using Flask and Gunicorn
-After=network.target
+The repository has two service files:
 
-[Service]
-User=pi
-WorkingDirectory=/home/pi/pi_cam_server
-ExecStart=/usr/bin/gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app:app
-Restart=always
+| File | Use when | Runs |
+|---|---|---|
+| `campi.service` | You installed with the **virtual environment** (recommended) | `/home/pi/campi_server/venv/bin/gunicorn` |
+| `campi_systemlvl.service` | You installed **system-wide with apt** | `/usr/bin/gunicorn` |
 
-[Install]
-WantedBy=multi-user.target
-```
-Enable and start:
+Both wait for the network, restart the server 5 s after any crash (`Restart=always`, `RestartSec=5`), and expect the code in `/home/pi/campi_server` running as user `pi`. If your user or folder differ, edit `User=`, `WorkingDirectory=` and `ExecStart=` first.
+
+Install and start it (copy `campi_systemlvl.service` instead for an apt install):
 ```bash
+sudo cp campi.service /etc/systemd/system/campi.service
 sudo systemctl daemon-reload
-sudo systemctl enable campi.service
-sudo systemctl start campi.service
+sudo systemctl enable --now campi.service
 ```
+
+Useful commands:
+```bash
+journalctl -u campi -f                 # follow the log
+sudo systemctl restart campi           # after updating the code
+sudo systemctl status campi
+```
+After editing a service file, copy it again and run `sudo systemctl daemon-reload` before restarting.
+
 ---
 
 ## API Endpoints
@@ -359,7 +390,7 @@ For OAK cameras with a stereo pair (OAK-D, OAK-D Pro). Select pipeline `rgbd` in
   | `far` | 1280×800 + subpixel | ~70 cm | rooms, objects beyond ~1 m | 500–6000 mm |
 
 - **Settings:** `rgb_size` (640x480 / 1280x960), `fps` (1–30), `mono_resolution` (400p / 800p), `extended_disparity`, `subpixel`, `left_right_check`, `ir_projector` (0–1, off by default; the OAK-D Pro's IR dot pattern helps depth on plain surfaces), `depth_display_min_mm` / `depth_display_max_mm` (live). See `GET /pipelines/rgbd` for limits and descriptions.
-- It's listed in `config/custom_pipelines.default.json`. **If you have your own `config/custom_pipelines.json`, add** `"RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE"` to it, since that file replaces the default list.
+- It's listed in `config/custom_pipelines.default.json`. **If you have your own `custom_pipelines.json` (in the [config folder](#configuration-files)), add** `"RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE"` to it, since that file replaces the default list.
 
 ## YOLO detection pipeline (`yolo coco`)
 
@@ -413,7 +444,7 @@ curl -X POST http://campi.local:5000/pipeline/params -H 'Content-Type: applicati
 
 **Full guide: [docs/PIPELINES.md](docs/PIPELINES.md).** It covers a quick start, how the server uses a pipeline, every field, two complete tested examples, testing steps and common pitfalls. Summary:
 
-A pipeline is a `PipelineDefinition` (see `camera/pipeline_definition.py`) in an importable module, listed in `config/custom_pipelines.json`:
+A pipeline is a `PipelineDefinition` (see `camera/pipeline_definition.py`) in an importable module, listed in `custom_pipelines.json` in the [config folder](#configuration-files):
 
 ```python
 MY_PIPELINE = PipelineDefinition(
@@ -458,7 +489,7 @@ OAK cameras (and USB cameras) can crash, stall or drop off USB. The server handl
 
 The timings live in `camera/health.py` (`FRAME_TIMEOUT`, `STARTUP_TIMEOUT`, `BACKOFF_START`, `BACKOFF_MAX`).
 
-**Saved camera at startup.** The last working configuration (`config/last_camera_config.json`) is restored in the background when the server starts. If that camera isn't connected yet (unplugged, still booting after a power cut, or the server restarted after a crash), the server keeps checking (every 2 s, slowing to every 30 s) and starts it as soon as it appears. Meanwhile frame endpoints return `503` with `"waiting for saved camera <id> to appear"`. Configuring a camera manually cancels the wait.
+**Saved camera at startup.** The last working configuration (`last_camera_config.json` in the [config folder](#configuration-files)) is restored in the background when the server starts. If that camera isn't connected yet (unplugged, still booting after a power cut, or the server restarted after a crash), the server keeps checking (every 2 s, slowing to every 30 s) and starts it as soon as it appears. Meanwhile frame endpoints return `503` with `"waiting for saved camera <id> to appear"`. Configuring a camera manually cancels the wait.
 
 **depthai's own reconnect is turned off.** depthai v3 has a built-in reconnect that races with this one: when an OAK is unplugged, both try to close the device at once and depthai crashes with a segmentation fault, killing the server. `camera/__init__.py` sets `DEPTHAI_RECONNECT_TIMEOUT=0` before depthai is imported. Keep `import camera` as the first import in `app.py`.
 

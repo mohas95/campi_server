@@ -6,9 +6,12 @@ Wants=network-online.target
 
 [Service]
 User=pi
-WorkingDirectory=/home/pi/pi_cam_server
+WorkingDirectory=/home/pi/campi_server
 
 ExecStartPre=/bin/sleep 5
+
+# optional: keep your configuration (saved camera, custom_pipelines.json) outside the code folder
+# Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi
 
 ExecStart=/usr/bin/gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 --capture-output --log-level debug app:app
 Restart=always

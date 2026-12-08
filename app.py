@@ -5,9 +5,8 @@ import numpy as np
 import os, json, time,threading, gc, io, zipfile
 from flask import Flask, Response, render_template,jsonify, request, flash, redirect, url_for
 import subprocess
-import depthai as dai
 
-from utils import list_available_devices, load_config_file, save_camera_config, initialize_cameras, validate_camera_config, get_pipelineinfo, check_configuration
+from utils import list_available_devices, load_config_file, save_camera_config, initialize_cameras, validate_camera_config, check_configuration
 
 from camera.v4l2_camera import V4l2Camera, is_supported_codec
 from camera.display import to_display
@@ -15,9 +14,9 @@ from camera.depthai_camera import DepthAICamera
 from camera.pipelines import AVAILABLE_PIPELINES
 import atexit, signal, sys
 
-CONFIG_DIR = "config"
+from paths import CONFIG_DIR, CAMERA_CONFIG_PATH      # absolute; see paths.py (CAMPI_CONFIG_DIR)
 os.makedirs(CONFIG_DIR, exist_ok=True)
-CAMERA_CONFIG_PATH = os.path.join(CONFIG_DIR, "last_camera_config.json")
+print(f"Configuration folder: {CONFIG_DIR}")
 
 app = Flask(__name__)
 app.config["JSONIFY_PRETTYPRINT_REGULAR"] = True
