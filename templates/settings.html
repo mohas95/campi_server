@@ -65,6 +65,7 @@
     <div class="tabs">
         <a href="#plugins" data-tab="plugins">Plugins</a>
         <a href="#wifi" data-tab="wifi">Wi-Fi</a>
+        <a href="#server" data-tab="server">Server</a>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -89,6 +90,27 @@
             New plugins start inactive. Only add plugins you trust: they run with the server's permissions.
             Guide: docs/PLUGINS.md.
         </p>
+        <p class="note">Updated a plugin's code (<code>pip install -U</code>, edited its files)? It takes effect after
+            <a href="#server">restarting campi</a>.</p>
+    </div>
+
+    <!-- ===================================================== server -->
+    <div class="tab" id="tab_server">
+        <p id="server_info" class="note">Loading...</p>
+        <div class="card">
+            <h3>Restart campi</h3>
+            <div class="note">Stops and starts the campi server. Needed after updating a plugin's code or
+                Python packages. The camera, video and publishing pause for about 10-20 seconds, then
+                come back by themselves with the same camera and plugins.</div>
+            <div class="actions">
+                <button class="primary" id="restart_btn">Restart campi</button>
+                <span class="msg" id="restart_msg"></span>
+            </div>
+            <div class="confirm" id="restart_confirm" style="display:none">
+                Restart campi now? Anyone watching or capturing is interrupted for a few seconds.
+                <div class="actions"><button class="primary" id="restart_yes">Restart</button><button id="restart_no">Cancel</button></div>
+            </div>
+        </div>
     </div>
 
     <!-- ===================================================== wifi -->
@@ -127,11 +149,12 @@
     // ---------------------------------------------------------------- tabs
     function showTab(){
         const hash = location.hash.replace("#", "") || "plugins";
-        let tab = hash === "wifi" ? "wifi" : "plugins";
+        let tab = ["wifi", "server"].includes(hash) ? hash : "plugins";
         highlight = hash.startsWith("plugin-") ? decodeURIComponent(hash.slice(7)) : null;
         for (const a of document.querySelectorAll(".tabs a")) a.classList.toggle("current", a.dataset.tab === tab);
         for (const t of document.querySelectorAll(".tab")) t.classList.toggle("current", t.id === "tab_" + tab);
         if (tab === "wifi") { getCurrentWiFi(); scanWiFi(); }
+        if (tab === "server") loadServer();
         if (highlight && cards[highlight]) focusCard(highlight);
     }
     window.addEventListener("hashchange", showTab);
@@ -306,6 +329,57 @@
             if (c.confirming === null && !running) refreshCard(name).catch(() => {});
         }
     }, 5000);
+
+    // ---------------------------------------------------------------- server
+    let serverInfo = null;
+    function duration(s){
+        if (s < 120) return `${s} s`;
+        if (s < 7200) return `${Math.round(s / 60)} min`;
+        if (s < 172800) return `${Math.round(s / 3600)} h`;
+        return `${Math.round(s / 86400)} days`;
+    }
+    async function loadServer(){
+        try {
+            serverInfo = await (await fetch("/server")).json();
+        } catch (e) { return; }
+        const i = serverInfo;
+        document.getElementById("server_info").innerHTML =
+            `Running since ${esc(new Date(i.started * 1000).toLocaleString())} (${duration(i.uptime_s)})` +
+            `${i.unit ? ", service <code>" + esc(i.unit) + "</code>" : ""}${i.user ? ", user " + esc(i.user) : ""}.`;
+        const btn = document.getElementById("restart_btn");
+        btn.disabled = !i.restart.allowed;
+        document.getElementById("restart_msg").textContent = i.restart.allowed ? "" : "Not available: " + i.restart.reason;
+    }
+    document.getElementById("restart_btn").onclick = () => { document.getElementById("restart_confirm").style.display = ""; };
+    document.getElementById("restart_no").onclick = () => { document.getElementById("restart_confirm").style.display = "none"; };
+    document.getElementById("restart_yes").onclick = async () => {
+        document.getElementById("restart_confirm").style.display = "none";
+        const msg = document.getElementById("restart_msg"), btn = document.getElementById("restart_btn");
+        const before = serverInfo ? serverInfo.started : null;
+        btn.disabled = true;
+        const r = await post("/server/restart");
+        if (!r.ok) { msg.textContent = r.data.error || "failed"; btn.disabled = false; return; }
+        const t0 = Date.now();
+        msg.textContent = "Restarting...";
+        // wait until a new server process answers (its start time changes)
+        while (Date.now() - t0 < 120000) {
+            await new Promise(res => setTimeout(res, 1000));
+            msg.textContent = `Restarting... ${Math.round((Date.now() - t0) / 1000)} s`;
+            try {
+                const res = await fetch("/server", {cache: "no-store"});
+                if (res.ok) {
+                    const i = await res.json();
+                    if (i.started !== before) {
+                        msg.textContent = `Back up after ${Math.round((Date.now() - t0) / 1000)} s. Reloading...`;
+                        setTimeout(() => location.reload(), 800);
+                        return;
+                    }
+                }
+            } catch (e) {}          // not up yet
+        }
+        msg.textContent = `campi isn't back after 2 minutes. On the Pi: journalctl -u ${(serverInfo && serverInfo.unit) || "campi"} -n 50`;
+        btn.disabled = false;
+    };
 
     // ---------------------------------------------------------------- wifi
     async function getCurrentWiFi(){

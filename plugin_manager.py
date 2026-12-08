@@ -57,6 +57,7 @@ from flask import abort, jsonify, request, send_file
 from werkzeug.exceptions import MethodNotAllowed, NotFound
 from werkzeug.routing import Map, Rule
 
+import system
 from campi_plugin import API_VERSION, Check, PluginDefinition, Plugin
 from camera.pipeline_definition import PARAM_TYPES, coerce_param
 
@@ -660,12 +661,7 @@ class PluginManager:
         cap, when = self._capability
         if cap and not fresh and time.monotonic() - when < CAPABILITY_CACHE:
             return cap
-        user = None
-        try:
-            import pwd
-            user = pwd.getpwuid(os.geteuid()).pw_name
-        except Exception:
-            pass
+        user = system.current_user()
         if os.environ.get(WEB_INSTALL_ENV, "1").strip().lower() in ("0", "false", "no", "off"):
             cap = {"allowed": False, "reason": f"turned off on this server ({WEB_INSTALL_ENV}=0)", "hint": ""}
         elif os.geteuid() == 0:
@@ -673,11 +669,7 @@ class PluginManager:
         elif not shutil.which("sudo"):
             cap = {"allowed": False, "reason": "sudo isn't installed", "hint": "run the install command on the Pi yourself"}
         else:
-            try:
-                ok = subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=5).returncode == 0
-            except Exception:
-                ok = False
-            if ok:
+            if system.passwordless_sudo(fresh):
                 cap = {"allowed": True, "as_root": False, "reason": f"via sudo (user {user})", "hint": ""}
             else:
                 cap = {"allowed": False,

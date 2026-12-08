@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-08 (19) — restart campi from the Settings page
+
+### Added
+- Settings → **Server** tab: when the server started (uptime), its systemd service and user, and a **Restart campi** button.
+  - Confirm first, then the page shows "Restarting… N s", waits until a new server process answers, and reloads.
+  - Use it after updating a plugin's code or Python packages. A shortcut link is on the Plugins tab.
+- `system.py`: the current user, passwordless-sudo check (shared with plugin installs), which systemd service the server is, and the restart itself.
+  - The service is read from `/proc/self/cgroup`, so it works for `campi.service` and `campi_systemlvl.service` alike.
+  - The restart runs `systemctl restart --no-block <unit>` (with `sudo -n` unless root) about a second after the response is sent. systemd then stops the server normally (camera and plugins shut down) and starts it again.
+- `GET /server`: `started` (changes on every restart), `uptime_s`, `pid`, `user`, `unit`, `restart` (allowed, reason).
+- `POST /server/restart`: `202`, or `409` with the reason when the server isn't a systemd service or can't use sudo without a password.
+
+### Changed
+- docs/PLUGINS.md: how pip plugins are installed (site-packages, not `custom_plugins/`), updated, removed and developed (`pip install -e`); restart from Settings. README: "Restarting from the web page".
+
 ## 2026-12-07 (18) — Settings page: plugin management and Wi-Fi
 
 ### Fixed

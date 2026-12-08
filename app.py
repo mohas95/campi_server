@@ -14,6 +14,7 @@ from camera.depthai_camera import DepthAICamera
 from camera.pipelines import AVAILABLE_PIPELINES
 from campi_plugin import Capture, Frame, Unavailable
 from plugin_manager import PluginManager
+import system
 import atexit, signal, sys
 
 from paths import (CONFIG_DIR, CAMERA_CONFIG_PATH, DATA_DIR,      # absolute; see paths.py
@@ -924,6 +925,25 @@ def restart_pi():
 def settings_page():
     """Settings: plugins (activate, install) and Wi-Fi."""
     return render_template("settings.html")
+
+
+@app.route("/server")
+def server_info():
+    """This server process: when it started (changes on every restart), its systemd service, and
+    whether the Settings page can restart it."""
+    return jsonify({**system.info(), "restart": system.restart_capability()})
+
+
+@app.route("/server/restart", methods=["POST"])
+def server_restart():
+    """Restart the campi service (systemctl restart). 202: it restarts about a second later, and
+    is back once the service has started again (GET /server "started" changes). 409: not possible
+    here (not a systemd service, or no passwordless sudo), with the reason."""
+    cap = system.restart_capability(fresh=True)
+    if not cap["allowed"]:
+        return jsonify({"error": f"can't restart from here: {cap['reason']}", "restart": cap}), 409
+    system.restart_service(cap["command"])
+    return jsonify({"restarting": True, "unit": cap["unit"], "started": system.STARTED}), 202
 
 
 @app.route("/configure_wifi", methods=["POST"])

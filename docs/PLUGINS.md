@@ -40,6 +40,9 @@ Open **⚙ Settings** (top right of the main page, or `http://<pi>:5000/settings
 The **Wi-Fi** tab (`/settings#wifi`) is where the Wi-Fi setup is now. Joining a network restarts
 the Pi, as before.
 
+The **Server** tab (`/settings#server`) has **Restart campi**, for after updating a plugin (see
+[the README](../README.md#restarting-from-the-web-page)).
+
 ### Main page: using a plugin
 Every active plugin gets a panel on the main page. The panel is generated from the plugin's settings,
 the same way pipeline settings are. It shows:
@@ -225,11 +228,11 @@ PLUGIN = PluginDefinition(
 On the Settings page, press **Look for new plugins**: "Brightness log" appears, inactive. Press
 **Activate**. Its panel is now on the main page, and `GET /plugins/brightness_log/value` works.
 If it fails to load, the Settings page shows why; fix it and press **Look for new plugins** again.
-The rest of the server keeps running. (Restarting the server, `sudo systemctl restart campi`, also
-finds it.)
+The rest of the server keeps running. (Restarting the server also finds it.)
 
-**Changing the code** of a loaded plugin needs a server restart: Python doesn't reload modules
-that are already imported.
+**Changing the code** of a loaded plugin needs a server restart, because Python doesn't reload
+modules that are already imported: Settings → **Server** → **Restart campi** (or
+`sudo systemctl restart campi`).
 
 ---
 ## Reference
@@ -351,6 +354,13 @@ Users install it into the server's environment, then press **Look for new plugin
 ```
 `GET /plugins` shows it with `"source": "pip: campi-brightness-log"`. Name packages
 `campi-<something>` so they're easy to find.
+
+pip installs into the venv's `site-packages` (not into `custom_plugins/`); campi finds the package
+through its entry point. To **update**: `venv/bin/pip install -U campi-brightness-log`, then
+Settings → Server → **Restart campi**. To **remove**: deactivate it, `venv/bin/pip uninstall
+campi-brightness-log`, and restart. Its settings stay in `config/plugins/<name>/` until you delete
+them. While developing, `venv/bin/pip install -e ~/campi-brightness-log` links your source folder
+instead of copying it.
 
 ---
 ## Rules and safety

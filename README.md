@@ -59,7 +59,7 @@ What the server does with the camera's output is extended by **plugins**: publis
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
-- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). A Settings page with plugin management and Wi-Fi setup.
+- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). A Settings page with plugin management, Wi-Fi setup and a restart button.
 
 **Clients**
 - Works with browsers, `curl`, or Python. Examples: `test/capture_client.py` (captures), `test/live_client.py` (live matched sets, with detections drawn), `test/client.py` (classic endpoints).
@@ -190,6 +190,14 @@ sudo systemctl restart campi           # after updating the code
 sudo systemctl status campi
 ```
 After editing a service file, copy it again and run `sudo systemctl daemon-reload` before restarting.
+
+### Restarting from the web page
+Settings → **Server** → **Restart campi** restarts the service (`systemctl restart`, through
+passwordless `sudo` like the Wi-Fi feature) and reloads the page once it's back. The camera and
+running plugins come back by themselves. The button is disabled, with the reason, when the server
+wasn't started by systemd (e.g. `python3 app.py`) or the user can't use sudo without a password.
+API: `GET /server` (start time, uptime, service name, whether restart is possible) and
+`POST /server/restart` (`202`; `409` with the reason when it isn't possible).
 
 ---
 
