@@ -14,7 +14,7 @@ What the server does with the camera's output is extended by **plugins**: publis
 - Live camera controls without a pipeline restart (exposure, focus, IR projector)
 - Hardware H.264 encoding on OAK cameras (less Pi CPU for streaming)
 
-**Contents:** [Features](#features) · [Installation](#installation) · [Configuration files](#configuration-files) · [Running the Server](#running-the-server) · [API Endpoints](#api-endpoints) · [Data API](#data-api) · [RGB + depth](#rgb--depth-pipeline-rgbd) · [YOLO](#yolo-detection-pipeline-yolo-coco) · [Pipeline settings](#pipeline-settings) · [Writing a pipeline](#writing-a-pipeline) · [Plugins](#plugins) · [Streaming](#streaming-obs-vlc-browsers-youtube) · [V4L2 formats](#supported-v4l2-formats) · [Health and reconnect](#camera-health-and-automatic-reconnect) · [Change log](#change-log)
+**Contents:** [Features](#features) · [Installation](#installation) ([quick install](#quick-install-recommended)) · [Configuration files](#configuration-files) · [Running the Server](#running-the-server) · [API Endpoints](#api-endpoints) · [Data API](#data-api) · [RGB + depth](#rgb--depth-pipeline-rgbd) · [YOLO](#yolo-detection-pipeline-yolo-coco) · [Pipeline settings](#pipeline-settings) · [Writing a pipeline](#writing-a-pipeline) · [Plugins](#plugins) · [Streaming](#streaming-obs-vlc-browsers-youtube) · [V4L2 formats](#supported-v4l2-formats) · [Health and reconnect](#camera-health-and-automatic-reconnect) · [Change log](#change-log)
 
 ---
 ## Features
@@ -67,22 +67,66 @@ What the server does with the camera's output is extended by **plugins**: publis
 ---
 ## Installation
 
-### Requirements
+### Quick install (recommended)
+On the Pi (Raspberry Pi OS, or any Debian-based Linux), as the user that should run campi:
+```bash
+cd ~
+git clone https://github.com/mohas95/campi_server.git
+cd campi_server
+sudo bash scripts/install.sh                     # add --with-streaming for OBS / VLC / YouTube
+```
+Then open `http://<pi-address>:5000`. The script prints the address at the end.
+
+`scripts/install.sh` does everything, and is safe to run again:
+1. **apt packages:** `python3-venv`, `v4l-utils`, `git`, `curl`, and the libraries OpenCV needs.
+2. **Python:** creates `venv/` in the folder, as your user, and installs `requirements.txt`. Then
+   checks that everything imports.
+3. **Camera access:**
+   - the udev rule that lets a normal user open OAK cameras (`/etc/udev/rules.d/80-movidius.rules`;
+     replug an OAK that was already connected);
+   - adds you to the `video` group for webcams.
+4. **The service:** writes `/etc/systemd/system/campi.service` for *this* folder, user and port,
+   enables it (starts on boot) and starts it.
+   - `Environment=` lines you added to an existing one are kept.
+   - An enabled old `campi_systemlvl.service` is disabled, so two servers don't compete for the
+     camera.
+5. **Checks:** passwordless sudo (see below), and that campi answers.
+
+**Updating:** `git pull && sudo bash scripts/install.sh`. This upgrades the Python packages,
+rewrites the service and restarts campi.
+
+| Option | |
+|---|---|
+| `--with-streaming` | also run the publish plugin's installer (ffmpeg + MediaMTX). You can also do this later from Settings → Plugins |
+| `--port N` | serve on another port. A later run without `--port` keeps the port |
+| `--user NAME` | run campi as another user (default: the one who ran `sudo`) |
+| `--no-service` | only install the dependencies |
+| `--uninstall` | remove the service and the OAK udev rule. Keeps the code, `venv/`, config and data |
+
+**Passwordless sudo.** Wi-Fi setup, Settings → Server → Restart, and installing plugin
+requirements from the web page all run `sudo -n` (no password prompt). Everything else works
+without it; those buttons then explain why they're unavailable. The install script tells you
+whether your user has it.
+- **Raspberry Pi OS before 6.2, and older SD cards that were updated:** the first user has it
+  already.
+- **Fresh installs of Raspberry Pi OS 6.2 (April 2026) or later:** it's off by default. Turn it on
+  in `sudo raspi-config` or in Control Centre → System on the desktop.
+- **Any other Linux, or another user:** add a sudoers file. It gives that user root without a
+  password, so only do this on a Pi you control:
+  ```bash
+  echo 'alice ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/010_alice-nopasswd
+  sudo chmod 440 /etc/sudoers.d/010_alice-nopasswd
+  ```
+
+### Manual install
+What the script does, by hand:
+
+**Requirements**
 - Python 3.10+
 - Flask, Gunicorn, NumPy, OpenCV (`opencv-python`)
 - DepthAI v3 (`depthai`) for OAK cameras
 - `v4l-utils` (for listing USB camera formats)
 - Internet on first start of the `yolo coco` pipeline (model download)
-
-### Get the code
-```bash
-cd ~
-git clone https://github.com/mohas95/campi_server.git
-cd campi_server
-```
-The service files assume the code is in `/home/pi/campi_server` and runs as user `pi` (see [Run as a service](#run-as-a-service-start-on-boot)).
-
-### Install dependencies
 
 **With a virtual environment (used by `campi.service`):**
 ```bash
@@ -91,8 +135,10 @@ sudo apt install python3-venv v4l-utils
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="03e7", MODE="0666"' | sudo tee /etc/udev/rules.d/80-movidius.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
-`requirements.txt` is unpinned (flask, gunicorn, numpy, opencv-python, depthai, requests), so you get the latest compatible versions. `requests` is only needed for the clients in `test/`.
+`requirements.txt` is unpinned (flask, gunicorn, numpy, opencv-python, depthai, requests), so you get the latest compatible versions. `requests` is only needed for the clients in `test/`. The udev rule lets your user open OAK cameras without root.
 
 **System-wide with apt (used by `campi_systemlvl.service`):**
 ```bash
@@ -100,6 +146,8 @@ sudo apt update
 sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-utils gunicorn
 ```
 `depthai` isn't packaged in apt; install it with pip.
+
+Then set up the service by hand: see [Run as a service](#run-as-a-service-start-on-boot).
 
 ---
 
@@ -167,7 +215,9 @@ venv/bin/gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app
 
 ### Run as a service (start on boot)
 
-The repository has two service files:
+**`scripts/install.sh` does this for you** ([Quick install](#quick-install-recommended)). It writes
+`/etc/systemd/system/campi.service` for your folder, user and port. The service files in the repository are
+for setting it up by hand:
 
 | File | Use when | Runs |
 |---|---|---|
@@ -189,7 +239,9 @@ journalctl -u campi -f                 # follow the log
 sudo systemctl restart campi           # after updating the code
 sudo systemctl status campi
 ```
-After editing a service file, copy it again and run `sudo systemctl daemon-reload` before restarting.
+After editing a service file, run `sudo systemctl daemon-reload` before restarting. With the
+install script, edit `/etc/systemd/system/campi.service` directly; the script keeps your
+`Environment=` lines when it runs again.
 
 ### Restarting from the web page
 Settings → **Server** → **Restart campi** restarts the service (`systemctl restart`, through

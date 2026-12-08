@@ -2,6 +2,24 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-08 (20) — install script
+
+### Added
+- **`scripts/install.sh`**: one command to install campi and run it as a service. Safe to run again: later runs update everything and restart campi (`git pull && sudo bash scripts/install.sh`).
+  1. apt: `python3-venv`, `v4l-utils`, `git`, `curl`, and OpenCV's libraries: `libgl1`, plus `libglib2.0-0t64` on Debian 13 or `libglib2.0-0` on Debian 12.
+  2. `venv/` created as the service user, `pip install --upgrade -r requirements.txt`, then an import check that stops with the real error if something is missing.
+  3. The OAK udev rule (`/etc/udev/rules.d/80-movidius.rules`), so a normal user can open OAK cameras, and the `video` group for webcams.
+  4. `/etc/systemd/system/campi.service`, generated for the actual folder, user and port.
+     - `Environment=` lines from an existing one are kept, and an existing port is kept unless `--port` is given.
+     - An enabled `campi_systemlvl.service` is disabled.
+     - The service is enabled and restarted.
+  5. Checks: whether the user has passwordless sudo (needed by Wi-Fi, restart and plugin installs from the page), and that the server answers.
+  - Options: `--with-streaming` (runs `plugins/publish/install.sh`), `--port`, `--user`, `--no-service`, `--uninstall` (removes the service and udev rule, keeps code, venv, config and data).
+
+### Changed
+- README: new "Quick install" section (clone, run the script, open the page). The manual steps are kept under "Manual install", now with the OAK udev rule.
+- "Passwordless sudo" explained in the README: Raspberry Pi OS 6.2 (April 2026) turned it off by default on new installations; how to turn it on (raspi-config / Control Centre, or a sudoers file).
+
 ## 2026-12-08 (19) — restart campi from the Settings page
 
 ### Added

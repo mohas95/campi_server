@@ -59,9 +59,10 @@ On/off is remembered: a plugin that was running starts again after a reboot.
 
 ### Install scripts from the web page
 Programs like ffmpeg need root to install. The server runs install scripts with `sudo -n` (no
-password prompt), as the Wi-Fi and reboot features already do. On Raspberry Pi OS the default user
-can do this. The Plugins tab says whether it works on your Pi; if it doesn't, it shows the command
-to run in a terminal instead.
+password prompt), as the Wi-Fi and reboot features already do. The Plugins tab says whether it
+works on your Pi; if it doesn't, it shows the command to run in a terminal instead. Fresh installs
+of Raspberry Pi OS 6.2 or later have passwordless sudo off by default: see
+[Passwordless sudo](../README.md#quick-install-recommended) to turn it on.
 
 - Only the script the plugin declares can run, only with the arguments of its buttons, and only
   one install at a time. The output is kept (last 3000 lines) until the next run. Scripts are
