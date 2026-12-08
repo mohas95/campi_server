@@ -29,6 +29,8 @@ Open **⚙ Settings** (top right of the main page, or `http://<pi>:5000/settings
   **Activate** and **Deactivate** take effect immediately. Deactivating a running plugin stops it.
   Built-in plugins start active. Plugins you add (`custom_plugins/`, pip) start **inactive**, so
   nothing new runs until you decide.
+- **▲ ▼** (top right of each card): the order of the panels on the main page. It's saved on the
+  Pi (`plugins.json`), so every browser sees the same order. New plugins go at the end.
 - **Requirements**: what the plugin needs outside Python (✓ found, ✗ missing), with the fix.
 - **Install buttons**, if the plugin has an install script (e.g. publish: *Install / update*,
   *Install ffmpeg only*, *Remove MediaMTX*). After a confirmation it runs the script as root and
@@ -57,6 +59,11 @@ the same way pipeline settings are. It shows:
   publishing, latest images for timelapse);
 - **Save settings**, **Start** (saves, then starts) and **Stop**.
 
+Click a panel's title (▾) to **fold** it to one line (▸) that still shows its state and summary,
+e.g. `running · 12 fps · big-ping loss 0%`. Click again to unfold. The pipeline settings panel
+folds the same way. Which panels are folded is remembered in each browser (local storage), so a
+phone and a laptop can differ. Folded plugins keep running; folding only hides the panel.
+
 On/off is remembered: a plugin that was running starts again after a reboot.
 
 ### Install scripts from the web page
@@ -84,6 +91,7 @@ of Raspberry Pi OS 6.2 or later have passwordless sudo off by default: see
 | `/plugins` | GET | all plugins: name, title, source, version, active, loaded, enabled, running, state, ready, error; plus `web_install` (can install scripts run from the web page, and why not) |
 | `/plugins/rescan` | POST | look for new plugins (and retry failed ones); returns `new` |
 | `/plugins/<name>/activate`, `/plugins/<name>/deactivate` | POST | show / hide the plugin (create it and its endpoints / stop and remove them) |
+| `/plugins/<name>/move` | POST | `{"position": n}`: move it in the display order (0 = first; past the end = last) → the reordered list. `400` if `position` isn't a number |
 | `/plugins/<name>/install` | POST | `{"action": "Install / update"}`: run the plugin's install script → `202` with the job. `409` if another install is running or installing from the web is off |
 | `/plugins/<name>/install` | GET | the last install run: `state` (running, succeeded, failed), `exit_code`, `log` |
 | `/plugins/<name>` | GET | everything about one plugin: `settings`, `settings_spec`, `secrets_set` (secrets are never returned), `requirements`, `status`, ... |
@@ -101,7 +109,7 @@ curl -X POST http://<pi>:5000/plugins/timelapse -H 'Content-Type: application/js
 ### Where things are stored
 | What | Where |
 |---|---|
-| which plugins are active | `<config folder>/plugins.json` |
+| which plugins are active, and their order | `<config folder>/plugins.json` |
 | settings and on/off | `<config folder>/plugins/<name>/settings.json` |
 | secrets (keys, passwords) | `<config folder>/plugins/<name>/secrets.json`: readable only by the server's user (mode 600), never returned by the API |
 | files a plugin produces | `<data folder>/<name>/`: `data/` in the repository, or `$CAMPI_DATA_DIR` |
@@ -318,7 +326,7 @@ modules that are already imported: Settings → **Server** → **Restart campi**
 | `stop()` | when switched off or deactivated, before a restart, at server shutdown. Return when stopped |
 | `status(host)` | every few seconds while the page is open: keep it cheap. Return a JSON-able dict; conventional keys `state`, `summary`, `last_error`, and `warnings` (a list of short texts about the current settings, shown in the panel's heads-up box). `host` is the address the client used (for links) |
 | `settings_changed(names)` | after settings marked `live` changed while running. Any other change, or a secret change, restarts the plugin (`stop()` then `start()`) |
-| `register_routes(bp)` | when activated: add endpoints with `@bp.route(rule, methods=[...])` (Flask-style rules like `/files/<day>/<name>`), served at `/plugins/<name>/...` while the plugin is active. Views run in a normal Flask request (`request`, `jsonify`, `send_file`, `abort`). First path parts `start`, `stop`, `install`, `activate`, `deactivate`, `panel.js` are taken |
+| `register_routes(bp)` | when activated: add endpoints with `@bp.route(rule, methods=[...])` (Flask-style rules like `/files/<day>/<name>`), served at `/plugins/<name>/...` while the plugin is active. Views run in a normal Flask request (`request`, `jsonify`, `send_file`, `abort`). First path parts `start`, `stop`, `install`, `activate`, `deactivate`, `move`, `panel.js` are taken |
 
 ### The context: `self.ctx`
 This is everything a plugin can use from the server. Anything else is internal and may change.

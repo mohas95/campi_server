@@ -56,6 +56,16 @@
                 font-size: 0.9em;
             }
             .params h3 { margin: 0.2em 0 0.4em; font-size: 1em; }
+            /* click a panel's title to fold it to one line */
+            .params > h3.fold { cursor: pointer; user-select: none; }
+            .params > h3.fold::before { content: "▾"; display: inline-block; width: 1.1em; color: #888; }
+            .params.collapsed > h3.fold::before { content: "▸"; }
+            .params.collapsed { padding-bottom: 0.4em; }
+            .params.collapsed > h3 { margin-bottom: 0.2em; }
+            .params.collapsed > :not(h3) { display: none !important; }
+            .fold-summary { display: none; margin-left: 0.6em; font-weight: normal; font-family: monospace; font-size: 0.85em; color: #666; }
+            .params.collapsed .fold-summary { display: inline; }
+            .fold-summary .ok { color: #2a7; } .fold-summary .bad { color: #c33; } .fold-summary .wait { color: #b80; }
             .params h4 { margin: 0.8em 0 0.3em; font-size: 0.9em; color: #555; }
             .params .note { color: #666; font-size: 0.85em; }
             .param-row {
@@ -136,7 +146,7 @@
         </div>
 
         <div id="params_panel" class="params" style="display:none">
-            <h3 id="params_title">Pipeline settings</h3>
+            <h3><span id="params_title">Pipeline settings</span></h3>
             <div class="note" id="params_note"></div>
             <div class="param-row">
                 <label for="params_profile">Profile</label>
@@ -194,6 +204,7 @@
                     ? "Values of the running pipeline. Apply settings changes them (live settings apply instantly; others restart the pipeline for a few seconds)."
                     : "Not running yet: these settings are used when you press Configure.";
                 document.getElementById("params_apply").style.display = running ? "" : "none";
+                setFoldSummary(panel, running ? `<span class="ok">running</span>` : "not running yet");
                 document.getElementById("params_message").textContent = "";
 
                 const profileSel = document.getElementById("params_profile");
@@ -682,6 +693,33 @@
                 return input;
             }
 
+            // ---------------------------------------------------------------- folding panels
+            // which panels are folded is remembered in this browser only
+            const FOLD_KEY = "campi.collapsed";
+            const folded = (() => {
+                try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); }
+                catch (e) { return new Set(); }
+            })();
+            function makeFoldable(panel, key){
+                const h = panel.querySelector(":scope > h3");
+                if (!h) return;
+                h.classList.add("fold");
+                h.title = "click to fold / unfold";
+                if (!h.querySelector(".fold-summary")) h.insertAdjacentHTML("beforeend", `<span class="fold-summary"></span>`);
+                panel.classList.toggle("collapsed", folded.has(key));
+                h.onclick = e => {
+                    if (e.target.closest("a, button, input, select")) return;
+                    const now = panel.classList.toggle("collapsed");
+                    now ? folded.add(key) : folded.delete(key);
+                    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch (e) {}
+                };
+            }
+            // the one line a folded panel still shows
+            function setFoldSummary(panel, html){
+                const el = panel && panel.querySelector(":scope > h3 .fold-summary");
+                if (el) el.innerHTML = html;
+            }
+
             function buildPluginPanel(info){
                 const name = info.name;
                 const panel = document.createElement("div");
@@ -692,6 +730,8 @@
                     <div class="note">${esc(info.description)}${info.docs ? " See " + esc(info.docs) + "." : ""}</div>`;
                 if (info.error || !info.settings_spec){
                     panel.innerHTML += `<div class="plugin-error">Could not load this plugin: ${esc(info.error)}</div>`;
+                    makeFoldable(panel, "plugin:" + name);
+                    setFoldSummary(panel, `<span class="bad">failed to load</span>`);
                     return panel;
                 }
                 panel.innerHTML += `
@@ -742,6 +782,7 @@
                 panel.querySelector(".pl-save").onclick = () => postPlugin(name, `/plugins/${name}`, collectPlugin(name), "saved");
                 panel.querySelector(".pl-start").onclick = () => postPlugin(name, `/plugins/${name}`, {...collectPlugin(name), enabled: true}, "started");
                 panel.querySelector(".pl-stop").onclick = () => postPlugin(name, `/plugins/${name}/stop`, {}, "stopped");
+                makeFoldable(panel, "plugin:" + name);
                 return panel;
             }
 
@@ -821,6 +862,9 @@
                 let html = `State: <span class="${cls}">${esc(st.state)}</span>${st.summary ? " (" + esc(st.summary) + ")" : ""}`;
                 if (st.last_error && info.requirements.ready) html += `<br><span class="bad">${esc(st.last_error)}</span>`;
                 panel.querySelector(".plugin-state").innerHTML = html;
+                setFoldSummary(panel, info.requirements.ready
+                    ? `<span class="${cls}">${esc(st.state)}</span>${st.summary ? " · " + esc(st.summary) : ""}`
+                    : `<span class="wait">not set up yet</span>`);
 
                 const warn = panel.querySelector(".warn");
                 const missing = info.requirements.items.filter(i => i.needed && i.ok === false && !i.required);
@@ -910,6 +954,7 @@
                     renderParams(currentCfg.pipeline, currentCfg.params, true);
                 }
             })();
+            makeFoldable(document.getElementById("params_panel"), "pipeline");
             loadPlugins().catch(e => console.error(e));
 
         </script>

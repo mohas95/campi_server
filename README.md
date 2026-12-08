@@ -50,7 +50,7 @@ Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash sc
 **Plugins** ([guide](docs/PLUGINS.md))
 - Features built on the camera's output, each with its own panel, settings, secrets, endpoints and on/off state (restored after a reboot).
 - From `plugins/` (built in), `custom_plugins/` (yours) or pip packages (entry point `campi.plugins`). A broken plugin is reported and doesn't affect the rest.
-- A **Settings page** (⚙, `/settings`) to manage them: activate / deactivate (show or hide on the main page, no restart), see their requirements, run their install scripts with live output, and pick up newly added plugins. Plugins you add start inactive.
+- A **Settings page** (⚙, `/settings`) to manage them: activate / deactivate (show or hide on the main page, no restart), set the order of their panels (▲ ▼), see their requirements, run their install scripts with live output, and pick up newly added plugins. Plugins you add start inactive.
 - The main page shows what a plugin needs that isn't installed, with a link to install it.
 - Built in: **publish** (below); **timelapse**, which saves the chosen streams, data and calibration every N seconds, with clean-up by age or size and a pause when the disk is nearly full; and **monitor**, which records the delivered frame rate, network health (throughput, large-packet loss, Wi-Fi retries and signal), the Pi's temperature and throttling, and campi's threads and memory every minute, with charts, warnings, daily CSV logs and an optional automatic Wi-Fi restart.
 
@@ -69,7 +69,7 @@ Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash sc
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
-- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). A Settings page with plugin management, Wi-Fi setup, and buttons to restart campi or the whole Pi.
+- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per active plugin (settings, start/stop, status, setup help). Click a panel's title to fold it to one line that still shows its state; folded panels are remembered per browser. A Settings page with plugin management, Wi-Fi setup, and buttons to restart campi or the whole Pi.
 
 **Clients**
 - Works with browsers, `curl`, or Python. Examples: `test/capture_client.py` (captures), `test/live_client.py` (live matched sets, with detections drawn), `test/client.py` (classic endpoints).
@@ -615,6 +615,7 @@ MY_PIPELINE = PipelineDefinition(
 |---|---|---|
 | `/plugins` | GET | all plugins: name, source, active, enabled, running, state, ready, load error |
 | `/plugins/<name>/activate`, `/deactivate` | POST | show / hide on the main page (no restart) |
+| `/plugins/<name>/move` | POST | `{"position": 0}`: where its panel goes on the main page (0 = first). `/plugins` lists plugins in this order |
 | `/plugins/<name>/install` | POST / GET | run the plugin's install script (`{"action": "..."}`) / its output and result |
 | `/plugins/rescan` | POST | find plugins added since the server started |
 | `/plugins/<name>` | GET | settings, spec, requirements, status; secrets only as "set or not" |

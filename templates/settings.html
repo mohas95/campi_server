@@ -32,6 +32,8 @@
         .card.inactive { background: #fafafa; }
         .card.highlight { box-shadow: 0 0 0 2px #3c73e9; }
         .card h3 { margin: 0 0 0.2em; font-size: 1.05em; display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; }
+        .card h3 .order { margin-left: auto; display: flex; gap: 0.2em; }
+        .card h3 .order button { padding: 0.05em 0.5em; font-size: 0.85em; }
         .badge { font-size: 0.72em; font-weight: normal; padding: 0.1em 0.5em; border-radius: 10px; border: 1px solid #ccc; color: #555; }
         .badge.on { border-color: #2a7; color: #2a7; }
         .badge.bad { border-color: #c33; color: #c33; }
@@ -77,7 +79,8 @@
     <!-- ===================================================== plugins -->
     <div class="tab" id="tab_plugins">
         <p class="note">Active plugins have a panel on the main page, where you set them up and start or stop them.
-           Inactive plugins are hidden and never run; their settings are kept.</p>
+           Inactive plugins are hidden and never run; their settings are kept.
+           Use ▲ ▼ to set the order of the panels on the main page.</p>
         <div class="toolbar">
             <button id="rescan">Look for new plugins</button>
             <span class="msg" id="rescan_msg"></span>
@@ -159,6 +162,7 @@
     const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
     let webInstall = null;
     const cards = {};          // name -> {el, info, confirming, msg}
+    let order = [];            // plugin names in the order the main page shows them
     let highlight = null;
 
     // ---------------------------------------------------------------- tabs
@@ -210,7 +214,12 @@
         if (info.running) badges.push(`<span class="badge run">running</span>`);
         const meta = [info.version ? "v" + info.version : "", info.source].filter(Boolean).join(" · ");
 
-        let html = `<h3>${esc(info.title)} ${badges.join(" ")} <span class="meta">${esc(meta)}</span></h3>`;
+        const pos = order.indexOf(name);
+        const orderButtons = order.length > 1
+            ? `<span class="order"><button class="up" title="Show earlier on the main page" ${pos <= 0 ? "disabled" : ""}>▲</button>` +
+              `<button class="down" title="Show later on the main page" ${pos >= order.length - 1 ? "disabled" : ""}>▼</button></span>`
+            : "";
+        let html = `<h3>${esc(info.title)} ${badges.join(" ")} <span class="meta">${esc(meta)}</span>${orderButtons}</h3>`;
         if (info.description) html += `<div class="note">${esc(info.description)}</div>`;
         if (info.error) html += `<div class="error">${esc(info.error)}</div>`;
 
@@ -268,6 +277,22 @@
         if (cancel) cancel.onclick = () => { c.confirming = null; renderCard(name); };
         const toggle = el.querySelector("button.toggle");
         if (toggle) toggle.onclick = () => setActive(name, !info.active);
+        const up = el.querySelector("button.up"), down = el.querySelector("button.down");
+        if (up) up.onclick = () => move(name, pos - 1);
+        if (down) down.onclick = () => move(name, pos + 1);
+    }
+
+    // put the cards in `order` and redraw their ▲▼ buttons
+    function arrange(){
+        const container = document.getElementById("plugin_cards");
+        for (const n of order) if (cards[n]) { container.appendChild(cards[n].el); renderCard(n); }
+    }
+
+    async function move(name, position){
+        const r = await post(`/plugins/${encodeURIComponent(name)}/move`, {position});
+        if (!r.ok) { cards[name].msg = r.data.error || "couldn't move it"; renderCard(name); return; }
+        order = r.data.plugins.map(p => p.name);
+        arrange();
     }
 
     async function refreshCard(name){
@@ -317,6 +342,7 @@
             ? `Install scripts can be run from this page (${esc(webInstall.reason)}).`
             : `Install scripts can't be run from this page: ${esc(webInstall.reason)}. ${esc(webInstall.hint || "")}`;
         const container = document.getElementById("plugin_cards");
+        order = data.plugins.map(p => p.name);
         for (const p of data.plugins) {
             if (!cards[p.name]) {
                 const el = document.createElement("div");
@@ -326,6 +352,7 @@
             await refreshCard(p.name);
             if (cards[p.name].info.install_job && cards[p.name].info.install_job.state === "running") pollJob(p.name);
         }
+        arrange();
         if (!data.plugins.length) container.innerHTML = `<p class="note">No plugins found.</p>`;
     }
 

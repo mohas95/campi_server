@@ -2,6 +2,20 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-08 (24) — plugin order, folding panels
+
+### Added
+- **Plugin order.** Settings → Plugins has ▲ ▼ on each card. The main page shows the plugin panels in that order.
+  - Saved on the Pi in `plugins.json` (`"order"`, next to `"active"`), so every browser sees the same order. Plugins not in the list (new ones) go at the end, in the order they were found. A plugin that's missing for a while (e.g. uninstalled) keeps its place for when it comes back.
+  - `POST /plugins/<name>/move {"position": n}` (0 = first, clamped to the list; `400` if not a number), which returns the reordered list. `GET /plugins`, `POST /plugins/rescan` and the `plugins` summary in `/current_config` use this order.
+- **Folding panels** on the main page: click a panel's title to fold it to one line, and again to unfold. Works for every plugin panel and the pipeline settings panel.
+  - A folded plugin panel still shows its state and summary on the title line (e.g. `running · big-ping loss 0%`), or "not set up yet". The pipeline panel shows whether it's running.
+  - Remembered per browser (local storage key `campi.collapsed`), so a phone and a laptop can differ. A broken stored value is ignored.
+  - Folding only hides the panel: the plugin keeps running and the panel keeps updating.
+
+### Changed
+- `move` is now a reserved first path part for plugin endpoints (a plugin can't define `/plugins/<name>/move`). No built-in plugin used it.
+
 ## 2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off
 
 Background: after about 17 hours, every stream became very slow for other machines (about 1 Mbit/s, even for a single download), while on the Pi itself everything stayed fast. Restarting campi didn't help; rebooting the Pi did. The cause is below campi (the Pi's networking), so this release adds a way to see such problems as they build up, and to recover without walking to the Pi.

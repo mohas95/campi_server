@@ -33,6 +33,7 @@ Endpoints (registered by register()):
                                          required requirement missing)
     POST /plugins/<name>/start|stop
     POST /plugins/<name>/activate|deactivate
+    POST /plugins/<name>/move            {"position": n}: display order (0 = first)
     GET  /plugins/<name>/install         the last install run (output, exit code)
     POST /plugins/<name>/install         {"action": "<label>"}: run the plugin's install script
     GET  /plugins/<name>/panel.js        the plugin's status script for the web page
@@ -63,7 +64,7 @@ from camera.pipeline_definition import PARAM_TYPES, coerce_param
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 RESERVED_NAMES = ("rescan",)
-RESERVED_ROUTES = ("start", "stop", "panel.js", "install", "activate", "deactivate")
+RESERVED_ROUTES = ("start", "stop", "panel.js", "install", "activate", "deactivate", "move")
 REQUIREMENTS_CACHE = 3.0         # s
 ENTRY_POINT_GROUP = "campi.plugins"
 WEB_INSTALL_ENV = "CAMPI_WEB_INSTALL"      # "0" turns off running install scripts from the web page
@@ -358,8 +359,12 @@ class PluginManager:
 
     # ================================================================== activation
     def _load_active(self):
+        """{name: active} from plugins.json (also reads the saved display order)."""
+        self._order = []
         try:
-            return {k: bool(v) for k, v in json.loads(self.active_path.read_text()).get("active", {}).items()}
+            data = json.loads(self.active_path.read_text())
+            self._order = [n for n in data.get("order", []) if isinstance(n, str)]
+            return {k: bool(v) for k, v in data.get("active", {}).items()}
         except FileNotFoundError:
             return {}
         except Exception as e:
@@ -370,8 +375,26 @@ class PluginManager:
         self._active_config.update({n: r.active for n, r in self.records.items() if r.definition is not None})
         self.server_config_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.active_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"active": self._active_config}, indent=4))
+        tmp.write_text(json.dumps({"active": self._active_config, "order": self._order}, indent=4))
         os.replace(tmp, self.active_path)
+
+    # ================================================================== display order
+    def ordered(self):
+        """The plugins in display order: the saved order first, then the others as found."""
+        known = [n for n in self._order if n in self.records]
+        return [self.records[n] for n in known] + [r for n, r in self.records.items() if n not in known]
+
+    def move(self, name, position):
+        """Move a plugin to `position` (0 = first) in the display order."""
+        self.get(name)
+        if not isinstance(position, int) or isinstance(position, bool):
+            raise ValueError("'position' must be a number")
+        names = [r.name for r in self.ordered()]
+        names.remove(name)
+        names.insert(max(0, min(len(names), position)), name)
+        # keep the order of plugins that aren't installed now, so they come back where they were
+        self._order = names + [n for n in self._order if n not in names]
+        self._save_active()
 
     def _activate(self, rec, save=True):
         """Create the plugin and its endpoints. Doesn't start it (that's 'enabled')."""
@@ -785,7 +808,7 @@ class PluginManager:
     def overview(self):
         """Short state of every active plugin (for /current_config)."""
         return {r.name: {"enabled": r.enabled, "running": r.running, "state": self._status(r, "").get("state")}
-                for r in self.records.values() if r.instance is not None}
+                for r in self.ordered() if r.instance is not None}
 
     # ================================================================== HTTP
     def register(self, app):
@@ -801,12 +824,12 @@ class PluginManager:
         @app.route("/plugins")
         def list_plugins():
             return jsonify({"api_version": API_VERSION, "web_install": mgr.install_capability(),
-                            "plugins": [mgr.summary(r, host()) for r in mgr.records.values()]})
+                            "plugins": [mgr.summary(r, host()) for r in mgr.ordered()]})
 
         @app.route("/plugins/rescan", methods=["POST"])
         def rescan_plugins():
             new = mgr.rescan()
-            return jsonify({"new": new, "plugins": [mgr.summary(r, host()) for r in mgr.records.values()]})
+            return jsonify({"new": new, "plugins": [mgr.summary(r, host()) for r in mgr.ordered()]})
 
         @app.route("/plugins/<name>", methods=["GET", "POST"])
         def plugin(name):
@@ -857,6 +880,13 @@ class PluginManager:
                 return jsonify({"job": rec.last_install.as_dict()}), 202
             return jsonify({"job": rec.last_install.as_dict() if rec.last_install else None,
                             "web_install": mgr.install_capability()})
+
+        @app.route("/plugins/<name>/move", methods=["POST"])
+        def plugin_move(name):
+            known(name)
+            body = request.get_json(silent=True) or {}
+            return mgr._http(lambda: mgr.move(name, body.get("position"))) or \
+                jsonify({"plugins": [mgr.summary(r, host()) for r in mgr.ordered()]})
 
         @app.route("/plugins/<name>/panel.js")
         def plugin_panel(name):
