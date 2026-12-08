@@ -14,7 +14,7 @@ which directory it is started from.
 
 Plugins: BUILTIN_PLUGINS_DIR (<repo>/plugins) and CUSTOM_PLUGINS_DIR (<repo>/custom_plugins, yours).
 
-Set CAMPI_CONFIG_DIR (e.g. in the service file: Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi)
+Set CAMPI_CONFIG_DIR (e.g. in /etc/systemd/system/campi.service: Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi)
 to keep your configuration outside the repository, so it survives re-cloning the code.
 """
 

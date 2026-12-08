@@ -137,24 +137,17 @@ What the script does, by hand:
 - `v4l-utils` (for listing USB camera formats)
 - Internet on first start of the `yolo coco` pipeline (model download)
 
-**With a virtual environment (used by `campi.service`):**
+**Dependencies, in a virtual environment:**
 ```bash
 sudo apt update
-sudo apt install python3-venv v4l-utils
+sudo apt install python3-venv v4l-utils libgl1
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="03e7", MODE="0666"' | sudo tee /etc/udev/rules.d/80-movidius.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
-`requirements.txt` is unpinned (flask, gunicorn, numpy, opencv-python, depthai, requests), so you get the latest compatible versions. `requests` is only needed for the clients in `test/`. The udev rule lets your user open OAK cameras without root.
-
-**System-wide with apt (used by `campi_systemlvl.service`):**
-```bash
-sudo apt update
-sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-utils gunicorn
-```
-`depthai` isn't packaged in apt; install it with pip.
+`requirements.txt` is unpinned (flask, gunicorn, numpy, opencv-python, depthai, requests), so you get the latest compatible versions. `requests` is only needed for the clients in `test/`. The udev rule lets your user open OAK cameras without root. Use a virtual environment: `depthai` isn't packaged in apt.
 
 Then set up the service by hand: see [Run as a service](#run-as-a-service-start-on-boot).
 
@@ -196,10 +189,11 @@ All of these are git-ignored. The built-in list, `config/custom_pipelines.defaul
 
 All paths are absolute (see `paths.py`), so the server works whichever directory it's started from. The startup log shows `Configuration folder: …` and `Loading pipelines configuration found at: …`.
 
-**Keeping the configuration outside the repository.** Set `CAMPI_CONFIG_DIR` to use another folder, created if missing; `~` is allowed. Your saved camera and pipeline list then survive deleting or re-cloning the code. In the service file, uncomment:
+**Keeping the configuration outside the repository.** Set `CAMPI_CONFIG_DIR` to use another folder, created if missing; `~` is allowed. Your saved camera and pipeline list then survive deleting or re-cloning the code. In the service file (`/etc/systemd/system/campi.service`), uncomment or add:
 ```ini
 Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi
 ```
+then `sudo systemctl daemon-reload && sudo systemctl restart campi`. The install script keeps this line when you run it again.
 Files the server produces (timelapse images) go in a separate **data folder**: `data/` in the repository, or `CAMPI_DATA_DIR` (e.g. a USB drive: `Environment=CAMPI_DATA_DIR=/media/pi/usbdrive/campi_data`).
 
 If you move to a new folder, copy your existing `config/last_camera_config.json` (and `custom_pipelines.json`, if you have one) into it first. Your own pipeline code stays in the repository's `custom_pipelines/` folder.
@@ -225,19 +219,34 @@ venv/bin/gunicorn --workers 1 --threads 16 --timeout 120 --bind 0.0.0.0:5000 app
 ### Run as a service (start on boot)
 
 **`scripts/install.sh` does this for you** ([Quick install](#quick-install-recommended)). It writes
-`/etc/systemd/system/campi.service` for your folder, user and port. The service files in the repository are
-for setting it up by hand:
+`/etc/systemd/system/campi.service` for your folder, user and port, then enables and starts it.
 
-| File | Use when | Runs |
-|---|---|---|
-| `campi.service` | You installed with the **virtual environment** (recommended) | `/home/pi/campi_server/venv/bin/gunicorn` |
-| `campi_systemlvl.service` | You installed **system-wide with apt** | `/usr/bin/gunicorn` |
+The service waits for the network, gives USB cameras 5 s after boot, and restarts the server 5 s
+after any crash (`Restart=always`, `RestartSec=5`).
 
-Both wait for the network, restart the server 5 s after any crash (`Restart=always`, `RestartSec=5`), and expect the code in `/home/pi/campi_server` running as user `pi`. If your user or folder differ, edit `User=`, `WorkingDirectory=` and `ExecStart=` first.
+**By hand**, create `/etc/systemd/system/campi.service` with this content. Replace `pi` and
+`/home/pi/campi_server` with your user and folder:
+```ini
+[Unit]
+Description=campi camera server
+After=network-online.target
+Wants=network-online.target
 
-Install and start it (copy `campi_systemlvl.service` instead for an apt install):
+[Service]
+User=pi
+WorkingDirectory=/home/pi/campi_server
+ExecStartPre=/bin/sleep 5
+Environment=PYTHONUNBUFFERED=1
+# Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi
+ExecStart=/home/pi/campi_server/venv/bin/gunicorn --workers 1 --threads 16 --timeout 120 --capture-output --enable-stdio-inheritance --bind 0.0.0.0:5000 app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+Then enable and start it:
 ```bash
-sudo cp campi.service /etc/systemd/system/campi.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now campi.service
 ```
@@ -248,9 +257,13 @@ journalctl -u campi -f                 # follow the log
 sudo systemctl restart campi           # after updating the code
 sudo systemctl status campi
 ```
-After editing a service file, run `sudo systemctl daemon-reload` before restarting. With the
-install script, edit `/etc/systemd/system/campi.service` directly; the script keeps your
-`Environment=` lines when it runs again.
+After editing `/etc/systemd/system/campi.service`, run `sudo systemctl daemon-reload` before
+restarting. If you use the install script, it keeps your `Environment=` lines when it runs again.
+
+**Upgrading from the old service files:** earlier versions had `campi.service` and
+`campi_systemlvl.service` in the repository, copied to `/etc/systemd/system/` by hand. Running
+`scripts/install.sh` replaces `campi.service` and disables `campi_systemlvl.service`. To also
+delete the old file: `sudo rm -f /etc/systemd/system/campi_systemlvl.service && sudo systemctl daemon-reload`.
 
 ### Restarting from the web page
 Settings → **Server** → **Restart campi** restarts the service (`systemctl restart`, through
@@ -604,7 +617,7 @@ MY_PIPELINE = PipelineDefinition(
 
 A plugin is a folder in `custom_plugins/` with a `PLUGIN = PluginDefinition(...)` and a `Plugin` subclass with `start()`, `stop()` and `status()`. It uses the camera only through its context (`ctx.latest_frame()`, `ctx.capture()`, `ctx.settings`, `ctx.data_dir`, ...), so server changes don't break it. The API is versioned (`campi_plugin.API_VERSION`).
 
-Install scripts run from the Settings page as root via `sudo -n` (like the Wi-Fi and reboot features). Set `CAMPI_WEB_INSTALL=0` in the service file to turn that off; the page then shows the commands to run yourself.
+Install scripts run from the Settings page as root via `sudo -n` (like the Wi-Fi and reboot features). Set `Environment=CAMPI_WEB_INSTALL=0` in `/etc/systemd/system/campi.service` to turn that off; the page then shows the commands to run yourself.
 
 ## Streaming (OBS, VLC, browsers, YouTube)
 

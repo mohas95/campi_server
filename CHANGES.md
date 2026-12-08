@@ -18,6 +18,7 @@ All notable changes to this project are recorded here, newest first.
 
 ### Changed
 - README: new "Quick install" section (clone, run the script, open the page). The manual steps are kept under "Manual install", now with the OAK udev rule.
+- **Removed `campi.service` and `campi_systemlvl.service` from the repository.** The install script generates the service file, so they were redundant and hard-coded `User=pi` and `/home/pi/campi_server`. The system-wide apt setup is dropped: `depthai` needs pip anyway. The README "Run as a service" section now shows the service file inline for manual setups and explains upgrading from the old files.
 - README: a "Quick start" right under the introduction (clone, run the script, open the page, how to update), and the installer listed under Features → Reliability.
 - "Passwordless sudo" explained in the README: Raspberry Pi OS 6.2 (April 2026) turned it off by default on new installations; how to turn it on (raspi-config / Control Centre, or a sudoers file).
 

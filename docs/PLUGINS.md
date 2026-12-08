@@ -68,8 +68,8 @@ of Raspberry Pi OS 6.2 or later have passwordless sudo off by default: see
   one install at a time. The output is kept (last 3000 lines) until the next run. Scripts are
   stopped after 30 minutes.
 - Only plugin scripts **inside the plugin's own folder** are run.
-- To turn this off, set `CAMPI_WEB_INSTALL=0` in the service file
-  (`Environment=CAMPI_WEB_INSTALL=0`). The page then shows the commands to run yourself.
+- To turn this off, add `Environment=CAMPI_WEB_INSTALL=0` to `/etc/systemd/system/campi.service`
+  and restart campi. The page then shows the commands to run yourself.
 - If your user needs a password for sudo, you can allow just the install scripts without one:
   ```bash
   echo 'pi ALL=(root) NOPASSWD: /bin/bash /home/pi/campi_server/plugins/publish/install.sh *' | sudo tee /etc/sudoers.d/campi-install
