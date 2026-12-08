@@ -26,7 +26,11 @@ from urllib.parse import urlsplit
 import cv2
 import numpy as np
 
+from flask import jsonify, request, send_file
+
 from campi_plugin import Plugin, Unavailable
+
+from .music import MusicError, MusicLibrary
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
 
@@ -44,6 +48,16 @@ SPEC = {
     "preset": {"type": "choice", "default": "ultrafast", "choices": ["ultrafast", "superfast", "veryfast"],
                "group": "Video",
                "description": "encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate"},
+    "audio": {"type": "choice", "default": "silent", "choices": ["silent", "music"], "group": "Sound",
+              "description": "silent, or the music playlist (upload tracks above). The playlist loops: "
+                             "after the last track it starts again from the first"},
+    "music_order": {"type": "choice", "default": "in order", "choices": ["in order", "shuffle"], "group": "Sound",
+                    "description": "play the playlist in its order, or shuffled (a new order each time publishing starts)"},
+    "music_volume": {"type": "int", "default": 80, "min": 0, "max": 100, "group": "Sound",
+                     "description": "music volume in percent"},
+    "music_to_media_server": {"type": "bool", "default": False, "group": "Sound",
+                              "description": "also send the sound to the media server (OBS / VLC / HLS); "
+                                             "otherwise only the streaming platforms get it"},
     "local_enabled": {"type": "bool", "default": True, "group": "Media server",
                       "description": "publish to the local media server (MediaMTX) for OBS, VLC and browsers"},
     "local_url": {"type": "string", "default": "rtsp://127.0.0.1:8554/campi", "group": "Media server",
@@ -142,6 +156,9 @@ class Publisher(Plugin):
         self._placeholders = {}
         self._last_key = None                     # frame key + size -> reuse the conversion
         self._last_img = None
+        self.music = MusicLibrary(ctx.data_dir / "music", ctx.log)
+        self._reload = threading.Event()        # restart ffmpeg now (playlist changed), no backoff
+        self._audio = {"mode": "silent", "tracks": [], "started": None}
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
                         "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {}}
 
@@ -149,6 +166,7 @@ class Publisher(Plugin):
     def start(self):
         self.stop()
         self._stop.clear()
+        self._reload.clear()
         with self.lock:
             self._status.update(last_error=None, outputs={}, fps_actual=None, showing=None)
         self._thread = threading.Thread(target=self._run, daemon=True, name="publisher")
@@ -182,8 +200,33 @@ class Publisher(Plugin):
         if len(online) > 1:
             warnings.append(f"{len(online)} streaming platforms need about "
                             f"{len(online) * (s['bitrate_kbps'] + 128) / 1000:.1f} Mbit/s of upload together")
+        if s["audio"] == "music" and not self.music.tracks():
+            warnings.append("Sound is set to music, but no music is uploaded: sending silence")
         st["warnings"] = warnings
+        st["audio"] = self._audio_status()
+        if st["state"] == "publishing" and st["audio"].get("now_playing"):
+            st["summary"] += f", ♪ {st['audio']['now_playing']['name']}"
         return st
+
+    def _audio_status(self):
+        with self.lock:
+            a = dict(self._audio)
+        out = {"mode": a["mode"]}
+        if a["mode"] == "music" and a["tracks"]:
+            total = sum(t.get("duration") or 0 for t in a["tracks"])
+            out.update(tracks=len(a["tracks"]), total_s=round(total, 1),
+                       order=[t["id"] for t in a["tracks"]])
+            if a["started"] and total > 0:
+                # the playlist plays in real time from when ffmpeg started, then loops
+                pos = (time.time() - a["started"]) % total
+                for i, t in enumerate(a["tracks"]):
+                    d = t.get("duration") or 0
+                    if pos < d:
+                        out["now_playing"] = {"id": t["id"], "name": t["name"], "index": i,
+                                              "position_s": round(pos, 1), "duration": d}
+                        break
+                    pos -= d
+        return out
 
     # ------------------------------------------------------------------ status
     def _set_state(self, state, error=None):
@@ -267,9 +310,10 @@ class Publisher(Plugin):
         for name, url in dests:
             sch = scheme(url)
             if sch in ("rtsp", "rtsps"):
-                opts = "f=rtsp:rtsp_transport=tcp:select=v"          # media server: video only
+                # media server: video only, unless the sound should go there too
+                opts = "f=rtsp:rtsp_transport=tcp" + ("" if s["music_to_media_server"] else ":select=v")
             elif sch in ("rtmp", "rtmps"):
-                opts = "f=flv"                                        # YouTube: video + silent audio
+                opts = "f=flv"                                        # platforms: video + sound
             else:                                                     # srt
                 opts = "f=mpegts"
             result.append((name, url, opts + ":onfail=ignore"))
@@ -281,22 +325,96 @@ class Publisher(Plugin):
         fps = int(s["fps"])
         kbps = int(s["bitrate_kbps"])
         tee = "|".join(f"[{opts}]{url}" for _, url, opts in self.destinations())
+        audio_in, audio_filter = self._audio_input(s)
         return [
             "ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostats",
             # video: raw BGR frames from the publisher thread, constant frame rate
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0",
-            # audio: silence (YouTube requires an audio track)
-            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
-            "-map", "0:v", "-map", "1:a",
+            # audio: the music playlist (looped forever), or silence (platforms require a track)
+            *audio_in,
+            "-map", "0:v", "-map", "1:a", *audio_filter, "-ar", "48000", "-ac", "2",
             "-c:v", "libx264", "-preset", s["preset"], "-tune", "zerolatency", "-pix_fmt", "yuv420p",
             "-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{2 * kbps}k",
             "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0",   # keyframe every 2 s
             "-c:a", "aac", "-b:a", "128k",
-            # the silent audio never ends: stop when the video does, so closing stdin ends
-            # ffmpeg cleanly (outputs flushed, a proper end of stream sent to YouTube)
+            # the audio never ends (silence, or the looping playlist): stop when the video does,
+            # so closing stdin ends ffmpeg cleanly (outputs flushed, a proper end of stream sent)
             "-shortest",
             "-f", "tee", tee,
         ]
+
+    def _audio_input(self, s):
+        """(ffmpeg input args, filter args) for the sound, and remember what plays (for status)."""
+        playlist, tracks = (None, [])
+        if s["audio"] == "music":
+            playlist, tracks = self.music.write_playlist(shuffle=s["music_order"] == "shuffle")
+        with self.lock:
+            self._audio = {"mode": "music" if playlist else "silent", "tracks": tracks, "started": None}
+        if not playlist:
+            return ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"], []
+        return (["-re",                                  # read at real speed, in step with the camera
+                 "-stream_loop", "-1",                   # after the last track, start again from the first
+                 "-f", "concat", "-safe", "0", "-i", str(playlist)],
+                ["-af", f"volume={s['music_volume'] / 100:.2f},aresample=async=1"])
+
+    def reload(self):
+        """Restart ffmpeg now (e.g. the playlist changed), if publishing."""
+        if self._thread and self._thread.is_alive() and not self._stop.is_set():
+            self._reload.set()
+            self._kill_ffmpeg()
+
+    # ------------------------------------------------------------------ endpoints
+    def register_routes(self, bp):
+        def answer(fn):
+            try:
+                result = fn()
+            except MusicError as e:
+                return jsonify({"error": str(e)}), e.status
+            return jsonify({**self.music.summary(), **(result or {})})
+
+        @bp.route("/music", methods=["GET", "POST"])
+        def music():
+            if request.method == "GET":
+                return answer(lambda: None)
+            files = request.files.getlist("file")
+            if not files:
+                return jsonify({"error": "send the audio file(s) as multipart form field 'file'"}), 400
+            added, errors = [], []
+            for f in files:
+                try:
+                    added.append(self.music.add(f))
+                except MusicError as e:
+                    errors.append(str(e))
+            if added and self.ctx.settings["audio"] == "music":
+                self.reload()
+            if not added:
+                return jsonify({"error": "; ".join(errors)}), 422 if errors else 400
+            return jsonify({**self.music.summary(), "added": added, "errors": errors})
+
+        @bp.route("/music/<track_id>", methods=["DELETE"])
+        def music_delete(track_id):
+            def go():
+                self.music.remove(track_id)
+                if self.ctx.settings["audio"] == "music":
+                    self.reload()
+            return answer(go)
+
+        @bp.route("/music/<track_id>/move", methods=["POST"])
+        def music_move(track_id):
+            body = request.get_json(silent=True) or {}
+
+            def go():
+                self.music.move(track_id, body.get("position"))
+                if self.ctx.settings["audio"] == "music" and self.ctx.settings["music_order"] == "in order":
+                    self.reload()
+            return answer(go)
+
+        @bp.route("/music/<track_id>/audio")
+        def music_audio(track_id):
+            path = self.music.path(track_id)
+            if not all(c in "0123456789abcdef" for c in track_id) or not path.is_file():
+                return jsonify({"error": f"no track '{track_id}'"}), 404
+            return send_file(path, mimetype="audio/flac", conditional=True)
 
     def _kill_ffmpeg(self):
         proc, self._proc = self._proc, None
@@ -330,6 +448,10 @@ class Publisher(Plugin):
             ok = self._run_once(dests, cmd)
             if self._stop.is_set():
                 break
+            if self._reload.is_set():                 # playlist changed: start again right away
+                self._reload.clear()
+                self.ctx.log("restarting ffmpeg for the new playlist")
+                continue
             failures = 0 if ok else failures + 1
             delay = RESTART_BACKOFF[min(failures, len(RESTART_BACKOFF) - 1)]
             with self.lock:
@@ -353,6 +475,8 @@ class Publisher(Plugin):
         self.ctx.log(f"starting: {', '.join(n + ' ' + (mask_url(u) if n != 'local' else u) for n, u, _ in dests)}")
 
         self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        with self.lock:
+            self._audio["started"] = time.time()          # the playlist starts playing now
         stderr_lines = deque(maxlen=30)
         failed = {}
 
@@ -372,7 +496,7 @@ class Publisher(Plugin):
         healthy = False
         while not self._stop.is_set():
             proc = self._proc
-            if proc is None or proc.poll() is not None:
+            if proc is None or proc.poll() is not None or self._reload.is_set():
                 break
             img, showing = self.next_frame(size)
             try:
@@ -412,7 +536,9 @@ class Publisher(Plugin):
 
         ran_for = time.monotonic() - started
         self._kill_ffmpeg()
-        if self._stop.is_set():
+        with self.lock:
+            self._audio["started"] = None
+        if self._stop.is_set() or self._reload.is_set():
             return True
         detail = "; ".join(f"{n}: {e}" for n, e in failed.items()) or (stderr_lines[-1] if stderr_lines else "ffmpeg exited")
         self._set_state("retrying", detail)

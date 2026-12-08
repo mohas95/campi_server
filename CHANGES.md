@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-08 (22) — music as the stream's sound
+
+### Added
+- **Music playlist** for the publish plugin (`plugins/publish/music.py`), played as the stream's sound instead of silence.
+  - Upload from the Publishing panel's new **Music** section (MP3, M4A/AAC, FLAC, WAV, OGG, Opus; several at once; up to 300 MB each).
+  - Each file is converted once to FLAC 48 kHz stereo in `data/publish/music/`. Unreadable files are refused at upload with the reason.
+  - The panel lists tracks with their lengths, with ▲ ▼ to reorder, ✕ (confirm) to delete, ▶ to listen in the browser, and the total length.
+  - **Loops forever:** after the last track it starts again from the first, with no gap (ffmpeg concat demuxer + `-stream_loop -1`, read in real time).
+  - Settings under **Sound**: `audio` (`silent` / `music`), `music_order` (`in order` / `shuffle`, a new shuffle each start), `music_volume` (0-100 %), `music_to_media_server` (also send the sound to OBS / VLC / HLS; off by default).
+  - Changing the playlist while publishing restarts the encoder at once. This doesn't count as a failure and has no backoff.
+  - `status.audio` gives the mode, track count, total length and `now_playing` (name, position, track number). The summary shows ♪ and the track name, and the panel highlights the playing track.
+  - With `audio` = `music` but no tracks, it falls back to silence and the panel warns.
+  - Endpoints: `GET/POST /plugins/publish/music`, `DELETE /plugins/publish/music/<id>`, `POST /plugins/publish/music/<id>/move`, `GET /plugins/publish/music/<id>/audio`.
+- docs/STREAMING.md "Music" section (how to, looping, who hears it, copyright, API). README feature line.
+
 ## 2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom
 
 ### Added

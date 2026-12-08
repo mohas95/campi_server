@@ -15,6 +15,7 @@ settings work like every plugin's ([PLUGINS.md](PLUGINS.md)).
 | go live on YouTube, Twitch, Facebook or Kick straight from the Pi | that platform's section in the Publishing panel |
 | stream to several platforms at once    | turn on several sections: one encode feeds them all |
 | stream to another service or your own server | the **Custom RTMP / SRT** section          |
+| have music instead of silence          | upload tracks in the panel's **Music** section, set `audio` to `music` |
 | get frames/data into your own code     | the data API (`/streams`, `/capture`, `/groups`) |
 
 ## How it fits together
@@ -38,7 +39,8 @@ camera ─▶ campi (latest frame of the chosen stream)
   frames to ffmpeg at a **constant** frame rate. If the camera is slower, it repeats frames.
 - **ffmpeg** encodes the frames to H.264 **once** and sends the result to every enabled
   destination (its `tee` output).
-  - Streaming platforms also get a silent audio track (AAC, 48 kHz), because they require one.
+  - Streaming platforms also get a sound track (AAC, 48 kHz), because they require one: silence,
+    or your music playlist ([Music](#music)).
   - The media server gets video only.
 - **MediaMTX** is a small media server. campi publishes to it once, and it serves any number of
   viewers over RTSP, WebRTC and HLS. Without it, every viewer would need its own encoder on the
@@ -142,6 +144,11 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 | `<platform>_key`  | (empty)                            | your stream key: a secret, write-only (see below) |
 | `custom_enabled`, `custom_url`, `custom_key` | off, empty | any other `rtmp://`, `rtmps://` or `srt://` server; the key (optional) is added as `/<key>` |
 
+| `audio`           | `silent`                           | `silent`, or `music`: the playlist from the Music section ([Music](#music)) |
+| `music_order`     | `in order`                         | or `shuffle` (a new order each time publishing starts) |
+| `music_volume`    | `80`                               | music volume, 0-100 % |
+| `music_to_media_server` | off                          | also send the sound to the media server (OBS / VLC / HLS) |
+
 In the panel, each platform's section shows only its switch until you turn it on.
 
 Changing settings while publishing restarts ffmpeg (a second or two of interruption).
@@ -200,12 +207,56 @@ can turn on several at once.
 | Custom | (none) | your service | Restream, your own RTMP server, an SRT receiver... |
 
 **Settings that suit every platform:**
-- **What campi sends:** H.264, a keyframe every 2 s, constant bitrate, silent AAC audio at 48 kHz.
+- **What campi sends:** H.264, a keyframe every 2 s, constant bitrate, AAC audio at 48 kHz
+  (silence or your music).
   This matches what YouTube, Twitch, Facebook and Kick ask for.
 - **Bitrate:** 720p30 at 2500-4000 kbps is a safe choice. For 1080p30, use 4500-6000 kbps, and
   stay at 6000 or below if Twitch is on. Mind the CPU table above.
 - **Upload speed:** it must comfortably exceed bitrate × number of platforms. The panel shows
   the total when more than one is on.
+
+## Music
+
+Instead of silence, the stream can carry a music playlist.
+
+1. In the Publishing panel's **Music** section, choose one or more audio files and press
+   **Upload**. MP3, M4A/AAC, FLAC, WAV, OGG and Opus all work.
+   - Each file is converted once to FLAC, 48 kHz stereo (lossless, about 5-6 MB per minute) and
+     stored in `data/publish/music/`.
+   - A file that can't be read as audio is refused right away, with the reason.
+   - Up to 300 MB per file.
+2. Arrange the playlist: ▲ ▼ to reorder, ✕ (twice) to delete, ▶ to listen in the browser.
+3. Under **Sound**, set `audio` to `music`. Optionally set `music_order` to `shuffle` and adjust
+   `music_volume`.
+4. Start (or keep) publishing. The panel shows **♪ the track that's playing** and highlights it
+   in the list.
+
+**The playlist loops.** After the last track it starts again from the first, forever, with no
+gap between tracks or loops. With `shuffle`, the order is shuffled each time publishing starts,
+and that order then repeats.
+
+Uploading, deleting or reordering tracks while publishing with music restarts the encoder at
+once, so the stream drops for a second or two, then plays the new playlist from its start. If
+every track is deleted, the stream falls back to silence and the panel says so.
+
+**Who hears it:** the streaming platforms. The media server (OBS, VLC, HLS) gets video only,
+unless you turn on `music_to_media_server`. Browsers using the WebRTC link won't play this sound
+(WebRTC uses a different audio codec), but the HLS link and VLC will.
+
+**Copyright.** YouTube and Twitch detect copyrighted music automatically. Depending on the
+platform, that can mute the stream or its recording, add a copyright claim, or give your channel
+a strike. Use music you have the rights to stream: royalty-free libraries, YouTube's Audio
+Library, or Creative Commons tracks whose licence allows it.
+
+API (for scripts):
+```bash
+curl http://<pi>:5000/plugins/publish/music                                   # the playlist
+curl -F file=@song1.mp3 -F file=@song2.flac http://<pi>:5000/plugins/publish/music   # upload
+curl -X POST http://<pi>:5000/plugins/publish/music/<id>/move -H 'Content-Type: application/json' -d '{"position": 0}'
+curl -X DELETE http://<pi>:5000/plugins/publish/music/<id>
+```
+`GET /plugins/publish` → `status.audio` has the mode, the number of tracks, the total length and
+`now_playing` (name, position, track number).
 
 ### Stream keys are secrets
 Anyone with one can broadcast on your channel. campi:
@@ -253,4 +304,4 @@ It takes precedence over the file. To remove a saved key, save it empty through 
 - **Hardware encoding on the OAK camera** (its VideoEncoder node). This would bring near-zero Pi
   CPU, but it only works for the colour camera stream and needs pipeline changes.
 - Several published streams at once (e.g. `campi_rgb` and `campi_depth`).
-- Real audio (a USB microphone) instead of the silent track.
+- Live sound from a USB microphone, as another `audio` choice.

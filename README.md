@@ -57,6 +57,7 @@ Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash sc
 **Streaming** (the `publish` plugin, [guide](docs/STREAMING.md))
 - Publish any stream as H.264 video to a media server (MediaMTX): `rtsp://<pi>:8554/campi` for OBS and VLC, WebRTC and HLS for browsers. Any number of viewers for one encode.
 - Go live on YouTube, Twitch, Facebook, Kick or any RTMP / SRT server directly from the Pi, several at once from one encode (no extra CPU per platform), at the same time as the media server or on their own. Warns when a setting exceeds a platform's limit (e.g. Twitch's 6000 kbps).
+- A music playlist as the stream's sound instead of silence: upload tracks in the panel (any common format), reorder, shuffle, volume; it loops forever and shows what's playing ([details](docs/STREAMING.md#music)).
 - Keeps broadcasting through camera reconnects (placeholder picture), restarts itself, and retries a failed destination without interrupting the others. The stream key is stored privately and never returned.
 
 **Reliability**
