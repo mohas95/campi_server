@@ -6,13 +6,15 @@ A camera server for a Raspberry Pi (or any Linux/Debian machine) built on Flask 
 
 On OAK cameras, work is described by **pipelines**: plug-in modules that define what runs on the camera and what comes out of it. RGB + depth (in millimetres) and YOLO object detection ship with the server, and you can add your own without changing the server ([docs/PIPELINES.md](docs/PIPELINES.md)).
 
+What the server does with the camera's output is extended by **plugins**: publishing to OBS / VLC / YouTube and timelapse recording ship with it, and you can write your own or install shared ones with pip ([docs/PLUGINS.md](docs/PLUGINS.md)).
+
 #### In the project pipeline
 - Authentication and restricted system access (reboot / Wi-Fi endpoints)
 - Lighter per-viewer video (`?quality=`, `?fps=`, `?width=`) and more simultaneous viewers
 - Live camera controls without a pipeline restart (exposure, focus, IR projector)
 - Hardware H.264 encoding on OAK cameras (less Pi CPU for streaming)
 
-**Contents:** [Features](#features) · [Installation](#installation) · [Configuration files](#configuration-files) · [Running the Server](#running-the-server) · [API Endpoints](#api-endpoints) · [Data API](#data-api) · [RGB + depth](#rgb--depth-pipeline-rgbd) · [YOLO](#yolo-detection-pipeline-yolo-coco) · [Pipeline settings](#pipeline-settings) · [Writing a pipeline](#writing-a-pipeline) · [Streaming](#streaming-obs-vlc-browsers-youtube) · [V4L2 formats](#supported-v4l2-formats) · [Health and reconnect](#camera-health-and-automatic-reconnect) · [Change log](#change-log)
+**Contents:** [Features](#features) · [Installation](#installation) · [Configuration files](#configuration-files) · [Running the Server](#running-the-server) · [API Endpoints](#api-endpoints) · [Data API](#data-api) · [RGB + depth](#rgb--depth-pipeline-rgbd) · [YOLO](#yolo-detection-pipeline-yolo-coco) · [Pipeline settings](#pipeline-settings) · [Writing a pipeline](#writing-a-pipeline) · [Plugins](#plugins) · [Streaming](#streaming-obs-vlc-browsers-youtube) · [V4L2 formats](#supported-v4l2-formats) · [Health and reconnect](#camera-health-and-automatic-reconnect) · [Change log](#change-log)
 
 ---
 ## Features
@@ -37,7 +39,13 @@ On OAK cameras, work is described by **pipelines**: plug-in modules that define 
 - Pipeline settings with types, limits, profiles and live values. They're editable in the web page or through the API, validated before anything changes, and rolled back if the camera rejects them ([details](#pipeline-settings)).
 - Output sizes fitted to each camera sensor automatically.
 
-**Streaming** ([guide](docs/STREAMING.md))
+**Plugins** ([guide](docs/PLUGINS.md))
+- Features built on the camera's output, each with its own panel, settings, secrets, endpoints and on/off state (restored after a reboot).
+- From `plugins/` (built in), `custom_plugins/` (yours) or pip packages (entry point `campi.plugins`). A broken plugin is reported and doesn't affect the rest.
+- The page shows what a plugin needs that isn't installed (programs, services) with the command to fix it.
+- Built in: **publish** (below) and **timelapse**, which saves the chosen streams, data and calibration every N seconds, with clean-up by age or size and a pause when the disk is nearly full.
+
+**Streaming** (the `publish` plugin, [guide](docs/STREAMING.md))
 - Publish any stream as H.264 video to a media server (MediaMTX): `rtsp://<pi>:8554/campi` for OBS and VLC, WebRTC and HLS for browsers. Any number of viewers for one encode.
 - Go live on YouTube directly from the Pi (RTMPS), at the same time or on its own.
 - Keeps broadcasting through camera reconnects (placeholder picture), restarts itself, and retries a failed destination without interrupting the others. The stream key is stored privately and never returned.
@@ -50,7 +58,7 @@ On OAK cameras, work is described by **pipelines**: plug-in modules that define 
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
-- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a publishing panel (settings, start/stop, status, viewer links); Wi-Fi setup.
+- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a panel per plugin (settings, start/stop, status, setup help); Wi-Fi setup.
 
 **Clients**
 - Works with browsers, `curl`, or Python. Examples: `test/capture_client.py` (captures), `test/live_client.py` (live matched sets, with detections drawn), `test/client.py` (classic endpoints).
@@ -97,10 +105,9 @@ sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-util
 ### Streaming (optional)
 Only needed for publishing to OBS / VLC / browsers / YouTube:
 ```bash
-sudo scripts/install_streaming.sh     # ffmpeg (apt) + MediaMTX (service)
-sudo systemctl restart campi
+sudo bash plugins/publish/install.sh     # ffmpeg (apt) + MediaMTX (service)
 ```
-See [docs/STREAMING.md](docs/STREAMING.md).
+No campi restart needed: the Publishing panel checks for them and updates by itself. Until they're installed, it shows what's missing and the command instead of the settings. See [docs/STREAMING.md](docs/STREAMING.md).
 
 ### Optional
 - [Raspberry pi auto hotspot script](https://www.raspberryconnect.com/projects/65-raspberrypi-hotspot-accesspoints/203-automated-switching-accesspoint-wifi-network) (Useful for connecting pi to network)
@@ -122,10 +129,10 @@ The server keeps its configuration in a **config folder**: `config/` inside the 
 |---|---|---|
 | `last_camera_config.json` | the server | The camera to restore at startup (device, pipeline, stream, settings) |
 | `custom_pipelines.json` | you (optional) | Your pipeline list. When present it **replaces** the built-in list, so include the built-in pipelines you want too |
-| `publish.json` | the server | Publishing settings (stream, size, destinations, on/off) |
-| `secrets.json` | the server | The YouTube stream key, readable only by the server's user (mode 600) |
+| `plugins/<name>/settings.json` | the server | Each plugin's settings and on/off state |
+| `plugins/<name>/secrets.json` | the server | A plugin's secrets (e.g. the YouTube stream key), readable only by the server's user (mode 600) |
 
-All four are git-ignored. The built-in list, `config/custom_pipelines.default.json`, is part of the code and always read from the repository.
+All of these are git-ignored. The built-in list, `config/custom_pipelines.default.json`, is part of the code and always read from the repository.
 
 All paths are absolute (see `paths.py`), so the server works whichever directory it's started from. The startup log shows `Configuration folder: …` and `Loading pipelines configuration found at: …`.
 
@@ -133,6 +140,8 @@ All paths are absolute (see `paths.py`), so the server works whichever directory
 ```ini
 Environment=CAMPI_CONFIG_DIR=/home/pi/.config/campi
 ```
+Files the server produces (timelapse images) go in a separate **data folder**: `data/` in the repository, or `CAMPI_DATA_DIR` (e.g. a USB drive: `Environment=CAMPI_DATA_DIR=/media/pi/usbdrive/campi_data`).
+
 If you move to a new folder, copy your existing `config/last_camera_config.json` (and `custom_pipelines.json`, if you have one) into it first. Your own pipeline code stays in the repository's `custom_pipelines/` folder.
 
 ## Running the Server
@@ -506,19 +515,27 @@ MY_PIPELINE = PipelineDefinition(
 - Streams of a sync group must be returned **in the same `transform` call** (e.g. read from one `dai.node.Sync` message group).
 - No server changes are needed.
 
-## Streaming (OBS, VLC, browsers, YouTube)
+## Plugins
 
-`/video` is MJPEG: fine in a browser tab, but streaming tools want H.264. The publisher encodes one stream (by default the camera's selected stream) to H.264 with ffmpeg and sends it to:
-- **MediaMTX** on the Pi, which serves it to any number of viewers: `rtsp://<pi>:8554/campi` (OBS Media Source, VLC), `http://<pi>:8889/campi` (WebRTC in a browser), `http://<pi>:8888/campi` (HLS);
-- **YouTube Live** over RTMPS, with your stream key.
-
-Install once with `sudo scripts/install_streaming.sh`, then use the **Publishing** panel on the web page, or the API:
+**Full guide: [docs/PLUGINS.md](docs/PLUGINS.md)**: using plugins, the timelapse plugin, writing one (a complete tested example), the API reference, sharing with pip, and safety.
 
 | Endpoint | Method | |
 |---|---|---|
-| `/publish` | GET | state, each destination's state, settings, viewer URLs (never the stream key) |
-| `/publish` | POST | `{"settings": {...}, "secrets": {"youtube_key": "..."}, "enabled": true}`, any part; validated, `400` and no change on errors |
-| `/publish/start`, `/publish/stop` | POST | turn publishing on / off (remembered across restarts) |
+| `/plugins` | GET | all plugins: name, source, enabled, running, state, ready, load error |
+| `/plugins/<name>` | GET | settings, spec, requirements, status; secrets only as "set or not" |
+| `/plugins/<name>` | POST | `{"settings": {...}, "secrets": {...}, "enabled": true}`, any part. `400` invalid (nothing changes), `409` a required program is missing |
+| `/plugins/<name>/start`, `/stop` | POST | switch on / off (remembered across restarts) |
+| `/plugins/<name>/...` | | the plugin's own endpoints, e.g. `/plugins/timelapse/latest?stream=rgb` |
+
+A plugin is a folder in `custom_plugins/` with a `PLUGIN = PluginDefinition(...)` and a `Plugin` subclass with `start()`, `stop()` and `status()`. It uses the camera only through its context (`ctx.latest_frame()`, `ctx.capture()`, `ctx.settings`, `ctx.data_dir`, ...), so server changes don't break it. The API is versioned (`campi_plugin.API_VERSION`).
+
+## Streaming (OBS, VLC, browsers, YouTube)
+
+`/video` is MJPEG: fine in a browser tab, but streaming tools want H.264. The `publish` plugin encodes one stream (by default the camera's selected stream) to H.264 with ffmpeg and sends it to:
+- **MediaMTX** on the Pi, which serves it to any number of viewers: `rtsp://<pi>:8554/campi` (OBS Media Source, VLC), `http://<pi>:8889/campi` (WebRTC in a browser), `http://<pi>:8888/campi` (HLS);
+- **YouTube Live** over RTMPS, with your stream key.
+
+Install once with `sudo bash plugins/publish/install.sh` (the panel shows what's missing until then), then use the **Publishing** panel on the web page, or the [plugin endpoints](#plugins) at `/plugins/publish`. The older `/publish`, `/publish/start` and `/publish/stop` still work.
 
 The Pi 5 encodes in software: 720p30 costs roughly a third of one CPU core. Everything else (video, captures, live groups) keeps working while publishing. Details, OBS and YouTube steps, security notes and troubleshooting: [docs/STREAMING.md](docs/STREAMING.md).
 

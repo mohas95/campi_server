@@ -12,10 +12,12 @@ from camera.v4l2_camera import V4l2Camera, is_supported_codec
 from camera.display import to_display
 from camera.depthai_camera import DepthAICamera
 from camera.pipelines import AVAILABLE_PIPELINES
-from publisher import Publisher
-import atexit, signal, sys, re
+from campi_plugin import Capture, Frame, Unavailable
+from plugin_manager import PluginManager
+import atexit, signal, sys
 
-from paths import CONFIG_DIR, CAMERA_CONFIG_PATH      # absolute; see paths.py (CAMPI_CONFIG_DIR)
+from paths import (CONFIG_DIR, CAMERA_CONFIG_PATH, DATA_DIR,      # absolute; see paths.py
+                   BUILTIN_PLUGINS_DIR, CUSTOM_PLUGINS_DIR)
 os.makedirs(CONFIG_DIR, exist_ok=True)
 print(f"Configuration folder: {CONFIG_DIR}")
 
@@ -43,7 +45,7 @@ last_camera_config = load_config_file(CAMERA_CONFIG_PATH)
 
 ACTIVE_DEPTHAI_STREAMS = {}
 selected_camera = None
-publisher = None                    # created below (stream publishing), after the camera helpers
+plugins = None                      # the plugin manager, created at the end of this file
 
 # --------------------------------------------------------------------------- startup
 # The saved camera is restored in the background. If its device isn't there yet (unplugged,
@@ -123,15 +125,15 @@ def no_camera_response():
 
 @atexit.register
 def cleanup():
-    if publisher is not None:
-        publisher.shutdown()
+    if plugins is not None:
+        plugins.shutdown()
     with camera_lock:
         if selected_camera:
             selected_camera.stop()
 
 def handle_sigterm(signum, frame):
-    if publisher is not None:
-        publisher.shutdown()
+    if plugins is not None:
+        plugins.shutdown()
     with camera_lock:
         if selected_camera:
             selected_camera.stop()
@@ -327,69 +329,6 @@ def current_camera():
         return selected_camera, dict(ACTIVE_DEPTHAI_STREAMS)
 
 
-# =========================================================================== stream publishing
-# H.264 to a media server (MediaMTX) and/or YouTube. See publisher.py and docs/STREAMING.md.
-publisher = Publisher(current_camera, resolve_stream)
-if publisher.enabled:
-    print("Publishing was on before the restart: starting it again")
-    publisher.restart()
-
-
-def viewing_urls(local_url, host):
-    """For the default MediaMTX setup (publishing to rtsp://127.0.0.1:8554/<name>), the URLs
-    other machines use to watch: RTSP (OBS, VLC), WebRTC and HLS (browsers)."""
-    m = re.match(r"^rtsps?://(127\.0\.0\.1|localhost):8554/(.+)$", local_url or "")
-    if not m:
-        return {}
-    name = m.group(2)
-    return {"rtsp": f"rtsp://{host}:8554/{name}", "webrtc": f"http://{host}:8889/{name}",
-            "hls": f"http://{host}:8888/{name}"}
-
-
-def publish_response():
-    st = publisher.status()
-    st["spec"] = publisher.describe()
-    if st["settings"].get("local_enabled"):
-        st["view"] = viewing_urls(st["settings"].get("local_url"), request.host.split(":")[0])
-    return jsonify(st)
-
-
-@app.route("/publish", methods=["GET", "POST"])
-def publish():
-    """
-    GET: publishing state, settings (the stream key is never returned), and viewing URLs.
-    POST {"settings": {...}, "secrets": {"youtube_key": "..."}, "enabled": true|false}: change
-    any of them. Invalid values -> 400 and nothing changes. A running publisher restarts.
-    """
-    if request.method == "GET":
-        return publish_response()
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict):
-        return jsonify({"error": "body must be a JSON object"}), 400
-    for key in ("settings", "secrets"):
-        if body.get(key) is not None and not isinstance(body[key], dict):
-            return jsonify({"error": f"'{key}' must be a JSON object"}), 400
-    if body.get("enabled") is not None and not isinstance(body["enabled"], bool):
-        return jsonify({"error": "'enabled' must be true or false"}), 400
-    try:
-        publisher.update(body.get("settings"), body.get("secrets"), body.get("enabled"))
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-    return publish_response()
-
-
-@app.route("/publish/start", methods=["POST"])
-def publish_start():
-    publisher.start()
-    return publish_response()
-
-
-@app.route("/publish/stop", methods=["POST"])
-def publish_stop():
-    publisher.stop()
-    return publish_response()
-
-
 def camera_info(cam):
     if isinstance(cam, DepthAICamera):
         return {"type": "depthai", "device_id": cam.device_id,
@@ -541,6 +480,37 @@ def calibration():
     return jsonify(calib)
 
 
+def capture_request(cam, requested):
+    """The outputs a capture takes: the requested ones, else the first sync group, else default."""
+    if requested:
+        return requested
+    groups = cam.sync_groups()
+    return list(next(iter(groups.values()))) if groups else ["default"]
+
+
+def capture_metadata(cam, cap, names):
+    """(image stream names, metadata) for a capture from cam.get_capture(names)."""
+    outputs = cam.outputs()
+    image_names = [s for s in names if s in cap["frames"]]
+    data_names = [s for s in names if s in cap.get("data", {})]
+    metadata = {
+        "capture_time": max(t for t in cap["timestamps"].values() if t is not None),
+        "capture_seq": cap["seq"],
+        "synchronized": cap["synchronized"],
+        "sync_group": cap["group"],
+        "camera": camera_info(cam),
+        "streams": {s: {**outputs.get(s, {}),
+                        "shape": list(cap["frames"][s].shape),
+                        "dtype": str(cap["frames"][s].dtype),
+                        "timestamp": cap["timestamps"][s],
+                        "device_timestamp": cap["device_timestamps"].get(s)}
+                    for s in image_names},
+        "data": {s: cap["data"][s] for s in data_names},
+        "calibration": cam.get_calibration(),
+    }
+    return image_names, metadata
+
+
 @app.route("/capture")
 def capture():
     """
@@ -560,11 +530,8 @@ def capture():
         return no_camera_response()
 
     requested = [s.strip() for s in request.args.get("streams", "").split(",") if s.strip()]
-    if not requested:
-        groups = cam.sync_groups()
-        requested = list(next(iter(groups.values()))) if groups else ["default"]
     names = []
-    for name in requested:
+    for name in capture_request(cam, requested):
         resolved, error = lookup_output(cam, name, active)
         if error:
             return error
@@ -574,26 +541,8 @@ def capture():
     cap, reason = cam.get_capture(names)
     if cap is None:
         return camera_unavailable(cam, reason if cam.health()["status"] == "ok" else None)
-
-    outputs = cam.outputs()
-    image_names = [s for s in names if s in cap["frames"]]
-    data_names = [s for s in names if s in cap.get("data", {})]
-    capture_time = max(t for t in cap["timestamps"].values() if t is not None)
-    metadata = {
-        "capture_time": capture_time,
-        "capture_seq": cap["seq"],
-        "synchronized": cap["synchronized"],
-        "sync_group": cap["group"],
-        "camera": camera_info(cam),
-        "streams": {s: {**outputs.get(s, {}),
-                        "shape": list(cap["frames"][s].shape),
-                        "dtype": str(cap["frames"][s].dtype),
-                        "timestamp": cap["timestamps"][s],
-                        "device_timestamp": cap["device_timestamps"].get(s)}
-                    for s in image_names},
-        "data": {s: cap["data"][s] for s in data_names},
-        "calibration": cam.get_calibration(),
-    }
+    image_names, metadata = capture_metadata(cam, cap, names)
+    capture_time = metadata["capture_time"]
 
     try:
         if fmt == "npz":
@@ -930,9 +879,7 @@ def info():
         except Exception as e:
             return jsonify({"error": str(e)}), 500
         
-        pst = publisher.status()
-        config["publish"] = {"enabled": pst["enabled"], "state": pst["state"], "last_error": pst["last_error"],
-                             "outputs": {n: o["state"] for n, o in pst["outputs"].items()}}
+        config["plugins"] = plugins.overview()
 
         if isinstance(cam, DepthAICamera):
 
@@ -1031,6 +978,103 @@ def current_wifi():
     except Exception as e:
         print(f"⚠️ Failed to get current Wi-Fi: {e}")
         return jsonify({"ssid": None})
+
+
+# =========================================================================== plugins
+# Features built on the camera's output (publishing, timelapse, ...): see plugin_manager.py,
+# campi_plugin.py and docs/PLUGINS.md.
+
+def _camera_unavailable_reason(cam):
+    health = cam.health()
+    if health["status"] == "reconnecting":
+        return "camera reconnecting..."
+    if health["status"] == "starting":
+        return "camera starting..."
+    return f"camera {health['status']}" + (f" ({health['last_error']})" if health.get("last_error") else "")
+
+
+class ServerCamera:
+    """The camera, as plugins see it (through their context). Plugins never get the camera
+    object itself, so the camera code can change without breaking them."""
+
+    def info(self):
+        cam, active = current_camera()
+        if cam is None:
+            return None
+        return {**camera_info(cam), "health": cam.health(), "default_stream": resolve_stream(cam, "default", active),
+                "streams": cam.outputs(), "data_outputs": cam.data_outputs(), "sync_groups": cam.sync_groups()}
+
+    def latest_frame(self, stream="default"):
+        cam, active = current_camera()
+        if cam is None:
+            raise Unavailable(restore_state["message"] if restore_state["pending"] and restore_state["message"]
+                              else "no camera")
+        name = resolve_stream(cam, stream, active)
+        outputs = cam.outputs()
+        if outputs and name not in outputs:
+            raise Unavailable(f"stream '{stream}' not available (available: {', '.join(outputs)})")
+        frame, captured = cam.get_latest(stream=name)
+        if frame is None:
+            raise Unavailable(_camera_unavailable_reason(cam))
+        info = camera_info(cam)
+        return Frame(image=frame, stream=name, time=captured, meta=dict(outputs.get(name, {})),
+                     camera=info["device_id"], key=(id(cam), name, captured), _display=to_display)
+
+    def capture(self, streams=None):
+        cam, active = current_camera()
+        if cam is None:
+            raise Unavailable("no camera")
+        names = []
+        for name in capture_request(cam, list(streams or [])):
+            if name not in (None, "default") and name in cam.output_names() and name not in cam.outputs():
+                resolved = name
+            else:
+                resolved = resolve_stream(cam, name, active)
+                if resolved not in cam.outputs():
+                    raise Unavailable(f"unknown stream or data output '{name}' "
+                                      f"(available: {', '.join(cam.output_names())})")
+            if resolved not in names:
+                names.append(resolved)
+        cap, reason = cam.get_capture(names)
+        if cap is None:
+            raise Unavailable(reason if cam.health()["status"] == "ok" and reason else _camera_unavailable_reason(cam))
+        image_names, metadata = capture_metadata(cam, cap, names)
+        return Capture(frames={s: cap["frames"][s] for s in image_names}, data=metadata["data"], metadata=metadata,
+                       _display=to_display)
+
+
+plugins = PluginManager(
+    ServerCamera(), CONFIG_DIR, DATA_DIR,
+    folders=[(BUILTIN_PLUGINS_DIR, "plugins", "built-in"), (CUSTOM_PLUGINS_DIR, "custom_plugins", "custom")])
+plugins.register(app)
+plugins.start_enabled()
+
+
+# The publish plugin's endpoints before it became a plugin: kept so existing scripts work.
+# Same request bodies; the response is the plugin's (GET /plugins/publish), plus the status
+# fields at the top level as before. Prefer /plugins/publish.
+def _publish_alias(result):
+    if isinstance(result, tuple):
+        return result
+    info = result.get_json()
+    flat = {**info, **info.get("status", {})}
+    flat["youtube_key_set"] = info.get("secrets_set", {}).get("youtube_key", False)
+    return jsonify(flat)
+
+
+@app.route("/publish", methods=["GET", "POST"])
+def publish_alias():
+    return _publish_alias(app.view_functions["plugins.plugin"]("publish"))
+
+
+@app.route("/publish/start", methods=["POST"])
+def publish_start_alias():
+    return _publish_alias(app.view_functions["plugins.plugin_start"]("publish"))
+
+
+@app.route("/publish/stop", methods=["POST"])
+def publish_stop_alias():
+    return _publish_alias(app.view_functions["plugins.plugin_stop"]("publish"))
 
 
 if __name__=="__main__":

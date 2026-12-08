@@ -5,10 +5,10 @@
 #                         installed as a systemd service that starts on boot
 #
 # Usage (on the Pi, from the repo folder):
-#   sudo scripts/install_streaming.sh               install / upgrade both
-#   sudo scripts/install_streaming.sh --ffmpeg-only  only ffmpeg (e.g. YouTube-only setups)
-#   sudo scripts/install_streaming.sh --uninstall    remove MediaMTX (keeps ffmpeg and the config)
-#   sudo MEDIAMTX_VERSION=v1.21.3 scripts/install_streaming.sh   a specific MediaMTX version
+#   sudo bash plugins/publish/install.sh               install / upgrade both
+#   sudo bash plugins/publish/install.sh --ffmpeg-only  only ffmpeg (e.g. YouTube-only setups)
+#   sudo bash plugins/publish/install.sh --uninstall    remove MediaMTX (keeps ffmpeg and the config)
+#   sudo MEDIAMTX_VERSION=v1.21.3 bash plugins/publish/install.sh   a specific MediaMTX version
 #
 # Safe to run again: an existing /usr/local/etc/mediamtx.yml is never overwritten.
 set -euo pipefail
@@ -49,7 +49,7 @@ ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264 || die "this ffmpeg 
 echo "ffmpeg: $(ffmpeg -hide_banner -version | head -1)"
 
 if [ "$MODE" = ffmpeg ]; then
-    echo; echo "Done (ffmpeg only). Restart campi so it picks it up: sudo systemctl restart campi"
+    echo; echo "Done (ffmpeg only). The campi Publishing panel picks it up within a few seconds."
     exit 0
 fi
 
@@ -121,9 +121,9 @@ cat <<EOF
 MediaMTX is running (sudo systemctl status mediamtx; logs: journalctl -u mediamtx -f).
 
 Next:
-  1. Restart campi so it sees ffmpeg:   sudo systemctl restart campi
-  2. Open http://$IP:5000, Publishing panel, press "Start publishing".
-  3. Watch it:
+  1. Open http://$IP:5000. The Publishing panel picks up ffmpeg and MediaMTX by itself
+     (no restart needed). Press "Start publishing".
+  2. Watch it:
        OBS / VLC (RTSP):   rtsp://$IP:8554/campi
        Browser (WebRTC):   http://$IP:8889/campi
        Browser (HLS):      http://$IP:8888/campi

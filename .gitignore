@@ -3,8 +3,11 @@
 config/last_camera_config.json
 config/custom_pipelines.json
 config/publish.json
-# YouTube stream key: never commit
+# plugin settings and secrets (e.g. the YouTube stream key): never commit
 config/secrets.json
+config/plugins/
+# files the server produces (timelapse images)
+data/
 
 
 # Byte-compiled / optimized / DLL files

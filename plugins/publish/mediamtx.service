@@ -1,6 +1,6 @@
 # MediaMTX media server: receives the stream campi publishes and serves it to viewers
 # (RTSP :8554 for OBS/VLC, WebRTC :8889 and HLS :8888 for browsers).
-# Installed by scripts/install_streaming.sh to /etc/systemd/system/mediamtx.service.
+# Installed by plugins/publish/install.sh to /etc/systemd/system/mediamtx.service.
 [Unit]
 Description=MediaMTX media server (RTSP / WebRTC / HLS)
 Wants=network-online.target

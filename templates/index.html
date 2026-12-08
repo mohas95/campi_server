@@ -73,10 +73,19 @@
             .param-row.wide { grid-template-columns: 13em 1fr; row-gap: 0.1em; }
             .param-row.wide input { max-width: 26em; }
             .param-row.wide .desc { grid-column: 2; }
-            #publish_state { font-family: monospace; font-size: 0.9em; margin: 0.3em 0; }
-            #publish_state .ok { color: #2a7; } #publish_state .bad { color: #c33; } #publish_state .wait { color: #b80; }
-            #publish_links a { margin-right: 1em; font-family: monospace; font-size: 0.85em; }
-            #publish_message { font-family: monospace; font-size: 0.85em; }
+            .plugin-state { font-family: monospace; font-size: 0.9em; margin: 0.3em 0; }
+            .plugin-panel .ok { color: #2a7; } .plugin-panel .bad { color: #c33; } .plugin-panel .wait { color: #b80; }
+            .plugin-panel .meta { color: #999; font-size: 0.8em; }
+            .plugin-custom a { margin-right: 1em; font-family: monospace; font-size: 0.85em; }
+            .plugin-msg { font-family: monospace; font-size: 0.85em; }
+            .plugin-error { color: #c33; font-family: monospace; font-size: 0.85em; }
+            .setup, .warn { border-radius: 4px; padding: 0.6em 0.8em; margin: 0.5em 0; font-size: 0.9em; }
+            .setup { background: #f4f4f6; border: 1px solid #ccd; }
+            .warn { background: #fff7e0; border: 1px solid #e8c860; }
+            .setup b, .warn b { display: block; margin-bottom: 0.3em; }
+            .setup code, .warn code { background: #fff; border: 1px solid #ddd; border-radius: 3px; padding: 0.1em 0.4em; user-select: all; white-space: nowrap; }
+            .setup ul { margin: 0.3em 0; padding-left: 1.3em; }
+            .linklike { background: none; border: none; color: #3c73e9; cursor: pointer; padding: 0; text-decoration: underline; font-size: 0.9em; }
 
             /* Wifi Styling */
             #wifi_section {
@@ -203,19 +212,8 @@
             </div>
         </div>
 
-        <div id="publish_panel" class="params">
-            <h3>Publishing (OBS / VLC / browsers / YouTube)</h3>
-            <div class="note">Sends one stream as H.264 video to the media server and/or YouTube. Needs ffmpeg and MediaMTX on the Pi (scripts/install_streaming.sh); see docs/STREAMING.md.</div>
-            <div id="publish_state">Loading...</div>
-            <div id="publish_links"></div>
-            <div id="publish_fields"></div>
-            <div class="actions">
-                <button onclick="savePublish()">Save settings</button>
-                <button id="publish_start" onclick="publishAction(true)">Start publishing</button>
-                <button id="publish_stop" onclick="publishAction(false)">Stop</button>
-                <span id="publish_message"></span>
-            </div>
-        </div>
+        <!-- one panel per plugin (publishing, timelapse, ...), built from GET /plugins -->
+        <div id="plugin_panels"></div>
 
         <h2>Wi-Fi Configuration</h2>
         <form id="wifi_form" action="{{ url_for('configure_wifi') }}" method="POST">
@@ -711,164 +709,233 @@
             }
 
 
-            // Publishing
-            let publishRendered = false;
-
-            function publishInput(name, p, secret){
-                let input;
-                if (p.type === "bool"){
-                    input = document.createElement("input"); input.type = "checkbox";
-                } else if (p.choices){
-                    input = document.createElement("select");
-                    for (const c of p.choices){
-                        const opt = document.createElement("option");
-                        opt.value = c; opt.textContent = c; input.appendChild(opt);
-                    }
-                } else if (p.type === "int" || p.type === "float"){
-                    input = document.createElement("input"); input.type = "number";
-                    if (p.min !== undefined) input.min = p.min;
-                    if (p.max !== undefined) input.max = p.max;
-                } else {
-                    input = document.createElement("input");
-                    input.type = secret ? "password" : "text";
-                    input.autocomplete = "off";
-                }
-                input.id = `pub_${name}`;
-                input.dataset.pub = name;
-                input.dataset.type = p.type;
-                if (secret) input.dataset.secret = "1";
-                return input;
-            }
-
-            function renderPublish(st){
-                const fields = document.getElementById("publish_fields");
-                const spec = st.spec;
-                fields.innerHTML = "";
-                let lastGroup = null;
-                const rows = spec.order.map(n => [n, spec.settings[n], false]);
-                // the stream key goes right after the YouTube settings
-                for (const [n, p] of Object.entries(spec.secrets)) rows.push([n, {...p, group: "YouTube"}, true]);
-                for (const [name, p, secret] of rows){
-                    if (p.group && p.group !== lastGroup){
-                        const h = document.createElement("h4"); h.textContent = p.group;
-                        fields.appendChild(h); lastGroup = p.group;
-                    }
-                    const row = document.createElement("div"); row.className = "param-row";
-                    const label = document.createElement("label");
-                    label.textContent = name; label.htmlFor = `pub_${name}`;
-                    const input = publishInput(name, p, secret);
-                    if (input.type === "text" || input.type === "password") row.classList.add("wide");
-                    if (name === "source_stream") input.setAttribute("list", "pub_streams");
-                    const desc = document.createElement("span"); desc.className = "desc";
-                    desc.textContent = p.description || "";
-                    row.append(label, input, desc);
-                    fields.appendChild(row);
-                }
-                const dl = document.createElement("datalist"); dl.id = "pub_streams";
-                fields.appendChild(dl);
-                fillPublish(st);
-                publishRendered = true;
-            }
-
-            function fillPublish(st){
-                for (const input of document.querySelectorAll("[data-pub]")){
-                    const name = input.dataset.pub;
-                    if (input.dataset.secret){
-                        input.value = "";
-                        input.placeholder = st.youtube_key_set ? "saved (type to replace)" : "not set";
-                    } else if (input.type === "checkbox") input.checked = !!st.settings[name];
-                    else input.value = st.settings[name];
-                }
-            }
+            // Plugins: one generic panel each, built from GET /plugins/<name>.
+            // A plugin's panel.js can draw its own status: campi.registerPanel(name, {render(el, info)}).
+            window.campi = {
+                panels: {},
+                registerPanel(name, renderer){ this.panels[name] = renderer; },
+                escapeHtml(t){
+                    return String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+                },
+            };
+            const esc = campi.escapeHtml;
+            const pluginUI = {};          // name -> {rendered, showAnyway}
+            let streamNames = [];
 
             async function loadStreamNames(){
                 try {
                     const res = await fetch("/streams");
                     if (!res.ok) return;
                     const info = await res.json();
-                    const dl = document.getElementById("pub_streams");
-                    if (!dl) return;
-                    dl.innerHTML = "";
-                    for (const n of ["default", ...Object.keys(info.streams || {})]){
-                        const opt = document.createElement("option"); opt.value = n; dl.appendChild(opt);
+                    streamNames = ["default", ...Object.keys(info.streams || {}), ...Object.keys(info.data_outputs || {})];
+                    for (const dl of document.querySelectorAll("datalist.streams")){
+                        dl.innerHTML = "";
+                        for (const n of streamNames){ const o = document.createElement("option"); o.value = n; dl.appendChild(o); }
                     }
                 } catch (e) {}
             }
 
-            function showPublishState(st){
-                const el = document.getElementById("publish_state");
-                const cls = {publishing: "ok", starting: "wait", restarting: "wait", stopped: "", error: "bad"}[st.state] ?? "";
-                let html = `State: <span class="${cls}">${st.state}</span>`;
-                if (st.state === "publishing") html += ` (${st.fps_actual ?? "?"} fps, ${st.showing || ""})`;
-                if (!st.ffmpeg) html += ` <span class="bad">ffmpeg is not installed</span>`;
-                for (const [n, o] of Object.entries(st.outputs || {})){
-                    const c = o.state === "ok" ? "ok" : (o.state === "failed" ? "bad" : "wait");
-                    html += `<br>&nbsp;&nbsp;${n}: <span class="${c}">${o.state}</span>${o.error ? " (" + o.error + ")" : ""}`;
-                }
-                if (st.last_error && st.state !== "publishing") html += `<br><span class="bad">${st.last_error}</span>`;
-                el.innerHTML = html;
-                const links = document.getElementById("publish_links");
-                links.innerHTML = "";
-                for (const kind of ["rtsp", "webrtc", "hls"].filter(k => (st.view || {})[k])){
-                    const url = st.view[kind];
-                    const a = document.createElement(kind === "rtsp" ? "span" : "a");
-                    if (kind !== "rtsp"){ a.href = url; a.target = "_blank"; }
-                    a.textContent = `${kind}: ${url}`;
-                    a.style.marginRight = "1em"; a.style.fontFamily = "monospace"; a.style.fontSize = "0.85em";
-                    links.appendChild(a);
-                }
-                document.getElementById("publish_start").disabled = st.enabled;
-                document.getElementById("publish_stop").disabled = !st.enabled;
-            }
-
-            async function refreshPublish(full){
-                const res = await fetch("/publish");
-                if (!res.ok) return;
-                const st = await res.json();
-                if (!publishRendered) { renderPublish(st); loadStreamNames(); }
-                else if (full) fillPublish(st);
-                showPublishState(st);
-            }
-
-            function collectPublish(){
-                const settings = {}, secrets = {};
-                for (const input of document.querySelectorAll("[data-pub]")){
-                    const name = input.dataset.pub;
-                    if (input.dataset.secret){ if (input.value) secrets[name] = input.value; continue; }
-                    if (input.type === "checkbox") settings[name] = input.checked;
-                    else if (input.dataset.type === "int") settings[name] = parseInt(input.value, 10);
-                    else if (input.dataset.type === "float") settings[name] = parseFloat(input.value);
-                    else settings[name] = input.value;
-                }
-                return {settings, secrets};
-            }
-
-            async function postPublish(url, body){
-                const msg = document.getElementById("publish_message");
-                msg.textContent = "...";
-                const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
-                                              body: JSON.stringify(body || {})});
-                const st = await res.json();
-                if (!res.ok){ msg.textContent = st.error || "failed"; return false; }
-                msg.textContent = "saved";
-                fillPublish(st); showPublishState(st);
-                return true;
-            }
-
-            async function savePublish(){ await postPublish("/publish", collectPublish()); }
-
-            async function publishAction(start){
-                if (start){
-                    // save what is in the form first, so Start uses it
-                    if (!await postPublish("/publish", {...collectPublish(), enabled: true})) return;
-                    document.getElementById("publish_message").textContent = "started";
+            function pluginInput(plugin, name, p, secret){
+                let input;
+                if (p.type === "bool"){
+                    input = document.createElement("input"); input.type = "checkbox";
+                } else if (p.choices){
+                    input = document.createElement("select");
+                    for (const c of p.choices){
+                        const opt = document.createElement("option"); opt.value = c; opt.textContent = c; input.appendChild(opt);
+                    }
+                } else if (p.type === "int" || p.type === "float"){
+                    input = document.createElement("input"); input.type = "number";
+                    if (p.min !== undefined) input.min = p.min;
+                    if (p.max !== undefined) input.max = p.max;
+                    input.step = p.type === "float" ? "any" : "1";
                 } else {
-                    await postPublish("/publish/stop");
-                    document.getElementById("publish_message").textContent = "stopped";
+                    input = document.createElement("input");
+                    input.type = secret ? "password" : "text";
+                    input.autocomplete = "off";
+                    if (p.suggest === "streams"){
+                        input.setAttribute("list", `pl_${plugin}_streams`);
+                    }
+                }
+                input.id = `pl_${plugin}_${name}`;
+                input.dataset.setting = name;
+                input.dataset.type = p.type;
+                if (secret) input.dataset.secret = "1";
+                return input;
+            }
+
+            function buildPluginPanel(info){
+                const name = info.name;
+                const panel = document.createElement("div");
+                panel.className = "params plugin-panel";
+                panel.id = `plugin_${name}`;
+                const meta = [info.version ? "v" + info.version : "", info.source !== "built-in" ? info.source : ""].filter(Boolean).join(", ");
+                panel.innerHTML = `<h3>${esc(info.title)} <span class="meta">${esc(meta)}</span></h3>
+                    <div class="note">${esc(info.description)}${info.docs ? " See " + esc(info.docs) + "." : ""}</div>`;
+                if (info.error || !info.settings_spec){
+                    panel.innerHTML += `<div class="plugin-error">Could not load this plugin: ${esc(info.error)}</div>`;
+                    return panel;
+                }
+                panel.innerHTML += `
+                    <div class="setup" style="display:none"></div>
+                    <div class="plugin-body">
+                        <div class="plugin-state"></div>
+                        <div class="warn" style="display:none"></div>
+                        <div class="plugin-custom"></div>
+                        <div class="plugin-fields"></div>
+                        <div class="actions">
+                            <button class="pl-save">Save settings</button>
+                            <button class="pl-start" id="pl_${name}_start">Start</button>
+                            <button class="pl-stop" id="pl_${name}_stop">Stop</button>
+                            <span class="plugin-msg"></span>
+                        </div>
+                    </div>`;
+                const fields = panel.querySelector(".plugin-fields");
+                const rows = info.settings_order.map(n => [n, info.settings_spec[n], false]);
+                for (const [n, p] of Object.entries(info.secrets_spec)) rows.push([n, {...p, group: p.group || "Secrets"}, true]);
+                let lastGroup = null;
+                for (const [n, p, secret] of rows){
+                    if (p.group && p.group !== lastGroup){
+                        const h = document.createElement("h4"); h.textContent = p.group; fields.appendChild(h); lastGroup = p.group;
+                    }
+                    const row = document.createElement("div"); row.className = "param-row";
+                    const label = document.createElement("label"); label.textContent = n; label.htmlFor = `pl_${name}_${n}`;
+                    const input = pluginInput(name, n, p, secret);
+                    if (input.type === "text" || input.type === "password") row.classList.add("wide");
+                    const desc = document.createElement("span"); desc.className = "desc";
+                    const range = (p.min !== undefined || p.max !== undefined) ? ` [${p.min ?? ""}..${p.max ?? ""}]` : "";
+                    desc.textContent = (p.description || "") + range;
+                    row.append(label, input, desc);
+                    fields.appendChild(row);
+                }
+                const dl = document.createElement("datalist"); dl.id = `pl_${name}_streams`; dl.className = "streams";
+                for (const s of streamNames){ const o = document.createElement("option"); o.value = s; dl.appendChild(o); }
+                fields.appendChild(dl);
+                panel.querySelector(".pl-save").onclick = () => postPlugin(name, `/plugins/${name}`, collectPlugin(name), "saved");
+                panel.querySelector(".pl-start").onclick = () => postPlugin(name, `/plugins/${name}`, {...collectPlugin(name), enabled: true}, "started");
+                panel.querySelector(".pl-stop").onclick = () => postPlugin(name, `/plugins/${name}/stop`, {}, "stopped");
+                return panel;
+            }
+
+            function fillPlugin(info){
+                for (const input of document.querySelectorAll(`#plugin_${info.name} [data-setting]`)){
+                    const n = input.dataset.setting;
+                    if (input.dataset.secret){
+                        input.value = "";
+                        input.placeholder = info.secrets_set[n] ? "saved (type to replace)" : "not set";
+                    } else if (input.type === "checkbox") input.checked = !!info.settings[n];
+                    else input.value = info.settings[n];
                 }
             }
 
-            setInterval(() => refreshPublish(false).catch(() => {}), 3000);
+            function collectPlugin(name){
+                const settings = {}, secrets = {};
+                for (const input of document.querySelectorAll(`#plugin_${name} [data-setting]`)){
+                    const n = input.dataset.setting;
+                    if (input.dataset.secret){ if (input.value) secrets[n] = input.value; continue; }
+                    if (input.type === "checkbox") settings[n] = input.checked;
+                    else if (input.dataset.type === "int") settings[n] = parseInt(input.value, 10);
+                    else if (input.dataset.type === "float") settings[n] = parseFloat(input.value);
+                    else settings[n] = input.value;
+                }
+                const body = {settings};
+                if (Object.keys(secrets).length) body.secrets = secrets;
+                return body;
+            }
+
+            async function postPlugin(name, url, body, okText){
+                const msg = document.querySelector(`#plugin_${name} .plugin-msg`);
+                msg.textContent = "...";
+                const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+                const info = await res.json();
+                if (!res.ok){ msg.textContent = info.error || "failed"; return; }
+                msg.textContent = okText;
+                fillPlugin(info); showPlugin(info);
+            }
+
+            function showSetup(info, panel){
+                const req = info.requirements, ui = pluginUI[info.name];
+                const box = panel.querySelector(".setup"), body = panel.querySelector(".plugin-body");
+                if (req.ready){ box.style.display = "none"; body.style.display = ""; return; }
+                const items = req.items.map(i => {
+                    const state = i.ok ? "ok" : (i.ok === false ? (i.required ? "bad" : "wait") : "");
+                    return `<li>${esc(i.name)}${i.description ? " (" + esc(i.description) + ")" : ""}${i.required ? "" : ", optional"}:
+                            <span class="${state}">${esc(i.detail)}</span></li>`;
+                }).join("");
+                box.innerHTML = `<b>${esc(info.title)} isn't set up on this machine yet</b><ul>${items}</ul>` +
+                    (req.install ? `To install, run on the Pi (in the campi_server folder): <code>${esc(req.install)}</code><br>` : "") +
+                    `This panel updates by itself once it's installed.<br>
+                     <button class="linklike">${ui.showAnyway ? "hide settings" : "show the settings anyway"}</button>`;
+                box.querySelector(".linklike").onclick = () => { ui.showAnyway = !ui.showAnyway; refreshPlugin(info.name); };
+                box.style.display = "";
+                body.style.display = (ui.showAnyway || info.enabled) ? "" : "none";     // keep Stop reachable
+            }
+
+            function showPlugin(info){
+                const panel = document.getElementById(`plugin_${info.name}`);
+                if (!panel || !info.requirements) return;
+                showSetup(info, panel);
+                const st = info.status || {};
+                const cls = {running: "ok", publishing: "ok", stopped: "", error: "bad"}[st.state] ?? "wait";
+                let html = `State: <span class="${cls}">${esc(st.state)}</span>${st.summary ? " (" + esc(st.summary) + ")" : ""}`;
+                if (st.last_error && info.requirements.ready) html += `<br><span class="bad">${esc(st.last_error)}</span>`;
+                panel.querySelector(".plugin-state").innerHTML = html;
+
+                const warn = panel.querySelector(".warn");
+                const missing = info.requirements.items.filter(i => i.needed && i.ok === false && !i.required);
+                if (info.requirements.ready && missing.length){
+                    warn.innerHTML = "<b>Heads up</b>" + missing.map(i =>
+                        `${esc(i.name)}: ${esc(i.detail)}${i.hint ? ". Fix: <code>" + esc(i.hint) + "</code>" : ""}`).join("<br>");
+                    warn.style.display = "";
+                } else warn.style.display = "none";
+
+                const renderer = campi.panels[info.name];
+                if (renderer && renderer.render){
+                    try { renderer.render(panel.querySelector(".plugin-custom"), info); }
+                    catch (e) { console.error(`panel.js of ${info.name}:`, e); }
+                }
+                const start = panel.querySelector(".pl-start");
+                start.disabled = info.enabled || !info.requirements.ready;
+                start.title = info.requirements.ready ? "" : "install the requirements first (see above)";
+                panel.querySelector(".pl-stop").disabled = !info.enabled;
+            }
+
+            async function refreshPlugin(name){
+                const res = await fetch(`/plugins/${name}`);
+                if (!res.ok) return;
+                const info = await res.json();
+                const ui = pluginUI[name];
+                if (!ui.rendered){ fillPlugin(info); ui.rendered = true; }
+                showPlugin(info);
+            }
+
+            function loadScript(src){
+                return new Promise(resolve => {
+                    const s = document.createElement("script");
+                    s.src = src; s.onload = resolve; s.onerror = () => { console.error("could not load", src); resolve(); };
+                    document.head.appendChild(s);
+                });
+            }
+
+            async function loadPlugins(){
+                const res = await fetch("/plugins");
+                if (!res.ok) return;
+                const list = (await res.json()).plugins;
+                const container = document.getElementById("plugin_panels");
+                await loadStreamNames();
+                for (const summary of list){
+                    const r = await fetch(`/plugins/${encodeURIComponent(summary.name)}`);
+                    const info = r.ok ? await r.json() : summary;
+                    pluginUI[info.name] = {rendered: false, showAnyway: false};
+                    container.appendChild(buildPluginPanel(info));
+                    if (info.panel) await loadScript(info.panel);
+                    if (info.settings){ fillPlugin(info); pluginUI[info.name].rendered = true; showPlugin(info); }
+                }
+                setInterval(() => {
+                    for (const [name, ui] of Object.entries(pluginUI)) if (ui.rendered) refreshPlugin(name).catch(() => {});
+                }, 3000);
+                setInterval(() => loadStreamNames(), 15000);
+            }
 
             // Wifi Functions
 
@@ -958,7 +1025,7 @@
                     renderParams(currentCfg.pipeline, currentCfg.params, true);
                 }
             })();
-            refreshPublish(true).catch(() => {});
+            loadPlugins().catch(e => console.error(e));
             scanWiFi();
             getCurrentWiFi();
 

@@ -1,0 +1,328 @@
+# Plugins
+
+Plugins add features that work with the camera's output: publishing a stream, recording a
+timelapse, uploading captures, reacting to detections... **Pipelines** decide what runs on the
+camera ([PIPELINES.md](PIPELINES.md)). **Plugins** decide what the server does with what comes
+out.
+
+Two plugins ship with campi:
+
+| Plugin      | What it does | Guide |
+|-------------|--------------|-------|
+| `publish`   | One stream as H.264 to OBS / VLC / browsers (via MediaMTX) and YouTube Live | [STREAMING.md](STREAMING.md) |
+| `timelapse` | Saves the selected streams, data and metadata every N seconds, with clean-up | [below](#the-timelapse-plugin) |
+
+**Contents:** [Using plugins](#using-plugins) · [The timelapse plugin](#the-timelapse-plugin) ·
+[Writing a plugin](#writing-a-plugin) · [Reference](#reference) ·
+[Sharing a plugin (pip)](#sharing-a-plugin-pip) · [Rules and safety](#rules-and-safety)
+
+---
+## Using plugins
+
+### Web page
+Every plugin gets a panel on the main page. The panel is generated from the plugin's settings,
+the same way pipeline settings are. It shows:
+- the plugin's **state** and a one-line summary;
+- a **setup box** instead of the settings when something it needs isn't installed. The box says
+  what's missing and gives the command to run. Start is disabled until then, and the box goes
+  away by itself once it's installed;
+- a **heads-up** for optional things that are missing (e.g. MediaMTX for publishing);
+- its own status display, if the plugin has one (destination states and viewer links for
+  publishing, latest images for timelapse);
+- **Save settings**, **Start** (saves, then starts) and **Stop**.
+
+On/off is remembered: a plugin that was running starts again after a reboot.
+
+### API
+| Endpoint | Method | |
+|---|---|---|
+| `/plugins` | GET | all plugins: name, title, source, version, enabled, running, state, ready, error |
+| `/plugins/<name>` | GET | everything about one plugin: `settings`, `settings_spec`, `secrets_set` (secrets are never returned), `requirements`, `status`, ... |
+| `/plugins/<name>` | POST | `{"settings": {...}, "secrets": {...}, "enabled": true/false}`, any part. Invalid → `400` and nothing changes. Switching on while a required program is missing → `409` with `requirements` |
+| `/plugins/<name>/start`, `/plugins/<name>/stop` | POST | switch on / off |
+| `/plugins/<name>/...` | | the plugin's own endpoints (e.g. `/plugins/timelapse/latest`) |
+
+```bash
+curl http://<pi>:5000/plugins
+curl -X POST http://<pi>:5000/plugins/timelapse -H 'Content-Type: application/json' \
+     -d '{"settings": {"streams": "rgb,depth", "interval_s": 600}, "enabled": true}'
+```
+`/current_config` includes a short `plugins` summary (enabled, running, state of each).
+
+### Where things are stored
+| What | Where |
+|---|---|
+| settings and on/off | `<config folder>/plugins/<name>/settings.json` |
+| secrets (keys, passwords) | `<config folder>/plugins/<name>/secrets.json`: readable only by the server's user (mode 600), never returned by the API |
+| files a plugin produces | `<data folder>/<name>/`: `data/` in the repository, or `$CAMPI_DATA_DIR` |
+
+The config folder is `config/` or `$CAMPI_CONFIG_DIR` ([README](../README.md#configuration-files)).
+All of these are git-ignored. On an SD card, consider pointing `CAMPI_DATA_DIR` at a USB drive
+for long timelapses:
+```ini
+Environment=CAMPI_DATA_DIR=/media/pi/usbdrive/campi_data
+```
+
+---
+## The timelapse plugin
+
+Saves a capture every `interval_s` seconds, e.g. to follow plant growth over weeks. Each capture
+is like `GET /capture`: the chosen streams from the same moment (synchronised when they're in a
+sync group), data outputs such as detections, and metadata with lens calibration.
+
+| Setting | Default | |
+|---|---|---|
+| `streams` | `default` | streams and/or data outputs, comma-separated, e.g. `rgb,depth` or `rgb,detections` |
+| `format` | `png` | `png`: lossless, depth stays 16-bit millimetres (for measuring). `jpg`: small, depth colour-coded (for viewing) |
+| `interval_s` | `300` | seconds between captures |
+| `keep_days` | `0` | delete captures older than this; `0` = keep all |
+| `max_size_gb` | `0` | delete the oldest captures beyond this total; `0` = no limit |
+| `min_free_gb` | `1` | don't save while the disk has less free space than this (the state shows "paused") |
+
+All settings apply immediately, without a restart. Changing the interval moves the next capture
+to one new interval after the last one.
+
+Files:
+```
+data/timelapse/
+    2026-12-07/
+        143000_rgb.png      one image per stream
+        143000_depth.png
+        143000.json         capture time, camera, stream descriptions, data, calibration, file names
+```
+Clean-up only touches files with these names, so anything else you put in the folder stays.
+If the camera is reconnecting, that capture is skipped (state "waiting for camera") and the next
+one happens on schedule.
+
+Endpoints:
+| Endpoint | |
+|---|---|
+| `GET /plugins/timelapse/latest?stream=rgb` | JPEG preview of the latest capture (depth colour-coded) |
+| `GET /plugins/timelapse/sets?limit=50` | the latest capture sets, newest first, with their file names |
+| `GET /plugins/timelapse/files/<day>/<file>` | download one saved file |
+
+Downloading the newest set from another computer:
+```python
+import requests
+base = "http://<pi>:5000/plugins/timelapse"
+latest = requests.get(f"{base}/sets", params={"limit": 1}).json()["sets"][0]
+for f in latest["files"]:
+    open(f.replace("/", "_"), "wb").write(requests.get(f"{base}/files/{f}").content)
+```
+
+---
+## Writing a plugin
+
+### 1. Create the plugin
+A folder in `custom_plugins/` (git-ignored, like `custom_pipelines/`), with an `__init__.py`
+that defines `PLUGIN`. A single file such as `custom_plugins/hello.py` works too. This example
+logs the average brightness of a stream at a set interval:
+
+`custom_plugins/brightness_log/__init__.py`:
+```python
+import threading
+from campi_plugin import Plugin, PluginDefinition, Unavailable
+
+
+class BrightnessLog(Plugin):
+    def __init__(self, ctx):
+        super().__init__(ctx)
+        self._stop = threading.Event()
+        self._thread = None
+        self.last = None
+
+    def start(self):                    # return quickly: work happens in a thread
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self):                     # return when it has stopped
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=5)
+
+    def _run(self):
+        while not self._stop.is_set():
+            s = self.ctx.settings       # read each time: settings can change while running
+            try:
+                frame = self.ctx.latest_frame(s["stream"])
+                self.last = float(frame.display().mean())
+                self.ctx.log(f"{frame.stream}: brightness {self.last:.1f}")
+            except Unavailable as e:    # no camera, reconnecting, unknown stream
+                self.last = None
+                self.ctx.log(f"skipped: {e}")
+            self._stop.wait(s["interval_s"])
+
+    def status(self, host):
+        return {"summary": f"last brightness {self.last:.1f}" if self.last is not None else "no reading yet"}
+
+    def register_routes(self, bp):      # optional: endpoints under /plugins/brightness_log/
+        @bp.route("/value")
+        def value():
+            return {"brightness": self.last}
+
+
+PLUGIN = PluginDefinition(
+    name="brightness_log",
+    title="Brightness log",
+    description="Logs the average brightness of a stream.",
+    version="0.1",
+    create=BrightnessLog,
+    settings={
+        "stream": {"type": "string", "default": "default", "suggest": "streams",
+                   "description": "stream to measure"},
+        "interval_s": {"type": "int", "default": 10, "min": 1, "max": 3600, "live": True,
+                       "description": "seconds between readings"},
+    },
+)
+```
+
+### 2. Restart the server
+```bash
+sudo systemctl restart campi
+journalctl -u campi -n 30 | grep plugins      # "[plugins] loaded brightness_log (custom)"
+```
+Plugins are found when the server starts. The panel appears on the web page, and
+`GET /plugins/brightness_log/value` works. If it fails to load, the page and `GET /plugins` show
+why. The rest of the server keeps running.
+
+---
+## Reference
+
+### `PluginDefinition`
+| Field | |
+|---|---|
+| `name` | id used in URLs and folder names: lowercase letters, digits, `_`, `-` |
+| `create` | `create(ctx) -> Plugin`, usually the class itself |
+| `title`, `description`, `version`, `docs` | shown in the panel |
+| `api_version` | the plugin API it was written for (default: the current one) |
+| `settings` | `{name: spec}`, same format as pipeline params: `type` (`int`, `float`, `bool`, `choice`, `size`, `string`), `default`, `min`/`max`, `choices`, `description`, `group`; for strings `allow_empty`, `max_length`, `schemes`, `forbidden_chars`. Plus: `"live": True` (applied by `settings_changed` without a restart) and `"suggest": "streams"` (the page suggests the camera's stream names) |
+| `settings_order` | display order (default: declaration order) |
+| `secrets` | `{name: spec}` for keys and passwords: stored mode 600, never returned (only `secrets_set`). Extra key `"env"`: an environment variable that overrides the stored value |
+| `requirements` | `[Requirement]`: see below |
+| `install` | the command that installs the requirements, shown in the setup box |
+| `panel` | a JavaScript file (relative to the plugin folder) that draws the plugin's status |
+
+### `Plugin` (your class)
+| Method | Called |
+|---|---|
+| `start()` | when switched on, and at boot if it was on. Return quickly (start a thread). An exception is shown as the plugin's error |
+| `stop()` | when switched off, before a restart, at server shutdown. Return when stopped |
+| `status(host)` | every few seconds while the page is open: keep it cheap. Return a JSON-able dict; conventional keys `state`, `summary`, `last_error`. `host` is the address the client used (for links) |
+| `settings_changed(names)` | after settings marked `live` changed while running. Any other change, or a secret change, restarts the plugin (`stop()` then `start()`) |
+| `register_routes(bp)` | once, at startup: add Flask routes to `bp`, mounted at `/plugins/<name>/`. `start`, `stop` and `panel.js` are taken |
+
+### The context: `self.ctx`
+This is everything a plugin can use from the server. Anything else is internal and may change.
+
+| | |
+|---|---|
+| `ctx.name` | the plugin's name |
+| `ctx.settings`, `ctx.secrets` | current values (validated), as a fresh dict each time |
+| `ctx.config_dir` | the plugin's config folder (small files) |
+| `ctx.data_dir` | the plugin's data folder (files it produces; create it when needed) |
+| `ctx.log(message)` | a line in the server log, prefixed `[plugin <name>]` |
+| `ctx.requirements(fresh=False)` | the requirements report (`ready`, `items`, `problems`, `warnings`) |
+| `ctx.camera_info()` | `None`, or `{type, device_id, pipeline, health, default_stream, streams, data_outputs, sync_groups}` |
+| `ctx.latest_frame(stream="default")` | a `Frame`: `.image` (as delivered: uint8 BGR/grey, or uint16 depth in mm), `.stream`, `.time` (Unix s), `.meta`, `.camera`, `.key` (changes exactly when the frame does), `.display()` (8-bit BGR for viewing/video) |
+| `ctx.capture(streams=None)` | a `Capture`, like `GET /capture`: `.frames`, `.data`, `.metadata` (times, camera, stream descriptions, calibration), `.display(stream)`. Default: the first sync group |
+
+`latest_frame` and `capture` raise `Unavailable` (with the reason as its text) when there's no
+camera, it's reconnecting, or the stream doesn't exist. Skip and try again later.
+
+### Requirements
+System software the plugin needs, checked every few seconds and shown in the panel:
+```python
+from campi_plugin import Binary, PythonPackage, TCPService, Requirement, Check
+
+requirements=[
+    Binary("ffmpeg", description="video encoder", hint="sudo apt install ffmpeg"),
+    PythonPackage("boto3", required=False),                   # optional: a warning if missing
+    TCPService("MQTT broker", address=lambda s: s["broker"],  # "host:port" or a URL; None = not used
+               hint="sudo systemctl start mosquitto"),
+]
+```
+- `required=True` (default): the plugin can't be switched on while it's missing (`409`).
+- `required=False`: a "heads-up" in the panel.
+- `Binary(..., verify=fn)`: `fn(path) -> (ok, detail)` checks more, e.g. that ffmpeg has H.264.
+- Your own: subclass `Requirement` and return `Check(ok, detail, hint, needed)` from
+  `check(settings)`. See `MediaServer` in `plugins/publish/__init__.py`.
+
+If your plugin needs system packages or services, ship an `install.sh` and put its command in
+`install=`. `plugins/publish/install.sh` is an example: idempotent, checksum-checked downloads,
+and a systemd service.
+
+### Status in the web page (`panel.js`)
+Without a `panel`, the page shows `status.state` and `status.summary`. For more, write a script:
+```javascript
+// custom_plugins/brightness_log/panel.js; set panel="panel.js" in the definition
+campi.registerPanel("brightness_log", {
+    render(el, info) {            // every 3 s; info = GET /plugins/brightness_log
+        el.innerHTML = `<b>${campi.escapeHtml(info.status.summary)}</b>`;
+    },
+});
+```
+`el` is your area of the panel; the settings and buttons are drawn for you. Escape anything you
+insert (`campi.escapeHtml`).
+
+---
+## Sharing a plugin (pip)
+
+To share a plugin, publish it as a normal Python package that declares an entry point in the
+group `campi.plugins`:
+
+```
+campi-brightness-log/
+    pyproject.toml
+    campi_brightness_log/
+        __init__.py      # PLUGIN = PluginDefinition(...)
+        panel.js
+```
+```toml
+[project]
+name = "campi-brightness-log"
+version = "0.1.0"
+dependencies = []                 # not campi itself: the server provides campi_plugin
+
+[project.entry-points."campi.plugins"]
+brightness_log = "campi_brightness_log:PLUGIN"
+
+[tool.setuptools.package-data]
+campi_brightness_log = ["panel.js"]
+```
+Users install it into the server's environment and restart:
+```bash
+/home/pi/campi_server/venv/bin/pip install campi-brightness-log     # or: pip install git+https://github.com/you/campi-brightness-log
+sudo systemctl restart campi
+```
+`GET /plugins` shows it with `"source": "pip: campi-brightness-log"`. Name packages
+`campi-<something>` so they're easy to find.
+
+---
+## Rules and safety
+
+**Load order and errors.** Plugins are searched in `plugins/` (built-in), then `custom_plugins/`,
+then installed packages. The first plugin with a given name wins; a later one is listed with an
+error. A plugin that fails to import, or whose `create()` fails, is listed with the error, and
+nothing else is affected.
+
+**API versions.** `campi_plugin.API_VERSION` (currently 1) changes only when the plugin API
+changes incompatibly. A plugin that needs a newer API than the server has isn't loaded, and its
+error says to update campi. Only use `campi_plugin` and `self.ctx`; everything else in the server
+can change in any release.
+
+**Be a good neighbour.**
+- Work in your own thread.
+- Never block in `status()` or the routes.
+- Don't modify frames you're given; copy them first.
+- Stop promptly in `stop()`.
+- Check `Unavailable` rather than assuming a camera.
+- Keep files inside `ctx.data_dir`.
+
+**Plugins are trusted code.**
+- A plugin runs inside the server with the same permissions as the server: it can read files,
+  run programs and use the network.
+- Its `panel.js` runs in the web page.
+- There's no sandbox, so only install plugins whose source you trust, as with any pip package.
+- The server has no login yet, so anyone who can reach port 5000 can change plugin settings
+  (but can't read secrets). Keep it on a trusted network.

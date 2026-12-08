@@ -1,6 +1,7 @@
 """
-Stream publisher: one camera stream as H.264 video to a media server (MediaMTX: RTSP / WebRTC /
-HLS for OBS, VLC, browsers) and/or to YouTube (RTMPS).
+Publisher: one camera stream as H.264 video to a media server (MediaMTX: RTSP / WebRTC / HLS for
+OBS, VLC, browsers) and/or to YouTube (RTMPS). The plugin definition is in __init__.py; the guide
+is docs/STREAMING.md.
 
 How it works
     - A background thread takes the latest frame of the chosen stream (like a video viewer, so
@@ -13,16 +14,9 @@ How it works
       broadcast stays up and resumes by itself.
     - If ffmpeg exits, or a destination fails (e.g. MediaMTX not running, wrong stream key), it
       is restarted with backoff. The other destinations keep running in the meantime.
-
-Files (in the config folder, see paths.py)
-    publish.json   settings (no secrets)
-    secrets.json   the YouTube stream key, readable only by the server's user (mode 600)
 """
 
-import json
-import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -31,17 +25,12 @@ from collections import deque
 import cv2
 import numpy as np
 
-from camera.display import to_display
-from camera.pipeline_definition import coerce_param
-from paths import CONFIG_DIR
-
-PUBLISH_CONFIG_PATH = CONFIG_DIR / "publish.json"
-SECRETS_PATH = CONFIG_DIR / "secrets.json"
+from campi_plugin import Plugin, Unavailable
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
 
 SPEC = {
-    "source_stream": {"type": "string", "default": "default", "group": "Source",
+    "source_stream": {"type": "string", "default": "default", "group": "Source", "suggest": "streams",
                       "description": "stream to publish; 'default' = the stream selected for the camera"},
     "size": {"type": "size", "default": "1280x720", "group": "Video",
              "choices": ["640x360", "854x480", "1280x720", "1920x1080"],
@@ -66,7 +55,8 @@ SPEC = {
 }
 SECRETS_SPEC = {
     "youtube_key": {"type": "string", "default": "", "allow_empty": True, "forbidden_chars": URL_FORBIDDEN + "/",
-                    "description": "YouTube stream key (write-only: never shown again)"},
+                    "description": "YouTube stream key (write-only: never shown again)", "group": "YouTube",
+                    "env": "CAMPI_YOUTUBE_KEY"},
 }
 
 PLACEHOLDER_BG = (32, 32, 36)
@@ -85,125 +75,40 @@ def mask_url(url):
     return f"{head}/{'*' * 8}" if sep and tail else url
 
 
-class Publisher:
-    def __init__(self, camera_provider, stream_resolver):
-        """
-        camera_provider() -> (camera or None, active_streams); stream_resolver(cam, name, active)
-        -> stream name ('default' resolved). Both come from app.py.
-        """
-        self._camera_provider = camera_provider
-        self._resolve = stream_resolver
+def viewing_urls(local_url, host):
+    """For the default MediaMTX setup (publishing to rtsp://127.0.0.1:8554/<name>), the URLs
+    other machines use to watch: RTSP (OBS, VLC), WebRTC and HLS (browsers)."""
+    m = re.match(r"^rtsps?://(127\.0\.0\.1|localhost):8554/(.+)$", local_url or "")
+    if not m or not host:
+        return {}
+    name = m.group(2)
+    return {"rtsp": f"rtsp://{host}:8554/{name}", "webrtc": f"http://{host}:8889/{name}",
+            "hls": f"http://{host}:8888/{name}"}
+
+
+class Publisher(Plugin):
+    def __init__(self, ctx):
+        super().__init__(ctx)
         self.lock = threading.Lock()
-        self.settings = self._load_settings()
-        self.secrets = self._load_secrets()
-        self.enabled = bool(self._saved_enabled)
         self._thread = None
         self._stop = threading.Event()
         self._proc = None
         self._placeholders = {}
-        self._last_src = (None, None, None)          # (camera id, stream, frame time) -> reuse conversion
+        self._last_key = None                     # frame key + size -> reuse the conversion
         self._last_img = None
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
                         "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {}}
 
-    # ------------------------------------------------------------------ settings
-    def _load_settings(self):
-        defaults = {k: s["default"] for k, s in SPEC.items()}
-        self._saved_enabled = False
-        try:
-            data = json.loads(PUBLISH_CONFIG_PATH.read_text())
-            self._saved_enabled = bool(data.get("enabled", False))
-            for k, v in (data.get("settings") or {}).items():
-                if k in SPEC:
-                    defaults[k] = coerce_param(k, SPEC[k], v)
-        except FileNotFoundError:
-            pass
-        except Exception as e:
-            print(f"[publish] ignoring invalid {PUBLISH_CONFIG_PATH}: {e}")
-        return defaults
-
-    def _load_secrets(self):
-        secrets = {"youtube_key": os.environ.get("CAMPI_YOUTUBE_KEY", "")}
-        try:
-            data = json.loads(SECRETS_PATH.read_text())
-            if data.get("youtube_key") and not os.environ.get("CAMPI_YOUTUBE_KEY"):
-                secrets["youtube_key"] = str(data["youtube_key"])
-        except FileNotFoundError:
-            pass
-        except Exception as e:
-            print(f"[publish] ignoring invalid {SECRETS_PATH}: {e}")
-        return secrets
-
-    def _save(self):
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        PUBLISH_CONFIG_PATH.write_text(json.dumps({"enabled": self.enabled, "settings": self.settings}, indent=4))
-
-    def _save_secrets(self):
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = SECRETS_PATH.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump({k: v for k, v in self.secrets.items() if v}, f)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, SECRETS_PATH)
-
-    def describe(self):
-        return {"settings": {k: dict(s) for k, s in SPEC.items()}, "secrets": {k: dict(s) for k, s in SECRETS_SPEC.items()},
-                "order": list(SPEC)}
-
-    def update(self, settings=None, secrets=None, enabled=None):
-        """Validate and apply. Raises ValueError (nothing changed) for invalid values.
-        A running publisher restarts with the new settings."""
-        new_settings = dict(self.settings)
-        errors = []
-        for k, v in (settings or {}).items():
-            if k not in SPEC:
-                errors.append(f"unknown setting '{k}' (available: {', '.join(SPEC)})")
-                continue
-            try:
-                new_settings[k] = coerce_param(k, SPEC[k], v)
-            except ValueError as e:
-                errors.append(str(e))
-        new_secrets = dict(self.secrets)
-        for k, v in (secrets or {}).items():
-            if k not in SECRETS_SPEC:
-                errors.append(f"unknown secret '{k}'")
-                continue
-            try:
-                new_secrets[k] = coerce_param(k, SECRETS_SPEC[k], v)
-            except ValueError as e:
-                errors.append(str(e))
-        if errors:
-            raise ValueError("; ".join(errors))
-
-        with self.lock:
-            changed = new_settings != self.settings or new_secrets != self.secrets
-            self.settings, self.secrets = new_settings, new_secrets
-            if enabled is not None:
-                self.enabled = bool(enabled)
-            self._save()
-            if secrets:
-                self._save_secrets()
-        if self.enabled and (changed or self._thread is None or not self._thread.is_alive()):
-            self.restart()
-        elif not self.enabled:
-            self.stop_thread()
-        return self.status()
-
-    # ------------------------------------------------------------------ control
+    # ------------------------------------------------------------------ plugin API
     def start(self):
-        return self.update(enabled=True)
-
-    def stop(self):
-        return self.update(enabled=False)
-
-    def restart(self):
-        self.stop_thread()
+        self.stop()
         self._stop.clear()
+        with self.lock:
+            self._status.update(last_error=None, outputs={}, fps_actual=None, showing=None)
         self._thread = threading.Thread(target=self._run, daemon=True, name="publisher")
         self._thread.start()
 
-    def stop_thread(self):
+    def stop(self):
         self._stop.set()
         self._kill_ffmpeg()
         if self._thread and self._thread is not threading.current_thread():
@@ -211,9 +116,16 @@ class Publisher:
         self._thread = None
         self._set_state("stopped")
 
-    def shutdown(self):
-        """Stop ffmpeg on server exit (keeps 'enabled', so it starts again on the next boot)."""
-        self.stop_thread()
+    def status(self, host):
+        with self.lock:
+            st = {k: (dict(v) if isinstance(v, dict) else v) for k, v in self._status.items()}
+            st["outputs"] = {n: dict(o) for n, o in self._status["outputs"].items()}
+        s = self.ctx.settings
+        if s["local_enabled"]:
+            st["view"] = viewing_urls(s["local_url"], host)
+        if st["state"] == "publishing":
+            st["summary"] = f"{st['fps_actual'] or '?'} fps, {st['showing'] or ''}"
+        return st
 
     # ------------------------------------------------------------------ status
     def _set_state(self, state, error=None):
@@ -223,15 +135,6 @@ class Publisher:
             self._status["state"] = state
             if error is not None:
                 self._status["last_error"] = error
-
-    def status(self):
-        with self.lock:
-            st = json.loads(json.dumps(self._status))
-            st["enabled"] = self.enabled
-            st["settings"] = dict(self.settings)
-            st["youtube_key_set"] = bool(self.secrets.get("youtube_key"))
-            st["ffmpeg"] = shutil.which("ffmpeg")
-        return st
 
     # ------------------------------------------------------------------ frames
     def _placeholder(self, size, text):
@@ -264,38 +167,31 @@ class Publisher:
 
     def next_frame(self, size):
         """(BGR image of exactly `size`, what it shows)."""
-        cam, active = self._camera_provider()
-        if cam is None:
-            return self._placeholder(size, "no camera"), "placeholder: no camera"
-        source = self.settings["source_stream"]
-        stream = self._resolve(cam, source, active)
-        outputs = cam.outputs()
-        if stream not in outputs and outputs:
-            return self._placeholder(size, f"stream '{source}' not available"), f"placeholder: no stream {source}"
-        frame, captured = cam.get_latest(stream=stream)
-        if frame is None:
-            status = cam.health()["status"]
-            text = "camera reconnecting..." if status == "reconnecting" else f"camera {status}"
+        source = self.ctx.settings["source_stream"]
+        try:
+            frame = self.ctx.latest_frame(source)
+        except Unavailable as e:
+            text = str(e)
             return self._placeholder(size, text), f"placeholder: {text}"
-        key = (id(cam), stream, captured, size)
-        if key == self._last_src and self._last_img is not None:
-            return self._last_img, f"camera: {stream}"
-        img = to_display(frame, outputs.get(stream, {}))
+        key = (frame.key, size)
+        if key == self._last_key and self._last_img is not None:
+            return self._last_img, f"camera: {frame.stream}"
+        img = frame.display()
         if img.ndim == 2:
             img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
         img = self._letterbox(img, size)
-        self._last_src, self._last_img = key, img
-        return img, f"camera: {stream}"
+        self._last_key, self._last_img = key, img
+        return img, f"camera: {frame.stream}"
 
     # ------------------------------------------------------------------ ffmpeg
     def destinations(self):
         """[(name, url, ffmpeg tee options)] for the enabled destinations. Raises ValueError."""
-        s = self.settings
+        s = self.ctx.settings
         dests = []
         if s["local_enabled"]:
             dests.append(("local", s["local_url"]))
         if s["youtube_enabled"]:
-            key = self.secrets.get("youtube_key")
+            key = self.ctx.secrets.get("youtube_key")
             if not key:
                 raise ValueError("YouTube is enabled but no stream key is set")
             dests.append(("youtube", s["youtube_url"].rstrip("/") + "/" + key))
@@ -314,7 +210,7 @@ class Publisher:
         return result
 
     def build_command(self):
-        s = self.settings
+        s = self.ctx.settings
         w, h = (int(x) for x in s["size"].split("x"))
         fps = int(s["fps"])
         kbps = int(s["bitrate_kbps"])
@@ -352,8 +248,9 @@ class Publisher:
     def _run(self):
         failures = 0
         while not self._stop.is_set():
-            if not shutil.which("ffmpeg"):
-                self._set_state("error", "ffmpeg is not installed (sudo apt install ffmpeg)")
+            req = self.ctx.requirements(fresh=True)
+            if not req["ready"]:
+                self._set_state("error", req["problems"][0])      # checked again every 10 s
                 self._stop.wait(10)
                 continue
             try:
@@ -372,21 +269,22 @@ class Publisher:
             with self.lock:
                 self._status["restarts"] += 1
             self._set_state("retrying")
-            print(f"[publish] restarting ffmpeg in {delay} s ({self._status['last_error']})")
+            self.ctx.log(f"restarting ffmpeg in {delay} s ({self._status['last_error']})")
             self._stop.wait(delay)
         self._kill_ffmpeg()
 
     def _run_once(self, dests, cmd):
         """One ffmpeg run. Returns True if it ran fine for a while (resets the backoff)."""
-        size = tuple(int(x) for x in self.settings["size"].split("x"))
-        fps = int(self.settings["fps"])
+        s = self.ctx.settings
+        size = tuple(int(x) for x in s["size"].split("x"))
+        fps = int(s["fps"])
         names = [n for n, _, _ in dests]
         with self.lock:
             self._status["outputs"] = {n: {"url": mask_url(u) if n == "youtube" else u, "state": "starting", "error": None}
                                        for n, u, _ in dests}
             self._status["frames_sent"] = 0
         self._set_state("starting")
-        print(f"[publish] starting: {', '.join(n + ' ' + (mask_url(u) if n == 'youtube' else u) for n, u, _ in dests)}")
+        self.ctx.log(f"starting: {', '.join(n + ' ' + (mask_url(u) if n == 'youtube' else u) for n, u, _ in dests)}")
 
         self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         stderr_lines = deque(maxlen=30)

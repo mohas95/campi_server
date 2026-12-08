@@ -3,6 +3,9 @@
 campi can publish one camera stream as a normal H.264 video stream. This is separate from the
 existing `/video` MJPEG view and from the data API. Those keep working at the same time.
 
+Publishing is the built-in **`publish` plugin** (`plugins/publish/`): its panel, endpoints and
+settings work like every plugin's ([PLUGINS.md](PLUGINS.md)).
+
 | You want to...                         | Use                                              |
 |----------------------------------------|--------------------------------------------------|
 | add the camera as a source in OBS      | `rtsp://<pi>:8554/campi` (Media Source)          |
@@ -24,7 +27,7 @@ camera ─▶ campi (latest frame of the chosen stream)
                                         └─▶ YouTube   rtmps://a.rtmp.youtube.com/live2/<key>
 ```
 
-- **The publisher** (`publisher.py`) is a background thread in the campi server. It reads the
+- **The publisher** (`plugins/publish/publisher.py`) is a background thread in the campi server. It reads the
   latest frame of one stream the same way a `/video` viewer does, so nothing else is affected. It
   scales the frame to the output size (adding black bars if the shape differs) and writes raw
   frames to ffmpeg at a **constant** frame rate. If the camera is slower, it repeats frames.
@@ -64,15 +67,15 @@ Rough CPU cost on a Pi 5:
 | wrong YouTube key / no internet         | `youtube: failed`; local keeps going; YouTube is retried every 30 s         |
 | ffmpeg crashes                          | restarted after 2, 5, 10, 20, 30, 60 s                                       |
 | Pi reboots                              | publishing starts again by itself if it was on (MediaMTX starts on boot too) |
-| ffmpeg not installed                    | state `error`: "ffmpeg is not installed"                                    |
+| ffmpeg not installed                    | the panel shows a setup box with the install command; Start is disabled    |
 
 ## Install (once, on the Pi)
 
 ```bash
 cd /home/pi/campi_server
-sudo scripts/install_streaming.sh
-sudo systemctl restart campi
+sudo bash plugins/publish/install.sh
 ```
+campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few seconds.
 
 The script:
 1. installs **ffmpeg** with apt;
@@ -102,9 +105,15 @@ journalctl -u campi -f | grep publish   # campi's publisher messages
 
 ### Web page
 Open `http://<pi>:5000`. The **Publishing** panel shows:
+- **if streaming isn't installed yet**: only a setup box saying what is missing (ffmpeg,
+  MediaMTX) and the command to run. The settings are hidden (a link shows them, e.g. to enter
+  your YouTube key in advance) and Start is disabled. The box disappears by itself once ffmpeg is
+  installed;
 - the state (`stopped`, `starting`, `publishing`, `restarting`, `error`), each destination's
   state, and the frame rate actually sent;
-- the links for viewers;
+- a **heads-up** when the media server is enabled but MediaMTX isn't installed or isn't running
+  (with the command to fix it). YouTube still works in that case;
+- the links for viewers, only when MediaMTX is actually reachable;
 - all settings. **Save settings** stores them. **Start publishing** saves and starts. **Stop**
   stops.
 
@@ -125,16 +134,21 @@ Changing settings while publishing restarts ffmpeg (a second or two of interrupt
 
 ### API
 ```bash
-curl http://<pi>:5000/publish                     # state, settings, viewing URLs (never the key)
-curl -X POST http://<pi>:5000/publish -H 'Content-Type: application/json' \
+curl http://<pi>:5000/plugins/publish            # settings, requirements, status (state, outputs, view URLs); never the key
+curl -X POST http://<pi>:5000/plugins/publish -H 'Content-Type: application/json' \
      -d '{"settings": {"size": "1920x1080", "bitrate_kbps": 4500}}'
-curl -X POST http://<pi>:5000/publish -H 'Content-Type: application/json' \
+curl -X POST http://<pi>:5000/plugins/publish -H 'Content-Type: application/json' \
      -d '{"secrets": {"youtube_key": "xxxx-xxxx-xxxx-xxxx-xxxx"}, "settings": {"youtube_enabled": true}, "enabled": true}'
-curl -X POST http://<pi>:5000/publish/start
-curl -X POST http://<pi>:5000/publish/stop
+curl -X POST http://<pi>:5000/plugins/publish/start
+curl -X POST http://<pi>:5000/plugins/publish/stop
 ```
-Invalid values give `400` with the reason, and nothing is changed. `/current_config` includes a
-short `publish` summary.
+Invalid values give `400` with the reason, and nothing is changed. Turning publishing on while
+ffmpeg is missing gives `409`, and it stays off. `requirements` says what's installed (`ffmpeg`,
+`MediaMTX`), with `ready`, `problems` (blocking) and `warnings`. The publishing state is in
+`status`: `state`, `outputs` (each destination's state), `view` (viewer URLs), `fps_actual`.
+
+The older `/publish`, `/publish/start` and `/publish/stop` still work (same bodies, with the
+status fields also at the top level of the response). Prefer `/plugins/publish`.
 
 ### OBS
 1. Sources, **+**, **Media Source**, give it a name.
@@ -175,15 +189,17 @@ bitrate.
 
 ### The stream key is a secret
 Anyone with it can broadcast on your channel. campi:
-- stores it in `config/secrets.json`, readable only by the user campi runs as (mode 600), and
-  separate from the other settings. It is in `.gitignore`, so it is never committed;
+- stores it in `config/plugins/publish/secrets.json`, readable only by the user campi runs as
+  (mode 600), and separate from the other settings. It is in `.gitignore`, so it is never
+  committed. Settings from before publishing became a plugin (`config/publish.json`,
+  `config/secrets.json`) are moved there automatically;
 - **never returns it**: the API and page only say whether one is set. Status shows the URL as
   `.../live2/********`;
 - sends it to YouTube over **RTMPS** (encrypted).
 
 To set it without the web page, set the environment variable `CAMPI_YOUTUBE_KEY` in the service.
 It takes precedence over the file. To remove the saved key, use the API:
-`curl -X POST http://<pi>:5000/publish -H 'Content-Type: application/json' -d '{"secrets": {"youtube_key": ""}}'`.
+`curl -X POST http://<pi>:5000/plugins/publish -H 'Content-Type: application/json' -d '{"secrets": {"youtube_key": ""}}'`.
 
 ## Security notes (current state)
 - campi's own page and API have **no login yet**. Anyone who can reach port 5000 can start/stop
@@ -199,7 +215,8 @@ It takes precedence over the file. To remove the saved key, use the API:
 ## Troubleshooting
 | Problem | Check |
 |---------|-------|
-| state `error`: ffmpeg is not installed | `sudo scripts/install_streaming.sh` (or `--ffmpeg-only`), then `sudo systemctl restart campi` |
+| panel says "Streaming isn't set up" | `sudo bash plugins/publish/install.sh` (or `--ffmpeg-only`); the panel updates within a few seconds |
+| "MediaMTX is installed but not running" | `sudo systemctl start mediamtx`; if it stops again, `journalctl -u mediamtx -n 50` |
 | `local: failed` (Connection refused) | MediaMTX isn't running: `systemctl status mediamtx`, `journalctl -u mediamtx -n 50` |
 | `youtube: failed` | wrong/expired key, or no internet. The error text in the panel is ffmpeg's message. Retried every 30 s |
 | YouTube Studio says "no data" | the key belongs to a different stream; or the channel isn't enabled for live yet |

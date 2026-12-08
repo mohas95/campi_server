@@ -2,6 +2,56 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin
+
+### Added
+- **Plugin system**, so features built on the camera's output can be added without changing the server, and shared.
+  - `campi_plugin.py`: the public, versioned plugin API (`API_VERSION = 1`).
+    - `PluginDefinition` and the `Plugin` base class (`start`, `stop`, `status`, `settings_changed`, `register_routes`).
+    - `Frame` / `Capture` (camera data), `Unavailable`.
+    - Requirement checks: `Binary`, `PythonPackage`, `TCPService`, or your own `Requirement`.
+  - `plugin_manager.py`:
+    - Discovery in `plugins/` (built in), `custom_plugins/` (yours, git-ignored), and pip packages with an entry point in `campi.plugins`. The first plugin with a name wins.
+    - Load errors (import failure, duplicate name, newer API, bad definition) are listed per plugin and don't affect the rest.
+    - Settings are validated with the pipeline-param rules. `"live"` settings apply without a restart; other changes restart the plugin.
+    - Secrets are stored mode 600 and never returned. An `"env"` variable can override a secret.
+    - Requirements are checked (cached 3 s): a missing required one blocks switching on (`409`); an optional one gives a warning.
+    - On/off is remembered and restored at boot, and plugins are stopped cleanly at shutdown.
+  - Each plugin gets a context (`ctx`): `settings`, `secrets`, `config_dir`, `data_dir`, `log()`, `requirements()`, `camera_info()`, `latest_frame()`, `capture()`. Plugins never touch the camera object, so camera changes don't break them.
+  - Endpoints: `GET /plugins`, `GET/POST /plugins/<name>`, `POST /plugins/<name>/start|stop`, `GET /plugins/<name>/panel.js`, plus each plugin's own routes under `/plugins/<name>/`.
+  - Web page: one generic panel per plugin, built from its settings spec. It has a setup box (what's missing, the install command) or a heads-up for optional requirements, the state and summary, the settings (secrets as password fields, stream-name suggestions), and Save / Start / Stop. A plugin can add a `panel.js` (`campi.registerPanel(name, {render(el, info)})`) for its own status. Plugins that failed to load show their error.
+  - `paths.py`: `DATA_DIR` (`data/`, or `CAMPI_DATA_DIR`) for files plugins produce, `BUILTIN_PLUGINS_DIR`, `CUSTOM_PLUGINS_DIR`.
+  - `docs/PLUGINS.md`: using plugins, the timelapse plugin, writing a plugin (complete tested example), API reference, sharing with pip, safety.
+- **Timelapse plugin** (`plugins/timelapse/`):
+  - Saves a capture every `interval_s`: the chosen streams (PNG, depth stays 16-bit; or JPEG), data outputs and metadata with calibration, in `data/timelapse/<day>/`.
+  - Clean-up by `keep_days` and `max_size_gb`; it only deletes its own files.
+  - Pauses when free disk space is below `min_free_gb`, and skips captures while the camera reconnects.
+  - All settings apply without a restart.
+  - Endpoints `latest` (JPEG preview), `sets` (recent captures), `files/<day>/<file>` (download). Its panel shows the latest images and disk use.
+- `/capture`'s logic split into `capture_request()` / `capture_metadata()`, shared with plugins (`ctx.capture()`).
+
+### Changed
+- **Publishing is now the built-in `publish` plugin** (`plugins/publish/`); `publisher.py` moved to `plugins/publish/publisher.py`. Behaviour is unchanged.
+  - The install script and service moved: `scripts/install_streaming.sh` → `plugins/publish/install.sh`, `scripts/mediamtx.service` → `plugins/publish/mediamtx.service`.
+  - Its requirements (ffmpeg with libx264; MediaMTX installed / running) are now plugin requirements.
+  - Endpoints are `/plugins/publish...`. `/publish`, `/publish/start` and `/publish/stop` still work, with the status fields also at the top level as before.
+  - Settings moved to `config/plugins/publish/` (`settings.json`, `secrets.json`). Existing `config/publish.json` and `config/secrets.json` are moved there automatically on first start.
+- `/current_config`: the `publish` summary is replaced by `plugins` (`{name: {enabled, running, state}}`).
+- `.gitignore`: `config/plugins/`, `data/`; `custom_plugins/` has its own `.gitignore` like `custom_pipelines/`.
+- README and docs/STREAMING.md updated for the plugin layout.
+
+## 2026-12-07 (16) — publishing panel shows what's installed
+
+### Changed
+- **The Publishing panel no longer pretends streaming works when it isn't installed.** Before, with no ffmpeg, it showed all settings, an enabled Start button and viewer links, and only failed after you pressed Start.
+  - Nothing installed: a setup box lists what's missing (ffmpeg, MediaMTX) with the command to run. Settings are hidden behind "show the settings anyway", and Start is disabled.
+  - ffmpeg installed, MediaMTX not installed or not running: a heads-up with the install or `systemctl start` command. Viewer links are hidden until the media server is reachable. YouTube-only still works.
+  - The panel updates by itself within a few seconds of installing; campi doesn't need a restart.
+- The server checks the requirements: `ffmpeg` on the PATH with the libx264 encoder, and the media server (MediaMTX installed; a TCP connection to `local_url`). Results are cached for 3 s.
+- `GET /publish` includes `requirements` (`ffmpeg`, `media_server`, `ready`, `problems`, `warnings`, `install`).
+- `POST /publish/start` (or `/publish` with `"enabled": true`) returns `409` with what's missing when ffmpeg isn't installed, and publishing stays off. Before, it switched on and sat in an error state.
+- Installer and docs: no `systemctl restart campi` step after installing; commands shown as `sudo bash scripts/install_streaming.sh` (works even if the file lost its executable bit).
+
 ## 2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube
 
 ### Added
