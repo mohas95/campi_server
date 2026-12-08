@@ -1,5 +1,6 @@
 """
-Publish plugin: a camera stream as H.264 to OBS / VLC / browsers (via MediaMTX) and YouTube Live.
+Publish plugin: a camera stream as H.264 to OBS / VLC / browsers (via MediaMTX) and to streaming
+platforms (YouTube, Twitch, Facebook, Kick, or any RTMP / SRT server), all from one encode.
 Guide: docs/STREAMING.md. Code: publisher.py. System software: install.sh.
 """
 
@@ -38,7 +39,7 @@ class MediaServer(TCPService):
 
     def __init__(self):
         super().__init__("MediaMTX", address=lambda s: s["local_url"] if s["local_enabled"] else None,
-                         description="media server for OBS / VLC / browsers; not needed for YouTube only",
+                         description="media server for OBS / VLC / browsers; not needed for streaming platforms",
                          required=False, hint=INSTALL)
 
     def check(self, settings):
@@ -57,8 +58,9 @@ class MediaServer(TCPService):
 
 PLUGIN = PluginDefinition(
     name="publish",
-    title="Publishing (OBS / VLC / browsers / YouTube)",
-    description="Sends one stream as H.264 video to the media server and/or YouTube.",
+    title="Publishing (OBS / VLC / browsers / YouTube / Twitch ...)",
+    description="Sends one stream as H.264 video to the media server and/or streaming platforms "
+                "(YouTube, Twitch, Facebook, Kick, custom RTMP / SRT), all at once from one encode.",
     version="1.0",
     create=Publisher,
     settings=SPEC,
@@ -69,7 +71,7 @@ PLUGIN = PluginDefinition(
     ],
     install=INSTALL,
     install_script="install.sh",
-    install_actions={"Install / update": [], "Install ffmpeg only (YouTube only)": ["--ffmpeg-only"],
+    install_actions={"Install / update": [], "Install ffmpeg only (platforms only)": ["--ffmpeg-only"],
                      "Remove MediaMTX": ["--uninstall"]},
     panel="panel.js",
     docs="docs/STREAMING.md",

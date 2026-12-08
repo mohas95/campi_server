@@ -245,7 +245,7 @@ modules that are already imported: Settings → **Server** → **Restart campi**
 | `create` | `create(ctx) -> Plugin`, usually the class itself |
 | `title`, `description`, `version`, `docs` | shown in the panel |
 | `api_version` | the plugin API it was written for (default: the current one) |
-| `settings` | `{name: spec}`, same format as pipeline params: `type` (`int`, `float`, `bool`, `choice`, `size`, `string`), `default`, `min`/`max`, `choices`, `description`, `group`; for strings `allow_empty`, `max_length`, `schemes`, `forbidden_chars`. Plus: `"live": True` (applied by `settings_changed` without a restart) and `"suggest": "streams"` (the page suggests the camera's stream names) |
+| `settings` | `{name: spec}`, same format as pipeline params: `type` (`int`, `float`, `bool`, `choice`, `size`, `string`), `default`, `min`/`max`, `choices`, `description`, `group`; for strings `allow_empty`, `max_length`, `schemes`, `forbidden_chars`. Plus: `"live": True` (applied by `settings_changed` without a restart), `"suggest": "streams"` (the page suggests the camera's stream names) and, on a `bool`, `"group_switch": True` (the group's on/off switch: the page hides the rest of the group, including its secrets, while it's off) |
 | `settings_order` | display order (default: declaration order) |
 | `secrets` | `{name: spec}` for keys and passwords: stored mode 600, never returned (only `secrets_set`). Extra key `"env"`: an environment variable that overrides the stored value |
 | `requirements` | `[Requirement]`: see below |
@@ -260,7 +260,7 @@ modules that are already imported: Settings → **Server** → **Restart campi**
 | `__init__(ctx)` | when the plugin is activated (at startup for active plugins). Don't start work here |
 | `start()` | when switched on, and at boot if it was on. Return quickly (start a thread). An exception is shown as the plugin's error |
 | `stop()` | when switched off or deactivated, before a restart, at server shutdown. Return when stopped |
-| `status(host)` | every few seconds while the page is open: keep it cheap. Return a JSON-able dict; conventional keys `state`, `summary`, `last_error`. `host` is the address the client used (for links) |
+| `status(host)` | every few seconds while the page is open: keep it cheap. Return a JSON-able dict; conventional keys `state`, `summary`, `last_error`, and `warnings` (a list of short texts about the current settings, shown in the panel's heads-up box). `host` is the address the client used (for links) |
 | `settings_changed(names)` | after settings marked `live` changed while running. Any other change, or a secret change, restarts the plugin (`stop()` then `start()`) |
 | `register_routes(bp)` | when activated: add endpoints with `@bp.route(rule, methods=[...])` (Flask-style rules like `/files/<day>/<name>`), served at `/plugins/<name>/...` while the plugin is active. Views run in a normal Flask request (`request`, `jsonify`, `send_file`, `abort`). First path parts `start`, `stop`, `install`, `activate`, `deactivate`, `panel.js` are taken |
 

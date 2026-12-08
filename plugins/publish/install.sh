@@ -6,7 +6,7 @@
 #
 # Usage (on the Pi, from the repo folder):
 #   sudo bash plugins/publish/install.sh               install / upgrade both
-#   sudo bash plugins/publish/install.sh --ffmpeg-only  only ffmpeg (e.g. YouTube-only setups)
+#   sudo bash plugins/publish/install.sh --ffmpeg-only  only ffmpeg (streaming platforms only, no media server)
 #   sudo bash plugins/publish/install.sh --uninstall    remove MediaMTX (keeps ffmpeg and the config)
 #   sudo MEDIAMTX_VERSION=v1.21.3 bash plugins/publish/install.sh   a specific MediaMTX version
 #

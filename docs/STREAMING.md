@@ -1,4 +1,4 @@
-# Streaming: OBS, VLC, browsers and YouTube
+# Streaming: OBS, VLC, browsers, YouTube, Twitch and more
 
 campi can publish one camera stream as a normal H.264 video stream. This is separate from the
 existing `/video` MJPEG view and from the data API. Those keep working at the same time.
@@ -12,7 +12,9 @@ settings work like every plugin's ([PLUGINS.md](PLUGINS.md)).
 | watch it in VLC / ffplay               | `rtsp://<pi>:8554/campi`                         |
 | watch it in a browser, low latency     | `http://<pi>:8889/campi` (WebRTC)                |
 | watch it in a browser, any device      | `http://<pi>:8888/campi` (HLS, a few s delay)    |
-| go live on YouTube straight from the Pi | YouTube settings in the Publishing panel        |
+| go live on YouTube, Twitch, Facebook or Kick straight from the Pi | that platform's section in the Publishing panel |
+| stream to several platforms at once    | turn on several sections: one encode feeds them all |
+| stream to another service or your own server | the **Custom RTMP / SRT** section          |
 | get frames/data into your own code     | the data API (`/streams`, `/capture`, `/groups`) |
 
 ## How it fits together
@@ -24,7 +26,10 @@ camera ─▶ campi (latest frame of the chosen stream)
              │
              └─▶ publisher thread ─▶ ffmpeg (libx264, encodes once)
                                         ├─▶ MediaMTX  rtsp://127.0.0.1:8554/campi ─▶ OBS, VLC, browsers
-                                        └─▶ YouTube   rtmps://a.rtmp.youtube.com/live2/<key>
+                                        ├─▶ YouTube   rtmps://a.rtmp.youtube.com/live2/<key>
+                                        ├─▶ Twitch    rtmp://ingest.global-contribute.live-video.net/app/<key>
+                                        ├─▶ Facebook, Kick ...
+                                        └─▶ Custom    any rtmp:// rtmps:// srt:// server
 ```
 
 - **The publisher** (`plugins/publish/publisher.py`) is a background thread in the campi server. It reads the
@@ -33,16 +38,18 @@ camera ─▶ campi (latest frame of the chosen stream)
   frames to ffmpeg at a **constant** frame rate. If the camera is slower, it repeats frames.
 - **ffmpeg** encodes the frames to H.264 **once** and sends the result to every enabled
   destination (its `tee` output).
-  - YouTube also gets a silent audio track, because YouTube requires one.
+  - Streaming platforms also get a silent audio track (AAC, 48 kHz), because they require one.
   - The media server gets video only.
 - **MediaMTX** is a small media server. campi publishes to it once, and it serves any number of
   viewers over RTSP, WebRTC and HLS. Without it, every viewer would need its own encoder on the
   Pi. With it, 10 OBS machines cost the Pi the same as one.
-- **YouTube** gets its own copy directly from ffmpeg over RTMPS (encrypted). It does not need
-  MediaMTX.
+- **Streaming platforms** (YouTube, Twitch, Facebook, Kick, custom) each get their own copy of
+  the same encoded stream, directly from ffmpeg. They don't need MediaMTX. Turning on more
+  platforms costs **no extra CPU**, but each needs its own upload bandwidth (about
+  `bitrate_kbps` + 128 kbps of audio).
 
 ### Why H.264 and why ffmpeg
-OBS, VLC, browsers and YouTube all expect a compressed video stream. MJPEG (what `/video` serves)
+OBS, VLC, browsers and streaming platforms all expect a compressed video stream. MJPEG (what `/video` serves)
 is just a series of JPEGs: it works in a browser tab but is huge, and most streaming tools don't
 accept it. H.264 is the format everything understands.
 
@@ -63,8 +70,8 @@ Rough CPU cost on a Pi 5:
 |-----------------------------------------|-----------------------------------------------------------------------------|
 | camera unplugged / reconnecting         | the stream keeps going with a grey "campi" placeholder, then the camera returns by itself |
 | you change the camera or pipeline       | placeholder for a few seconds, then the new picture (the stream is not interrupted) |
-| MediaMTX stopped                        | `local: failed`; YouTube keeps going; local is retried every 30 s           |
-| wrong YouTube key / no internet         | `youtube: failed`; local keeps going; YouTube is retried every 30 s         |
+| MediaMTX stopped                        | `local: failed`; the platforms keep going; local is retried every 30 s      |
+| wrong key on one platform / no internet | that platform shows `failed`; the others keep going; it's retried every 30 s |
 | ffmpeg crashes                          | restarted after 2, 5, 10, 20, 30, 60 s                                       |
 | Pi reboots                              | publishing starts again by itself if it was on (MediaMTX starts on boot too) |
 | ffmpeg not installed                    | the panel shows a setup box with the install command; Start is disabled    |
@@ -92,7 +99,7 @@ The script:
 5. prints the URLs to use.
 
 Options:
-- `--ffmpeg-only` installs only ffmpeg, for YouTube-only setups;
+- `--ffmpeg-only` installs only ffmpeg, if you only stream to platforms (no OBS / VLC / browsers);
 - `--uninstall` removes MediaMTX;
 - `MEDIAMTX_VERSION=v1.21.3` installs a specific version.
 
@@ -111,12 +118,12 @@ journalctl -u campi -f | grep publish   # campi's publisher messages
 Open `http://<pi>:5000`. The **Publishing** panel shows:
 - **if streaming isn't installed yet**: only a setup box saying what is missing (ffmpeg,
   MediaMTX) and the command to run. The settings are hidden (a link shows them, e.g. to enter
-  your YouTube key in advance) and Start is disabled. The box disappears by itself once ffmpeg is
+  your stream keys in advance) and Start is disabled. The box disappears by itself once ffmpeg is
   installed;
 - the state (`stopped`, `starting`, `publishing`, `restarting`, `error`), each destination's
   state, and the frame rate actually sent;
 - a **heads-up** when the media server is enabled but MediaMTX isn't installed or isn't running
-  (with the command to fix it). YouTube still works in that case;
+  (with the command to fix it). Streaming platforms still work in that case;
 - the links for viewers, only when MediaMTX is actually reachable;
 - all settings. **Save settings** stores them. **Start publishing** saves and starts. **Stop**
   stops.
@@ -130,9 +137,12 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 | `preset`          | `ultrafast`                        | encoder speed vs quality |
 | `local_enabled`   | on                                 | publish to MediaMTX |
 | `local_url`       | `rtsp://127.0.0.1:8554/campi`      | where; the last part (`campi`) is the stream name viewers use |
-| `youtube_enabled` | off                                | publish to YouTube |
-| `youtube_url`     | `rtmps://a.rtmp.youtube.com/live2` | YouTube's ingest server |
-| `youtube_key`     | (empty)                            | your stream key: write-only, see below |
+| `<platform>_enabled` | off                             | stream to that platform: `youtube`, `twitch`, `facebook`, `kick` |
+| `<platform>_url`  | the platform's server (below)      | its ingest server; the default is usually right |
+| `<platform>_key`  | (empty)                            | your stream key: a secret, write-only (see below) |
+| `custom_enabled`, `custom_url`, `custom_key` | off, empty | any other `rtmp://`, `rtmps://` or `srt://` server; the key (optional) is added as `/<key>` |
+
+In the panel, each platform's section shows only its switch until you turn it on.
 
 Changing settings while publishing restarts ffmpeg (a second or two of interruption).
 
@@ -149,7 +159,8 @@ curl -X POST http://<pi>:5000/plugins/publish/stop
 Invalid values give `400` with the reason, and nothing is changed. Turning publishing on while
 ffmpeg is missing gives `409`, and it stays off. `requirements` says what's installed (`ffmpeg`,
 `MediaMTX`), with `ready`, `problems` (blocking) and `warnings`. The publishing state is in
-`status`: `state`, `outputs` (each destination's state), `view` (viewer URLs), `fps_actual`.
+`status`: `state`, `outputs` (each destination's state, URL with the key hidden), `view` (viewer
+URLs), `fps_actual`, and `warnings` (e.g. a bitrate above a platform's limit).
 
 The older `/publish`, `/publish/start` and `/publish/stop` still work (same bodies, with the
 status fields also at the top level of the response). Prefer `/plugins/publish`.
@@ -174,40 +185,47 @@ ffplay -rtsp_transport tcp -fflags nobuffer rtsp://<pi>:8554/campi
 `http://<pi>:8889/campi` opens MediaMTX's WebRTC player (sub-second delay). `http://<pi>:8888/campi`
 is HLS, which works everywhere, including old phones, but lags a few seconds.
 
-## YouTube
+## Streaming platforms
 
-1. In **YouTube Studio**: **Create, Go live, Stream** tab. The first time, YouTube may take up to
-   24 h to enable live streaming on a new channel.
-2. Copy the **Stream key**. Leave the **Stream URL** as is: `rtmps://a.rtmp.youtube.com/live2`
-   is already the default. Using a persistent key (the default stream key) means you set it
-   once.
-3. In the campi Publishing panel: paste the key into `youtube_key`, tick `youtube_enabled`, and
-   press **Start publishing**.
-4. After 10-20 s YouTube Studio shows the preview and "Excellent/Good connection". Then press
-   **Go live** in YouTube Studio. With "auto-start" on, it goes live by itself.
+For each platform: copy your **stream key** from its dashboard, paste it into that platform's
+`<platform>_key` in the Publishing panel, tick `<platform>_enabled`, and press **Start**. You
+can turn on several at once.
 
-What campi sends matches YouTube's recommendations: H.264, a keyframe every 2 s, constant
-bitrate, AAC audio (silent). For 1080p30 YouTube suggests 4500-9000 kbps (set `size` and
-`bitrate_kbps`, mind the CPU table above). Your upload speed must comfortably exceed the
-bitrate.
+| Platform | Default server (`<platform>_url`) | Where the key is | Notes |
+|---|---|---|---|
+| YouTube | `rtmps://a.rtmp.youtube.com/live2` | YouTube Studio → Create → Go live → Stream | after 10-20 s the preview shows in YouTube Studio; press **Go live** there (or turn on auto-start). A new channel can take up to 24 h to be enabled for live streaming |
+| Twitch | `rtmp://ingest.global-contribute.live-video.net/app` (Twitch's global ingest) | Creator Dashboard → Settings → Stream → Primary Stream key | **at most 6000 kbps**: the panel warns above that. You can pick a nearby server from Twitch's ingest list instead |
+| Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` | Live Producer → Streaming software | if Live Producer shows a different server URL, paste that one |
+| Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net/app` | Creator Dashboard → Channel → Stream URL and Key | if your dashboard shows a different Stream URL, paste that one. At most 8000 kbps |
+| Custom | (none) | your service | Restream, your own RTMP server, an SRT receiver... |
 
-### The stream key is a secret
-Anyone with it can broadcast on your channel. campi:
-- stores it in `config/plugins/publish/secrets.json`, readable only by the user campi runs as
+**Settings that suit every platform:**
+- **What campi sends:** H.264, a keyframe every 2 s, constant bitrate, silent AAC audio at 48 kHz.
+  This matches what YouTube, Twitch, Facebook and Kick ask for.
+- **Bitrate:** 720p30 at 2500-4000 kbps is a safe choice. For 1080p30, use 4500-6000 kbps, and
+  stay at 6000 or below if Twitch is on. Mind the CPU table above.
+- **Upload speed:** it must comfortably exceed bitrate × number of platforms. The panel shows
+  the total when more than one is on.
+
+### Stream keys are secrets
+Anyone with one can broadcast on your channel. campi:
+- stores them in `config/plugins/publish/secrets.json`, readable only by the user campi runs as
   (mode 600), and separate from the other settings. It is in `.gitignore`, so it is never
   committed. Settings from before publishing became a plugin (`config/publish.json`,
   `config/secrets.json`) are moved there automatically;
-- **never returns it**: the API and page only say whether one is set. Status shows the URL as
-  `.../live2/********`;
-- sends it to YouTube over **RTMPS** (encrypted).
+- **never returns them**: the API and page only say whether one is set. Status shows the URLs
+  with the key hidden (`.../live2/********`);
+- sends them encrypted to services that use **RTMPS** (YouTube, Facebook, Kick by default).
+  Twitch's default server is plain RTMP, like OBS uses; if you want encryption there, try
+  `rtmps://` with Twitch's server.
 
-To set it without the web page, set the environment variable `CAMPI_YOUTUBE_KEY` in the service.
-It takes precedence over the file. To remove the saved key, use the API:
-`curl -X POST http://<pi>:5000/plugins/publish -H 'Content-Type: application/json' -d '{"secrets": {"youtube_key": ""}}'`.
+The YouTube key can also come from the environment variable `CAMPI_YOUTUBE_KEY` in the service.
+It takes precedence over the file. To remove a saved key, save it empty through the API, e.g.
+`curl -X POST http://<pi>:5000/plugins/publish -H 'Content-Type: application/json' -d '{"secrets": {"twitch_key": ""}}'`.
 
 ## Security notes (current state)
 - campi's own page and API have **no login yet**. Anyone who can reach port 5000 can start/stop
-  publishing and replace the YouTube key, but cannot read it. This is on the to-do list with the
+  publishing and replace the stream keys, but cannot read them. This is on the to-do list with the
   other security work.
 - MediaMTX by default lets anyone on the network **watch** and also **publish** to any path.
   On a trusted home/lab network that's fine. Otherwise, add users in
@@ -223,12 +241,13 @@ It takes precedence over the file. To remove the saved key, use the API:
 | the install button failed | read its output on the Settings page; common causes: no internet, GitHub unreachable, apt locked by an update in progress (try again in a few minutes) |
 | "MediaMTX is installed but not running" | `sudo systemctl start mediamtx`; if it stops again, `journalctl -u mediamtx -n 50` |
 | `local: failed` (Connection refused) | MediaMTX isn't running: `systemctl status mediamtx`, `journalctl -u mediamtx -n 50` |
-| `youtube: failed` | wrong/expired key, or no internet. The error text in the panel is ffmpeg's message. Retried every 30 s |
+| `youtube: failed` / `twitch: failed` ... | wrong/expired key, wrong server URL, or no internet. The error text in the panel is ffmpeg's message. Retried every 30 s; the other destinations keep going |
+| Twitch disconnects or the panel warns about bitrate | Twitch accepts at most 6000 kbps: lower `bitrate_kbps` |
 | YouTube Studio says "no data" | the key belongs to a different stream; or the channel isn't enabled for live yet |
 | OBS/VLC show nothing | is the state `publishing` and `local: ok`? Open `http://<pi>:8889/campi` to rule out OBS settings |
 | `fps_actual` below the setting / choppy | the Pi can't keep up: lower `size`, keep `preset=ultrafast`, check `htop` |
 | picture is grey "campi" | the camera is reconnecting, or `source_stream` names a stream the current pipeline doesn't have (the placeholder says which) |
-| picture blocky | raise `bitrate_kbps` (and check upload speed for YouTube) |
+| picture blocky | raise `bitrate_kbps` (and check your upload speed: it must cover every platform that's on) |
 
 ## Later options (not built)
 - **Hardware encoding on the OAK camera** (its VideoEncoder node). This would bring near-zero Pi

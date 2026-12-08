@@ -709,14 +709,20 @@
                         </div>
                     </div>`;
                 const fields = panel.querySelector(".plugin-fields");
-                const rows = info.settings_order.map(n => [n, info.settings_spec[n], false]);
-                for (const [n, p] of Object.entries(info.secrets_spec)) rows.push([n, {...p, group: p.group || "Secrets"}, true]);
+                // settings in their order; each secret goes at the end of its group (or under "Secrets")
+                const settingRows = info.settings_order.map(n => [n, info.settings_spec[n], false]);
+                const secretRows = Object.entries(info.secrets_spec).map(([n, p]) => [n, {...p, group: p.group || "Secrets"}, true]);
+                const groupOrder = [];
+                for (const [, p] of [...settingRows, ...secretRows]) if (!groupOrder.includes(p.group || "")) groupOrder.push(p.group || "");
+                const rows = groupOrder.flatMap(g => [...settingRows, ...secretRows].filter(([, p]) => (p.group || "") === g));
                 let lastGroup = null;
                 for (const [n, p, secret] of rows){
                     if (p.group && p.group !== lastGroup){
                         const h = document.createElement("h4"); h.textContent = p.group; fields.appendChild(h); lastGroup = p.group;
                     }
                     const row = document.createElement("div"); row.className = "param-row";
+                    row.dataset.group = p.group || "";
+                    if (p.group_switch) row.dataset.groupSwitch = "1";
                     const label = document.createElement("label"); label.textContent = n; label.htmlFor = `pl_${name}_${n}`;
                     const input = pluginInput(name, n, p, secret);
                     if (input.type === "text" || input.type === "password") row.classList.add("wide");
@@ -729,10 +735,24 @@
                 const dl = document.createElement("datalist"); dl.id = `pl_${name}_streams`; dl.className = "streams";
                 for (const s of streamNames){ const o = document.createElement("option"); o.value = s; dl.appendChild(o); }
                 fields.appendChild(dl);
+                // a group's on/off switch ("group_switch") hides the rest of its group while off
+                for (const sw of fields.querySelectorAll(".param-row[data-group-switch] input[type=checkbox]")) {
+                    sw.addEventListener("change", () => applyGroupSwitches(name));
+                }
                 panel.querySelector(".pl-save").onclick = () => postPlugin(name, `/plugins/${name}`, collectPlugin(name), "saved");
                 panel.querySelector(".pl-start").onclick = () => postPlugin(name, `/plugins/${name}`, {...collectPlugin(name), enabled: true}, "started");
                 panel.querySelector(".pl-stop").onclick = () => postPlugin(name, `/plugins/${name}/stop`, {}, "stopped");
                 return panel;
+            }
+
+            function applyGroupSwitches(name){
+                const rows = [...document.querySelectorAll(`#plugin_${name} .plugin-fields .param-row`)];
+                for (const swRow of rows.filter(r => r.dataset.groupSwitch)) {
+                    const on = swRow.querySelector("input").checked;
+                    for (const r of rows) {
+                        if (r !== swRow && r.dataset.group === swRow.dataset.group) r.style.display = on ? "" : "none";
+                    }
+                }
             }
 
             function fillPlugin(info){
@@ -744,6 +764,7 @@
                     } else if (input.type === "checkbox") input.checked = !!info.settings[n];
                     else input.value = info.settings[n];
                 }
+                applyGroupSwitches(info.name);
             }
 
             function collectPlugin(name){
@@ -803,9 +824,11 @@
 
                 const warn = panel.querySelector(".warn");
                 const missing = info.requirements.items.filter(i => i.needed && i.ok === false && !i.required);
-                if (info.requirements.ready && missing.length){
-                    warn.innerHTML = "<b>Heads up</b>" + missing.map(i =>
-                        `${esc(i.name)}: ${esc(i.detail)}${i.hint ? ". Fix: <code>" + esc(i.hint) + "</code>" : ""}`).join("<br>");
+                const notes = st.warnings || [];          // the plugin's own warnings about its settings
+                if (info.requirements.ready && (missing.length || notes.length)){
+                    warn.innerHTML = "<b>Heads up</b>" + [
+                        ...missing.map(i => `${esc(i.name)}: ${esc(i.detail)}${i.hint ? ". Fix: <code>" + esc(i.hint) + "</code>" : ""}`),
+                        ...notes.map(t => esc(t))].join("<br>");
                     warn.style.display = "";
                 } else warn.style.display = "none";
 

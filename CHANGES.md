@@ -2,6 +2,31 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom
+
+### Added
+- **Publishing to several streaming platforms at once**, from one encode, so there's no extra CPU per platform.
+  - Sections for **YouTube, Twitch, Facebook, Kick** and **Custom RTMP / SRT**, each with `<platform>_enabled`, `<platform>_url` (the platform's default ingest server) and a secret `<platform>_key`.
+  - Default servers:
+    - Twitch: `rtmp://ingest.global-contribute.live-video.net/app` (global ingest);
+    - Facebook: `rtmps://live-api-s.facebook.com:443/rtmp/`;
+    - Kick: `rtmps://fa723fc1b171.global-contribute.live-video.net/app`.
+  - Custom accepts `rtmp://`, `rtmps://` or `srt://`, with an optional key appended as `/<key>`. SRT is sent as MPEG-TS.
+  - Each destination has its own state in the panel, and a failing one is retried without interrupting the others (as before for local / YouTube).
+  - A missing key gives an error naming the platform and where to find the key.
+- `status.warnings` in the publish plugin: a bitrate above a platform's limit (Twitch 6000 kbps, Kick 8000 kbps), and the total upload needed when several platforms are on.
+- Plugin settings panel (all plugins):
+  - `"group_switch": True` on a bool setting makes it its group's on/off switch: the rest of the group, secrets included, is hidden while it's off;
+  - a plugin's `status.warnings` is shown in the heads-up box.
+
+### Changed
+- Silent audio is now AAC at **48 kHz** (was 44.1 kHz), which Twitch's guidelines ask for and the other platforms accept.
+- Stream keys are hidden in status URLs for every platform. `mask_url` now parses the URL: it hides the last path part, the query string, and a password.
+- Plugin panels: each secret is shown at the end of its own group instead of all secrets after the settings.
+- Publish panel: destination states are hidden while stopped (they were stale).
+- Existing YouTube settings and key keep their names (`youtube_enabled`, `youtube_url`, `youtube_key`), so nothing needs to be re-entered.
+- docs/STREAMING.md: platform table (default servers, where the keys are, limits), settings for all platforms, upload bandwidth. README and docs/PLUGINS.md (`group_switch`, `warnings`) updated.
+
 ## 2026-12-08 (20) — install script
 
 ### Added

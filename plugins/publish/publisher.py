@@ -21,6 +21,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
@@ -38,7 +39,8 @@ SPEC = {
     "fps": {"type": "int", "default": 30, "min": 1, "max": 60, "group": "Video",
             "description": "output frames per second (constant; frames repeat if the camera is slower)"},
     "bitrate_kbps": {"type": "int", "default": 2500, "min": 200, "max": 20000, "group": "Video",
-                     "description": "video bitrate (YouTube 720p30: about 1500-4000)"},
+                     "description": "video bitrate: 720p30 about 2500-4000, 1080p30 about 4500-6000 (Twitch max 6000). "
+                                    "Each streaming platform needs this much upload"},
     "preset": {"type": "choice", "default": "ultrafast", "choices": ["ultrafast", "superfast", "veryfast"],
                "group": "Video",
                "description": "encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate"},
@@ -47,17 +49,47 @@ SPEC = {
     "local_url": {"type": "string", "default": "rtsp://127.0.0.1:8554/campi", "group": "Media server",
                   "schemes": ["rtsp", "rtsps", "rtmp", "rtmps", "srt"], "forbidden_chars": URL_FORBIDDEN,
                   "description": "where to publish; the last part is the stream name"},
-    "youtube_enabled": {"type": "bool", "default": False, "group": "YouTube",
-                        "description": "stream to YouTube Live (needs the stream key)"},
-    "youtube_url": {"type": "string", "default": "rtmps://a.rtmp.youtube.com/live2", "group": "YouTube",
-                    "schemes": ["rtmp", "rtmps"], "forbidden_chars": URL_FORBIDDEN,
-                    "description": "YouTube ingestion URL (YouTube Studio > Go live > Stream URL)"},
 }
+
+# Streaming platforms. Each gets <name>_enabled, <name>_url (settings) and <name>_key (secret).
+# The URL and key are joined as <url>/<key>, which is how these services expect them.
+PLATFORMS = {
+    "youtube": {"title": "YouTube", "url": "rtmps://a.rtmp.youtube.com/live2",
+                "where": "YouTube Studio > Create > Go live > Stream", "env": "CAMPI_YOUTUBE_KEY"},
+    "twitch": {"title": "Twitch", "url": "rtmp://ingest.global-contribute.live-video.net/app",
+               "where": "Twitch Creator Dashboard > Settings > Stream > Primary Stream key", "max_kbps": 6000},
+    "facebook": {"title": "Facebook", "url": "rtmps://live-api-s.facebook.com:443/rtmp/",
+                 "where": "Facebook Live Producer > Streaming software"},
+    "kick": {"title": "Kick", "url": "rtmps://fa723fc1b171.global-contribute.live-video.net/app",
+             "where": "Kick Creator Dashboard > Channel > Stream URL and Key", "max_kbps": 8000},
+}
+CUSTOM_SCHEMES = ["rtmp", "rtmps", "srt"]
+
+for _name, _p in PLATFORMS.items():
+    SPEC[f"{_name}_enabled"] = {
+        "type": "bool", "default": False, "group": _p["title"], "group_switch": True,
+        "description": f"stream to {_p['title']} (needs the stream key)"}
+    SPEC[f"{_name}_url"] = {
+        "type": "string", "default": _p["url"], "group": _p["title"], "schemes": ["rtmp", "rtmps"],
+        "forbidden_chars": URL_FORBIDDEN,
+        "description": f"server URL ({_p['where']}); the default is usually right"}
+SPEC["custom_enabled"] = {"type": "bool", "default": False, "group": "Custom RTMP / SRT", "group_switch": True,
+                          "description": "stream to another server or service (Restream, your own server, ...)"}
+SPEC["custom_url"] = {"type": "string", "default": "", "allow_empty": True, "group": "Custom RTMP / SRT",
+                      "schemes": CUSTOM_SCHEMES, "forbidden_chars": URL_FORBIDDEN,
+                      "description": "server URL (rtmp://, rtmps:// or srt://). The key below is added as /<key>; "
+                                     "leave the key empty if it's already in the URL"}
+
 SECRETS_SPEC = {
-    "youtube_key": {"type": "string", "default": "", "allow_empty": True, "forbidden_chars": URL_FORBIDDEN + "/",
-                    "description": "YouTube stream key (write-only: never shown again)", "group": "YouTube",
-                    "env": "CAMPI_YOUTUBE_KEY"},
+    f"{_name}_key": {"type": "string", "default": "", "allow_empty": True,
+                     "forbidden_chars": URL_FORBIDDEN + "/", "group": _p["title"],
+                     "description": f"{_p['title']} stream key (write-only: never shown again)",
+                     **({"env": _p["env"]} if _p.get("env") else {})}
+    for _name, _p in PLATFORMS.items()
 }
+SECRETS_SPEC["custom_key"] = {"type": "string", "default": "", "allow_empty": True,
+                              "forbidden_chars": URL_FORBIDDEN + "/", "group": "Custom RTMP / SRT",
+                              "description": "stream key, if separate from the URL (write-only)"}
 
 PLACEHOLDER_BG = (32, 32, 36)
 RESTART_BACKOFF = (2, 5, 10, 20, 30, 60)       # seconds, per consecutive failure
@@ -70,9 +102,23 @@ def scheme(url):
 
 
 def mask_url(url):
-    """Hide everything after the last '/' (stream keys)."""
-    head, sep, tail = url.rpartition("/")
-    return f"{head}/{'*' * 8}" if sep and tail else url
+    """The URL with stream keys hidden: a password, the query string, and the last path part
+    (where services put the key: rtmp://server/app/<key>)."""
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return "********"
+    netloc = u.netloc
+    if u.password:
+        netloc = netloc.replace(f":{u.password}@", ":********@")
+    path = u.path
+    head, _, tail = path.rstrip("/").rpartition("/")
+    if tail and head:                       # at least /<app>/<key>: hide the key
+        path = f"{head}/********"
+    elif tail and not u.query:              # /<key> only
+        path = "/********"
+    query = "?********" if u.query else ""
+    return f"{u.scheme}://{netloc}{path}{query}"
 
 
 def viewing_urls(local_url, host):
@@ -125,6 +171,18 @@ class Publisher(Plugin):
             st["view"] = viewing_urls(s["local_url"], host)
         if st["state"] == "publishing":
             st["summary"] = f"{st['fps_actual'] or '?'} fps, {st['showing'] or ''}"
+        # things that will probably go wrong with the current settings
+        warnings = []
+        online = [n for n in PLATFORMS if s[f"{n}_enabled"]] + (["custom"] if s["custom_enabled"] else [])
+        for n in online:
+            limit = PLATFORMS.get(n, {}).get("max_kbps")
+            if limit and s["bitrate_kbps"] > limit:
+                warnings.append(f"{PLATFORMS[n]['title']} accepts at most {limit} kbps: lower bitrate_kbps "
+                                f"(now {s['bitrate_kbps']})")
+        if len(online) > 1:
+            warnings.append(f"{len(online)} streaming platforms need about "
+                            f"{len(online) * (s['bitrate_kbps'] + 128) / 1000:.1f} Mbit/s of upload together")
+        st["warnings"] = warnings
         return st
 
     # ------------------------------------------------------------------ status
@@ -190,13 +248,21 @@ class Publisher(Plugin):
         dests = []
         if s["local_enabled"]:
             dests.append(("local", s["local_url"]))
-        if s["youtube_enabled"]:
-            key = self.ctx.secrets.get("youtube_key")
+        for name, p in PLATFORMS.items():
+            if not s[f"{name}_enabled"]:
+                continue
+            key = self.ctx.secrets.get(f"{name}_key")
             if not key:
-                raise ValueError("YouTube is enabled but no stream key is set")
-            dests.append(("youtube", s["youtube_url"].rstrip("/") + "/" + key))
+                raise ValueError(f"{p['title']} is enabled but no stream key is set ({p['where']})")
+            dests.append((name, s[f"{name}_url"].rstrip("/") + "/" + key))
+        if s["custom_enabled"]:
+            url = s["custom_url"]
+            if not url:
+                raise ValueError("Custom RTMP / SRT is enabled but has no server URL")
+            key = self.ctx.secrets.get("custom_key")
+            dests.append(("custom", url.rstrip("/") + "/" + key if key else url))
         if not dests:
-            raise ValueError("no destination enabled (enable the media server and/or YouTube)")
+            raise ValueError("no destination enabled (enable the media server and/or a streaming platform)")
         result = []
         for name, url in dests:
             sch = scheme(url)
@@ -220,7 +286,7 @@ class Publisher(Plugin):
             # video: raw BGR frames from the publisher thread, constant frame rate
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0",
             # audio: silence (YouTube requires an audio track)
-            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
             "-map", "0:v", "-map", "1:a",
             "-c:v", "libx264", "-preset", s["preset"], "-tune", "zerolatency", "-pix_fmt", "yuv420p",
             "-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{2 * kbps}k",
@@ -280,11 +346,11 @@ class Publisher(Plugin):
         fps = int(s["fps"])
         names = [n for n, _, _ in dests]
         with self.lock:
-            self._status["outputs"] = {n: {"url": mask_url(u) if n == "youtube" else u, "state": "starting", "error": None}
+            self._status["outputs"] = {n: {"url": mask_url(u) if n != "local" else u, "state": "starting", "error": None}
                                        for n, u, _ in dests}
             self._status["frames_sent"] = 0
         self._set_state("starting")
-        self.ctx.log(f"starting: {', '.join(n + ' ' + (mask_url(u) if n == 'youtube' else u) for n, u, _ in dests)}")
+        self.ctx.log(f"starting: {', '.join(n + ' ' + (mask_url(u) if n != 'local' else u) for n, u, _ in dests)}")
 
         self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         stderr_lines = deque(maxlen=30)

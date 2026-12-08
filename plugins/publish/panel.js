@@ -5,7 +5,8 @@ campi.registerPanel("publish", {
         const esc = campi.escapeHtml;
         const st = info.status || {};
         let html = "";
-        for (const [name, o] of Object.entries(st.outputs || {})) {
+        // destination states (only while running: after a stop they'd be stale)
+        for (const [name, o] of Object.entries(st.state === "stopped" ? {} : (st.outputs || {}))) {
             const c = o.state === "ok" ? "ok" : (o.state === "failed" ? "bad" : "wait");
             html += `<div class="plugin-state">&nbsp;&nbsp;${esc(name)}: <span class="${c}">${esc(o.state)}</span>` +
                     `${o.error ? " (" + esc(o.error) + ")" : ""}</div>`;
