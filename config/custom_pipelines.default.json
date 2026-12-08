@@ -1,4 +1,5 @@
 {
     "ALL_CAM_PIPELINE": "camera.pipelines.allCam.ALL_CAM_PIPELINE",
-    "RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE"
+    "RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE",
+    "YOLO_PIPELINE": "camera.pipelines.yolo.YOLO_PIPELINE"
 }

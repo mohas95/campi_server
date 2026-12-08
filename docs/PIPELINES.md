@@ -6,7 +6,8 @@ What the server does for every pipeline:
 
 - runs it in a background thread, and reconnects automatically if the camera crashes or is unplugged;
 - serves each image output as a stream: `/streams/<name>/frame` (PNG, raw, JPEG, NumPy) and `/streams/<name>/video` (MJPEG);
-- returns synchronised outputs together through `/capture` (npz or zip, with metadata and calibration);
+- returns synchronised outputs (images and data) together through `/capture` (npz or zip, with metadata and calibration);
+- streams every synchronised set live through `/groups/<group>/live`, e.g. each frame with its own detections;
 - serves non-image outputs as JSON through `/data`;
 - shows your settings in the web page and accepts them through `/configure` and `/pipeline/params`, with validation, profiles, live changes and rollback;
 - saves the configuration and restores it after a restart.
@@ -104,7 +105,7 @@ curl -X POST http://campi.local:5000/configure -H 'Content-Type: application/jso
 ```
 
 What follows from this:
-- `build_fn` runs **every time** the pipeline starts: on Configure, on every settings change that isn't live, after every reconnect, and once at discovery. Keep it free of side effects that matter beyond the pipeline.
+- `build_fn` runs **every time** the pipeline starts: on Configure, on every settings change that isn't live, and after every reconnect. It also runs once at discovery, **unless `outputs` is a fixed dict**: then the stream names are known without building. Use a fixed dict when you can, especially when building is slow (e.g. a network downloading its model). Keep `build_fn` free of side effects that matter beyond the pipeline.
 - `runtime_transform_fn` runs in a **tight loop**, roughly every millisecond when there's nothing to read. It must return quickly, and return `None` when there's nothing new.
 - If the transform raises an exception, the server treats it as a device failure and reconnects. Raise only when the device is really broken.
 
@@ -119,7 +120,8 @@ PipelineDefinition(
     build_fn=...,                # creates nodes on the device
     runtime_transform_fn=...,    # turns device output into frames / data
     outputs=...,                 # describes each image stream
-    sync_groups={...},           # streams captured at the same moment
+    sync_groups={...},           # outputs (images and/or data) from the same moment
+    data_outputs={...},          # optional description of non-image outputs
     params={...},                # settings
     profiles={...},              # named presets of settings
     default_profile=None,        # profile applied when none is given
@@ -181,10 +183,19 @@ The stream names in `outputs` are what clients ask for, so every name in `img_ou
 ### 3.4 `sync_groups`: outputs from the same moment
 
 ```python
-sync_groups={"rgbd": ["rgb", "depth"]}
+sync_groups={"rgbd": ["rgb", "depth"]}            # two images
+sync_groups={"det": ["rgb", "detections"]}        # an image and a data output
 ```
 
-`/capture?streams=rgb,depth` then returns the two frames **from the same transform call**, marked `"synchronized": true`, and a client calling `/capture` without `streams` gets the first group. For this to mean anything, the group's frames must really be from one moment. Use a `dai.node.Sync` and return the frames of one message group in one call:
+Members can be image streams (`img_out`) **and data outputs** (`data`). A group's members returned in the **same transform call** form one *matched set*:
+
+- `/capture?streams=rgb,detections` returns the frame plus the detections of that exact frame (`"synchronized": true`). Images go in the file, data in `metadata["data"]`. A client calling `/capture` without `streams` gets the first group.
+- `/groups/<group>/live` streams every matched set as it happens: a JSON part (`seq`, `time`, `data`, image names), then one part per image. `test/live_client.py` reads it.
+- `/groups` lists each group's members, split into images and data, and its current rate.
+
+A set only exists when **all** members arrive in the same call. If your detector runs slower than the camera, return frames on every call, and the frame plus its `detections` together on the calls where the detector produced a result. The live stream then runs at the detector's rate, while `/streams/rgb/video` keeps the full camera rate. **Return the data key even when it's empty** (`"detections": []`), otherwise a frame with nothing detected doesn't form a set.
+
+For this to mean anything, the group's members must really be from one moment. Use a `dai.node.Sync` (or a detection network's passthrough output, which is exactly the frame it analysed) and return one message group per call:
 
 ```python
 sync = pipeline.create(dai.node.Sync)
@@ -197,7 +208,16 @@ group = queues["sync"].tryGet()          # a MessageGroup
 rgb, depth = group["rgb"], group["depth"]
 ```
 
-If a group's streams arrive in separate calls, `/capture` falls back to the latest frame of each and says `"synchronized": false`.
+If a group's members arrive in separate calls, `/capture` falls back to the latest value of each and says `"synchronized": false`.
+
+### 3.4b `data_outputs`: describe non-image outputs (optional)
+
+```python
+data_outputs={"detections": {"description": "objects found by the network",
+                             "format": "list of {label, confidence, box: [xmin, ymin, xmax, ymax] normalised 0..1}"}}
+```
+
+Shown in `/streams` (`data_outputs`) and `/pipelines`, so clients know what they'll receive. It can also be a function `(output_queues[, params])`. Data members of sync groups are listed even without a description. Lists of dicts with a normalised `box` (like depthai's `ImgDetection`) are drawn by `test/live_client.py --show`.
 
 ### 3.5 `params` and `profiles`: settings
 
@@ -371,6 +391,8 @@ curl -X POST http://campi.local:5000/pipeline/params -H 'Content-Type: applicati
 
 Note how `outputs` is a function here: it reports the size the pipeline *actually* used, which may be smaller than requested if the sensor couldn't produce it.
 
+For a detector whose results must stay matched to their frames, read `camera/pipelines/yolo.py`. It pairs the network's passthrough frames with its detections by sequence number, returns `"detections": []` when nothing is found, and declares `sync_groups={"det": ["rgb", "detections"]}`.
+
 For a complete, larger example, read `camera/pipelines/rgbd.py`. It aligns depth to colour, syncs both, branches on RVC2/RVC4, uses profiles, and has a live display range that `outputs(output_queues, params)` picks up.
 
 ---
@@ -415,7 +437,8 @@ If `build_fn` raises during Configure, the error is returned to the web page or 
 | Built-in pipelines disappeared | Your `config/custom_pipelines.json` doesn't list them; it replaces the default list |
 | Pipeline listed with no streams in `/devices` | `build_fn` failed at discovery; check the `Could not inspect pipeline` log line |
 | `No available sensor config available for requested output configurations` | An output size or fps the sensor can't produce; use `fit_to_sensor` and check `fps` limits |
-| `/capture` says `"synchronized": false` | The group's frames came from different transform calls; use a `Sync` node |
+| `/capture` says `"synchronized": false` | The group's members came from different transform calls; use a `Sync` node |
+| Live group stream stalls when nothing is detected | The data key is missing on those calls; return it empty (`[]`) |
 | Camera reconnects in a loop | The transform raises every call; check the `pipeline error` lines in the log |
 | `400 unknown parameter` | The setting isn't declared in `params`, or the name is misspelled |
 | A setting change does nothing | It's in `params`, but `build_fn` doesn't use the argument (or it's marked `live` but only `outputs` reads it) |
@@ -425,5 +448,7 @@ If `build_fn` raises during Configure, the error is returned to the web page or 
 - `camera/pipeline_definition.py`: the `PipelineDefinition` class, parameter types and validation.
 - `camera/pipelines/allCam.py`: one stream per camera module, with a dynamic `outputs` function.
 - `camera/pipelines/rgbd.py`: RGB + aligned depth, sync, profiles, live settings.
+- `camera/pipelines/yolo.py`: on-camera detection network; frames paired with their detections (a data member of a sync group), `data_outputs`, `[]` when nothing is found.
 - `camera/pipelines/sensor_utils.py`: `fit_to_sensor`.
-- `test/capture_client.py`: client example.
+- `test/capture_client.py`: capture client example.
+- `test/live_client.py`: live sync-group client example (frames with their own data).

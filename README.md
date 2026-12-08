@@ -24,6 +24,7 @@ Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw N
 - Create custom pipelines for depthai cameras  
 - General data API: any stream as PNG/raw/JPEG/NumPy, synchronised multi-stream captures (`/capture`), calibration and data outputs
 - RGB + depth pipeline for OAK stereo cameras: colour plus aligned depth in millimetres
+- YOLO object detection pipeline (COCO) running on the OAK, with each frame's detections available live and in captures
 - Works with **browsers**, **Python clients**, or custom UIs  
 
 ---
@@ -284,7 +285,9 @@ General endpoints that work the same for every camera and pipeline. They describ
 | `GET /streams/<name>/video` | Live MJPEG stream of one stream |
 | `GET /pipelines`, `GET /pipelines/<name>` | Available DepthAI pipelines with their settings and profiles |
 | `GET`/`POST /pipeline/params` | The running pipeline's settings; change them (see [Pipeline settings](#pipeline-settings)) |
-| `GET /capture?streams=a,b&format=npz\|zip` | Several streams from the same moment, plus metadata, in one file |
+| `GET /capture?streams=a,b&format=npz\|zip` | Several outputs (image streams and/or data) from the same moment, plus metadata, in one file |
+| `GET /groups` | Sync groups of the running pipeline: members (images / data), rate |
+| `GET /groups/<group>/live?format=jpg\|png\|raw` | Live stream of matched sets: each frame together with its own data (e.g. detections) |
 | `GET /calibration` | Lens calibration per stream (intrinsics at the stream's resolution, distortion, stereo baseline); `404` for cameras without calibration |
 | `GET /data`, `GET /data/<name>` | Latest non-image outputs as JSON: `{"value": ..., "time": unix seconds}` |
 
@@ -313,6 +316,7 @@ curl -o cap.npz "http://campi.local:5000/capture?streams=rgb,depth"
 curl -o cap.zip "http://campi.local:5000/capture?streams=rgb,depth&format=zip"
 ```
 - Without `streams`: the pipeline's first sync group (`rgb,depth` for `rgbd`), or the default stream (a webcam's `image`).
+- `streams` can name data outputs too (e.g. `?streams=rgb,detections`). Their values from the same moment go in `metadata["data"]`.
 - `synchronized: true` means all frames come from one moment, because the streams belong to one sync group (or there is only one stream). Streams from different groups are returned with `synchronized: false` and their own timestamps. The `X-Synchronized` header says the same.
 - **npz**: one array per stream plus `metadata`, a JSON string. Load without pickle:
   ```python
@@ -323,6 +327,14 @@ curl -o cap.zip "http://campi.local:5000/capture?streams=rgb,depth&format=zip"
 - **zip**: `<stream>.png` per stream (16-bit PNG for depth; read with `cv2.IMREAD_UNCHANGED`) plus `metadata.json`.
 - Metadata: `capture_time`, `capture_seq`, `synchronized`, `sync_group`, `camera` (type, device, pipeline), per-stream metadata with `shape`, `dtype`, `timestamp` and `device_timestamp`, and `calibration`.
 - `503` while the camera is reconnecting or has no current frame. Retry after a short delay, and don't record anything without a `200`.
+
+### `/groups/<group>/live`
+
+A continuous `multipart/mixed` stream (boundary `campi-set`), one *matched set* at a time, at the group's rate (e.g. the detector's rate). Each set is:
+1. a JSON part (`X-Part: set`): `{"group", "seq", "time", "device_timestamps", "data": {...}, "images": [...]}`;
+2. one part per image (`X-Part: image`, `X-Stream`, `X-Seq`), as JPEG (default), PNG or raw (`?format=`; PNG and raw keep 16-bit depth).
+
+Every part has a `Content-Length`. While the camera reconnects, a JSON status part (`X-Part: status`) is sent once a second and sets resume on the same connection. Each viewer holds one server thread, like video. `python test/live_client.py --show` displays the sets with detections drawn.
 
 `test/capture_client.py` is a complete example: it lists streams, captures with retries, saves PNGs and metadata, and prints the depth and intrinsics.
 
@@ -348,6 +360,23 @@ For OAK cameras with a stereo pair (OAK-D, OAK-D Pro). Select pipeline `rgbd` in
 
 - **Settings:** `rgb_size` (640x480 / 1280x960), `fps` (1–30), `mono_resolution` (400p / 800p), `extended_disparity`, `subpixel`, `left_right_check`, `ir_projector` (0–1, off by default; the OAK-D Pro's IR dot pattern helps depth on plain surfaces), `depth_display_min_mm` / `depth_display_max_mm` (live). See `GET /pipelines/rgbd` for limits and descriptions.
 - It's listed in `config/custom_pipelines.default.json`. **If you have your own `config/custom_pipelines.json`, add** `"RGBD_PIPELINE": "camera.pipelines.rgbd.RGBD_PIPELINE"` to it, since that file replaces the default list.
+
+## YOLO detection pipeline (`yolo coco`)
+
+General-purpose object detection (the 80 COCO classes: person, car, cup, …) running **on the OAK** itself, following Luxonis' DepthAI v3 detection-network example. Select pipeline `yolo coco` in the web page; stream `annotated` shows the boxes.
+
+| Output | Content |
+|---|---|
+| `rgb` (stream) | The exact frame the network analysed (the network's input size, e.g. 512×288) |
+| `annotated` (stream) | `rgb` with the detections drawn, for viewing |
+| `detections` (data) | `[{"label": "person", "label_id": 0, "confidence": 0.91, "box": [xmin, ymin, xmax, ymax]}, …]`, box normalised 0..1; `[]` when nothing is found |
+
+- Sync group `det` = `rgb` + `detections`: each frame with its own detections.
+  - `curl -o det.npz "http://campi.local:5000/capture?streams=rgb,detections"`: frame plus `metadata["data"]["detections"]`.
+  - `python test/live_client.py --group det --show`: live, boxes drawn by the client.
+- **The model is downloaded from the Luxonis model zoo the first time the pipeline starts**, so the Pi needs internet once. It's cached afterwards. Without internet on that first start, Configure fails with the download error and the previous camera is restored.
+- Settings: `model` (`yolov6-nano`), `fps` (1–30, default 10), `confidence_threshold` (0.05–0.95, default 0.5).
+- Frames and detections are paired by sequence number on the host. The live set rate equals the network's rate.
 
 ## Pipeline settings
 

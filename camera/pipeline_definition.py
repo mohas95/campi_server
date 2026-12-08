@@ -28,8 +28,15 @@ class PipelineDefinition:
         kind, dtype, channels, width, height, units, range, calibration, aligned_to,
         undistorted, description.
 
-    sync_groups: {group: [stream, ...]}
-        Streams captured at the same moment, returned together by /capture.
+    sync_groups: {group: [member, ...]}
+        Outputs captured at the same moment: image streams and/or data names. Every member
+        must be returned in the same transform call (img_out for images, data for data;
+        return the data key even when empty, e.g. "detections": []). /capture returns them
+        together, and /groups/<group>/live streams each matched set as it happens.
+
+    data_outputs: {name: metadata}, or a function(output_queues[, params]) -> {name: metadata}
+        Optional description of non-image outputs (shown in /streams), e.g.
+        {"detections": {"description": "...", "format": "list of {label, confidence, box}"}}.
 
     params: {name: spec}
         Settings users can change (web page, /configure "params", POST /pipeline/params).
@@ -55,6 +62,7 @@ class PipelineDefinition:
     default_transform_params: dict = field(default_factory=dict)
     outputs: Union[dict, Callable, None] = None
     sync_groups: dict = field(default_factory=dict)
+    data_outputs: Union[dict, Callable, None] = None
     params: dict = field(default_factory=dict)
     profiles: dict = field(default_factory=dict)
     default_profile: Union[str, None] = None
@@ -85,6 +93,25 @@ class PipelineDefinition:
         legacy = self.output_meta_fn(output_queues=output_queues) if self.output_meta_fn else {}
         return {name: {} for name in (legacy or {}).get("img_streams", [])}
 
+    def get_data_outputs(self, output_queues, params=None):
+        """{data name: metadata}: declared data outputs plus data members of sync groups."""
+        result = {}
+        if callable(self.data_outputs):
+            fn = self.data_outputs
+            try:
+                n_args = len(inspect.signature(fn).parameters)
+            except (TypeError, ValueError):
+                n_args = 1
+            result = dict((fn(output_queues, params) if n_args >= 2 else fn(output_queues)) or {})
+        elif self.data_outputs:
+            result = {name: dict(meta) for name, meta in self.data_outputs.items()}
+        image_streams = set(self.get_outputs(output_queues, params))
+        for members in (self.sync_groups or {}).values():
+            for m in members:
+                if m not in image_streams:
+                    result.setdefault(m, {})
+        return result
+
     def get_output_meta(self, output_queues):
         """Legacy summary {"img_streams": [...], "data_streams": [...]}."""
         if self.output_meta_fn and not self.outputs:
@@ -100,6 +127,8 @@ class PipelineDefinition:
                 "param_order": list(self.params),
                 "profiles": {n: dict(p) for n, p in self.profiles.items()},
                 "default_profile": self.default_profile,
+                "data_outputs": ({n: dict(m) for n, m in self.data_outputs.items()}
+                                 if isinstance(self.data_outputs, dict) else None),
                 "sync_groups": {g: list(m) for g, m in self.sync_groups.items()}}
 
     def param_defaults(self):

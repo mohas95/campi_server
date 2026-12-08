@@ -1,6 +1,7 @@
 import depthai as dai
 import threading
 import time
+from collections import deque
 import cv2
 
 from camera.pipelines.allCam import ALL_CAM_PIPELINE
@@ -39,7 +40,11 @@ class DepthAICamera(HealthMixin):
         self.frame_time = {}                # stream name -> time.time() the frame arrived
         self._jpg_cache = {}                # stream name -> (seq, jpeg bytes)
         self.frame_device_ts = {}           # stream name -> device timestamp (s), if the pipeline gives one
-        self.latest_groups = {}             # sync group -> {"seq", "time", "frames", "device_timestamps"}
+        self.latest_groups = {}             # sync group -> {"seq", "time", "frames", "data", "device_timestamps"}
+        self.group_seq = {}                 # sync group -> number of matched sets so far
+        self._group_times = {}              # sync group -> recent set times (for the rate)
+        self._group_jpg_cache = {}          # (group, stream) -> (group seq, jpeg bytes)
+        self._data_outputs = {}             # data name -> metadata
         self.data_time = {}                 # data name -> time.time() it arrived
         self._device_details = {}           # read once per open, so get_config never touches a dead device
         self._outputs = {}                  # stream -> metadata, from the pipeline definition
@@ -139,6 +144,9 @@ class DepthAICamera(HealthMixin):
             self.frame_device_ts = {}
             self.latest_groups = {}
             self.data_time = {}
+            self.group_seq = {}
+            self._group_times = {}
+            self._group_jpg_cache = {}
         self._health_init()
         self.stop_event.clear()
 
@@ -161,6 +169,7 @@ class DepthAICamera(HealthMixin):
                 self.pipeline.start()
                 details = self._read_device_details()
                 outputs = self.pipeline_builder.get_outputs(self.queues, self.params)
+                data_outputs = self.pipeline_builder.get_data_outputs(self.queues, self.params)
                 try:
                     calibration = self.device.readCalibration()
                 except Exception as e:
@@ -172,6 +181,7 @@ class DepthAICamera(HealthMixin):
         with self.lock:
             self._device_details = details
             self._outputs = outputs
+            self._data_outputs = data_outputs
             self._stream_list = list(outputs)
             self._calibration = calibration
             self._health_opened()
@@ -243,22 +253,30 @@ class DepthAICamera(HealthMixin):
                     self.latest_data.update(data)
                     for name in data:
                         self.data_time[name] = now
+                device_ts = (out or {}).get("timestamps", {}) or {}
                 if frames:
-                    device_ts = out.get("timestamps", {}) or {}
                     self.latest_frames.update(frames)
                     for name in frames:
                         self.frame_seq[name] = self.frame_seq.get(name, 0) + 1
                         self.frame_time[name] = now
                         if name in device_ts:
                             self.frame_device_ts[name] = device_ts[name]
-                    # streams of a sync group that arrived together form one capture
+                if frames or data:
+                    # members of a sync group (images and/or data) that arrived in this same
+                    # call form one matched set
                     for group, members in (self.pipeline_builder.sync_groups or {}).items():
-                        if members and all(m in frames for m in members):
+                        if members and all(m in frames or m in data for m in members):
+                            seq = self.group_seq.get(group, 0) + 1
+                            self.group_seq[group] = seq
+                            self._group_times.setdefault(group, deque(maxlen=20)).append(now)
                             self.latest_groups[group] = {
-                                "seq": self.frame_seq[members[0]], "time": now,
-                                "frames": {m: frames[m] for m in members},
-                                "device_timestamps": {m: device_ts.get(m) for m in members}}
+                                "seq": seq, "time": now,
+                                "frames": {m: frames[m] for m in members if m in frames},
+                                "data": {m: data[m] for m in members if m in data and m not in frames},
+                                "device_timestamps": {m: device_ts.get(m) for m in members if m in frames}}
+                if frames:
                     self._health_frame()
+                if frames or data:
                     self.new_frame.notify_all()
                 timed_out = not frames and self._health_timed_out()
 
@@ -279,6 +297,7 @@ class DepthAICamera(HealthMixin):
             self.latest_groups = {}
             self.latest_data = {}
             self.data_time = {}
+            self._group_jpg_cache = {}
             self.new_frame.notify_all()          # waiting streams re-check (and see the status)
         self._close()
         return self.stop_event.wait(delay)
@@ -371,30 +390,107 @@ class DepthAICamera(HealthMixin):
 
     def get_capture(self, streams):
         """
-        Frames of several streams for one capture. If all requested streams belong to one sync
-        group, they come from the same moment (synchronized=True). Otherwise each stream's
-        latest frame is used (synchronized=False). Returns (capture, None) or (None, reason).
+        One capture of several outputs (image streams and/or data names). If all requested
+        outputs belong to one sync group, they come from the same moment (synchronized=True).
+        Otherwise each image stream's latest frame and each data name's latest value is used
+        (synchronized=False). Returns (capture, None) or (None, reason).
+        capture = {"frames": {stream: array}, "data": {name: value}, "timestamps": {...},
+                   "device_timestamps": {...}, "synchronized": bool, "group": name|None, "seq": n}
         """
         with self.lock:
             if self.status != STATUS_OK:
                 return None, f"camera {self.status}"
+            images = [s for s in streams if s in self._outputs]
+            data_names = [s for s in streams if s not in self._outputs]
             now = time.time()
             for group, members in (self.pipeline_builder.sync_groups or {}).items():
                 g = self.latest_groups.get(group)
                 if set(streams) <= set(members) and g and now - g["time"] <= FRAME_TIMEOUT:
-                    return {"frames": {s: g["frames"][s].copy() for s in streams},
+                    return {"frames": {s: g["frames"][s].copy() for s in images},
+                            "data": {s: g["data"].get(s) for s in data_names},
                             "timestamps": {s: g["time"] for s in streams},
-                            "device_timestamps": {s: g["device_timestamps"].get(s) for s in streams},
+                            "device_timestamps": {s: g["device_timestamps"].get(s) for s in images},
                             "synchronized": True, "group": group, "seq": g["seq"]}, None
 
-            missing = [s for s in streams if s not in self.latest_frames or not self._fresh(s)]
+            missing = [s for s in images if s not in self.latest_frames or not self._fresh(s)]
+            missing += [s for s in data_names if s not in self.latest_data]
             if missing:
-                return None, f"no current frame for {', '.join(missing)}"
-            return {"frames": {s: self.latest_frames[s].copy() for s in streams},
-                    "timestamps": {s: self.frame_time[s] for s in streams},
-                    "device_timestamps": {s: self.frame_device_ts.get(s) for s in streams},
+                return None, f"no current value for {', '.join(missing)}"
+            return {"frames": {s: self.latest_frames[s].copy() for s in images},
+                    "data": {s: self.latest_data[s] for s in data_names},
+                    "timestamps": {**{s: self.frame_time[s] for s in images},
+                                   **{s: self.data_time.get(s) for s in data_names}},
+                    "device_timestamps": {s: self.frame_device_ts.get(s) for s in images},
                     "synchronized": len(streams) == 1, "group": None,
-                    "seq": max(self.frame_seq.get(s, 0) for s in streams)}, None
+                    "seq": max([self.frame_seq.get(s, 0) for s in images] or [0])}, None
+
+    # ------------------------------------------------------------------ sync groups (live)
+    def data_outputs(self):
+        with self.lock:
+            return {name: dict(meta) for name, meta in self._data_outputs.items()}
+
+    def output_names(self):
+        """Every name /capture and groups accept: image streams and data outputs."""
+        with self.lock:
+            return list(self._outputs) + [n for n in self._data_outputs if n not in self._outputs]
+
+    def group_info(self):
+        """{group: {"members", "images", "data", "rate_hz", "seq"}}"""
+        groups = self.sync_groups()
+        with self.lock:
+            info = {}
+            for group, members in groups.items():
+                times = list(self._group_times.get(group, ()))
+                rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else None
+                info[group] = {"members": members,
+                               "images": [m for m in members if m in self._outputs],
+                               "data": [m for m in members if m not in self._outputs],
+                               "rate_hz": round(rate, 2) if rate else None,
+                               "seq": self.group_seq.get(group, 0)}
+            return info
+
+    def wait_new_group(self, group, last_seq=0, timeout=1.0):
+        """Block until `group` has a matched set newer than last_seq. Returns its sequence
+        number, or None on timeout / when the camera is stopped or failed."""
+        with self.lock:
+            ready = lambda: (self.stop_event.is_set() or
+                             (group in self.latest_groups and self.latest_groups[group]["seq"] > last_seq))
+            self.new_frame.wait_for(ready, timeout)
+            g = self.latest_groups.get(group)
+            if self.stop_event.is_set() or g is None or g["seq"] <= last_seq:
+                return None
+            return g["seq"]
+
+    def get_group(self, group):
+        """Latest matched set of `group` (frames are shared, not copied: don't modify them)."""
+        with self.lock:
+            g = self.latest_groups.get(group)
+            if g is None or self.status != STATUS_OK:
+                return None
+            return {"seq": g["seq"], "time": g["time"], "frames": dict(g["frames"]),
+                    "data": dict(g["data"]), "device_timestamps": dict(g["device_timestamps"])}
+
+    def get_group_jpg(self, group, stream, seq, frame, display_range=None):
+        """JPEG of one image of a matched set, encoded once per set for all viewers."""
+        with self.lock:
+            meta = dict(self._outputs.get(stream, {}))
+        if display_range is not None:
+            meta["range"] = None if display_range == "auto" else list(display_range)
+            ok, buf = cv2.imencode('.jpg', to_display(frame, meta), [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+            return buf.tobytes() if ok else None
+        key = (group, stream)
+        with self._encode_lock:
+            with self.lock:
+                cached_seq, cached = self._group_jpg_cache.get(key, (None, None))
+            if cached_seq == seq:
+                return cached
+            ok, buf = cv2.imencode('.jpg', to_display(frame, meta), [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+            if not ok:
+                return None
+            jpg = buf.tobytes()
+            with self.lock:
+                self._group_jpg_cache[key] = (seq, jpg)
+            return jpg
 
     def get_data(self):
         """Latest non-image outputs: {name: {"value": ..., "time": unix seconds}}."""

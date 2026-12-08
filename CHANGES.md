@@ -2,6 +2,38 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (11) — YOLO pipeline
+
+### Added
+- **`yolo coco` pipeline** (`camera/pipelines/yolo.py`): COCO object detection running on the OAK. It follows Luxonis' DepthAI v3 detection-network example (`DetectionNetwork.build(camera, NNModelDescription("yolov6-nano"), fps)`, `passthrough` and `out` queues, `getClasses()`).
+  - Streams `rgb` (the exact frame analysed) and `annotated` (boxes drawn).
+  - Data `detections` (label, label_id, confidence, normalised box; `[]` when nothing is found).
+  - Sync group `det` = rgb + detections, paired by sequence number.
+  - Settings `model`, `fps`, `confidence_threshold`.
+  - Listed in `config/custom_pipelines.default.json`.
+  - The model is downloaded from the Luxonis model zoo on first start (internet needed once).
+
+### Changed
+- Discovery (`/devices`) no longer builds pipelines whose `outputs` is a fixed dict: their stream names are known without opening the device. This avoids slow builds (e.g. a model download) when the web page loads.
+
+## 2026-12-07 (10) — data in sync groups, live matched sets
+
+### Added
+- **Sync groups can include data outputs**, e.g. `sync_groups={"det": ["rgb", "detections"]}`. Members returned in the same transform call form one *matched set*: a frame together with the data computed from that frame.
+- **`/capture` accepts data names** (`?streams=rgb,detections`). Data values from the same moment go in `metadata["data"]`, and images in the file as before. A data-only capture is just the metadata.
+- **`GET /groups`**: each group's members (images / data), measured rate and set count.
+- **`GET /groups/<group>/live`**: live `multipart/mixed` stream of matched sets. Per set:
+  - a JSON part with `seq`, times and data;
+  - then one part per image (`?format=jpg|png|raw`, `?range=` for depth).
+
+  Every part carries a `Content-Length`. Encodes are shared between viewers, and the stream survives reconnects (status parts, then sets resume on the same connection).
+- `PipelineDefinition.data_outputs`: optional description of non-image outputs, shown in `/streams` and `/pipelines`.
+- `test/live_client.py`: reads the live stream, prints each set, and `--show` displays it with detections drawn (lists of `{box, label, confidence}` with normalised boxes).
+- `docs/PIPELINES.md`: data members in sync groups, `data_outputs`, and the "return the data key even when empty" rule.
+
+### Unchanged
+- Image-only sync groups, `/data`, video, webcams (no groups: `/groups` is `{}`), and all existing pipelines.
+
 ## 2026-12-07 (9) — pipeline guide
 
 ### Added

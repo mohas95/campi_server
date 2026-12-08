@@ -41,10 +41,22 @@ def get_pipelineinfo(dev_id, refresh=False):
 
     pipeline_info={}
 
+    # pipelines that declare a fixed set of streams don't need to be built to know them
+    # (building can be slow, e.g. a neural network downloading its model)
+    needs_build = {}
+    for pipeline_name, pipeline_builder in AVAILABLE_PIPELINES.items():
+        if isinstance(pipeline_builder.outputs, dict) and pipeline_builder.outputs:
+            pipeline_info[pipeline_name] = list(pipeline_builder.outputs)
+        else:
+            needs_build[pipeline_name] = pipeline_builder
+    if not needs_build:
+        _PIPELINE_INFO_CACHE[dev_id] = pipeline_info
+        return pipeline_info
+
     with dai.Device(dai.DeviceInfo(dev_id)) as device:
         # each pipeline is built into its own dai.Pipeline: two pipelines that use the same
         # camera socket would conflict if built into one
-        for pipeline_name, pipeline_builder in AVAILABLE_PIPELINES.items():
+        for pipeline_name, pipeline_builder in needs_build.items():
             try:
                 pipeline = dai.Pipeline(device)
                 output_queues = pipeline_builder.build(pipeline, device)

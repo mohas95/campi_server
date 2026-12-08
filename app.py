@@ -339,6 +339,18 @@ def lookup_stream(cam, name, active):
     return resolved, outputs[resolved], None
 
 
+def lookup_output(cam, name, active):
+    """Like lookup_stream, but also accepts data output names (for /capture). Returns
+    (resolved name, None) or (None, error response)."""
+    if name not in (None, "default") and name in cam.output_names() and name not in cam.outputs():
+        return name, None
+    stream, _, error = lookup_stream(cam, name, active)
+    if error:
+        return None, (jsonify({"error": f"unknown stream or data output '{name}'",
+                               "available": cam.output_names() + ["default"]}), 404)
+    return stream, None
+
+
 def camera_unavailable(cam, reason=None):
     health = cam.health()
     msg = reason or f"camera {health['status']}"
@@ -377,6 +389,7 @@ def streams():
     return jsonify({"camera": camera_info(cam),
                     "default_stream": resolve_stream(cam, "default", active),
                     "streams": cam.outputs(),
+                    "data_outputs": cam.data_outputs(),
                     "sync_groups": cam.sync_groups(),
                     "health": cam.health()})
 
@@ -463,11 +476,13 @@ def calibration():
 @app.route("/capture")
 def capture():
     """
-    Several streams from the same moment, with metadata, in one file.
-      ?streams=rgb,depth   (default: the first sync group, or the default stream)
-      ?format=npz|zip      (default npz)
-    npz: one array per stream + "metadata" (a JSON string).
-    zip: <stream>.png per stream (16-bit PNG for uint16) + metadata.json.
+    Several outputs from the same moment, with metadata, in one file.
+      ?streams=rgb,depth,detections   image streams and/or data outputs
+                                      (default: the first sync group, or the default stream)
+      ?format=npz|zip                 (default npz)
+    npz: one array per image stream + "metadata" (a JSON string).
+    zip: <stream>.png per image stream (16-bit PNG for uint16) + metadata.json.
+    Data outputs are in metadata["data"].
     """
     fmt = request.args.get("format", "npz").lower()
     if fmt not in CAPTURE_FORMATS:
@@ -482,18 +497,20 @@ def capture():
         requested = list(next(iter(groups.values()))) if groups else ["default"]
     names = []
     for name in requested:
-        stream, _, error = lookup_stream(cam, name, active)
+        resolved, error = lookup_output(cam, name, active)
         if error:
             return error
-        if stream not in names:
-            names.append(stream)
+        if resolved not in names:
+            names.append(resolved)
 
     cap, reason = cam.get_capture(names)
     if cap is None:
         return camera_unavailable(cam, reason if cam.health()["status"] == "ok" else None)
 
     outputs = cam.outputs()
-    capture_time = max(cap["timestamps"].values())
+    image_names = [s for s in names if s in cap["frames"]]
+    data_names = [s for s in names if s in cap.get("data", {})]
+    capture_time = max(t for t in cap["timestamps"].values() if t is not None)
     metadata = {
         "capture_time": capture_time,
         "capture_seq": cap["seq"],
@@ -505,7 +522,8 @@ def capture():
                         "dtype": str(cap["frames"][s].dtype),
                         "timestamp": cap["timestamps"][s],
                         "device_timestamp": cap["device_timestamps"].get(s)}
-                    for s in names},
+                    for s in image_names},
+        "data": {s: cap["data"][s] for s in data_names},
         "calibration": cam.get_calibration(),
     }
 
@@ -517,7 +535,7 @@ def capture():
         else:
             bio = io.BytesIO()
             with zipfile.ZipFile(bio, "w") as zf:
-                for s in names:
+                for s in image_names:
                     ok, buf = cv2.imencode(".png", cap["frames"][s])
                     if not ok:
                         raise RuntimeError(f"PNG encoding failed for {s}")
@@ -533,6 +551,123 @@ def capture():
     resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
     resp.headers["X-Synchronized"] = "true" if cap["synchronized"] else "false"
     return resp
+
+
+LIVE_BOUNDARY = "campi-set"
+
+
+def _part(headers, body):
+    """One part of a multipart/mixed response, with Content-Length so clients can read the
+    body without scanning for the boundary."""
+    head = "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+    return (f"--{LIVE_BOUNDARY}\r\n{head}Content-Length: {len(body)}\r\n\r\n").encode() + body + b"\r\n"
+
+
+def generate_group_sets(cam, group, image_format, display_range):
+    """
+    Live stream of a sync group: for every matched set, one JSON part (seq, times, data, the
+    images that follow) and then one part per image. While the camera reconnects, a JSON
+    status part is sent once per timeout (keeps the connection open, detects viewers that left).
+    Ends when the camera is reconfigured, fails permanently, or a healthy camera produces no
+    set for STREAM_MAX_IDLE seconds.
+    """
+    last_seq = 0
+    last_set_time = time.monotonic()
+    try:
+        while True:
+            with camera_lock:
+                if selected_camera is not cam:
+                    return
+            seq = cam.wait_new_group(group, last_seq, timeout=STREAM_WAIT_TIMEOUT)
+            if seq is None:
+                health = cam.health()
+                if health["status"] == "error":
+                    return
+                if health["status"] != "ok":
+                    last_set_time = time.monotonic()
+                    status = {"group": group, "status": health["status"], "health": health}
+                    yield _part({"Content-Type": "application/json", "X-Part": "status"},
+                                json.dumps(status).encode())
+                    continue
+                if time.monotonic() - last_set_time > STREAM_MAX_IDLE:
+                    print(f"group stream {group}: no sets for {STREAM_MAX_IDLE:.0f} s, closing")
+                    return
+                continue
+
+            s = cam.get_group(group)
+            if s is None or s["seq"] <= last_seq:
+                continue
+            last_seq = s["seq"]
+            last_set_time = time.monotonic()
+
+            images = []
+            for name, frame in s["frames"].items():
+                if image_format == "jpg":
+                    body = cam.get_group_jpg(group, name, s["seq"], frame, display_range)
+                    ctype = "image/jpeg"
+                elif image_format == "png":
+                    ok, buf = cv2.imencode(".png", frame)
+                    body, ctype = (buf.tobytes() if ok else None), "image/png"
+                else:                                               # raw
+                    body, ctype = frame.tobytes(), "application/octet-stream"
+                if body is None:
+                    continue
+                headers = {"Content-Type": ctype, "X-Part": "image", "X-Stream": name, "X-Seq": s["seq"]}
+                if image_format == "raw":
+                    headers.update({"X-Height": frame.shape[0], "X-Width": frame.shape[1],
+                                    "X-Channels": frame.shape[2] if frame.ndim == 3 else 1,
+                                    "X-Dtype": str(frame.dtype)})
+                images.append((headers, body))
+
+            info = {"group": group, "seq": s["seq"], "time": s["time"],
+                    "device_timestamps": s["device_timestamps"], "data": s["data"],
+                    "images": [h["X-Stream"] for h, _ in images]}
+            yield _part({"Content-Type": "application/json", "X-Part": "set", "X-Seq": s["seq"]},
+                        json.dumps(info).encode())
+            for headers, body in images:
+                yield _part(headers, body)
+
+    except GeneratorExit:
+        return
+    except Exception as e:
+        print(f"group stream error: {e}")
+        return
+
+
+@app.route("/groups")
+def groups():
+    """Sync groups of the running pipeline: members (images / data), rate, set count."""
+    cam, _ = current_camera()
+    if cam is None:
+        return no_camera_response()
+    return jsonify(cam.group_info())
+
+
+@app.route("/groups/<group>/live")
+def group_live(group):
+    """
+    Live matched sets of a sync group (multipart/mixed; boundary "campi-set").
+    Per set: a JSON part (X-Part: set) with seq, time, device_timestamps, data and the list of
+    images, followed by one part per image (X-Part: image, X-Stream: name).
+      ?format=jpg|png|raw   image encoding (default jpg; png/raw keep uint16 depth)
+      ?range=min,max|auto   colour scale for jpg of depth-like images
+    """
+    fmt = request.args.get("format", "jpg").lower()
+    if fmt not in ("jpg", "png", "raw"):
+        return jsonify({"error": "format must be one of jpg, png, raw"}), 400
+    try:
+        display_range = parse_display_range(request.args.get("range"))
+    except ValueError as e:
+        return jsonify({"error": f"invalid range: {e}"}), 400
+    cam, _ = current_camera()
+    if cam is None:
+        return no_camera_response()
+    info = cam.group_info()
+    if group not in info:
+        return jsonify({"error": f"unknown sync group '{group}'", "available": list(info)}), 404
+    return Response(generate_group_sets(cam, group, fmt, display_range),
+                    mimetype=f"multipart/mixed; boundary={LIVE_BOUNDARY}",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.route("/devices")

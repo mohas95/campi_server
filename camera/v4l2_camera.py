@@ -181,12 +181,27 @@ class V4l2Camera(HealthMixin):
             return None, (f"camera {status}" if status != STATUS_OK else "no current frame")
         with self.lock:
             seq = self.frame_seq
-        return {"frames": {self.STREAM: frame}, "timestamps": {self.STREAM: captured},
+        return {"frames": {self.STREAM: frame}, "data": {}, "timestamps": {self.STREAM: captured},
                 "device_timestamps": {self.STREAM: None},
                 "synchronized": True, "group": None, "seq": seq}, None
 
     def get_data(self):
         return {}
+
+    def data_outputs(self):
+        return {}
+
+    def output_names(self):
+        return [self.STREAM]
+
+    def group_info(self):
+        return {}
+
+    def wait_new_group(self, group, last_seq=0, timeout=1.0):
+        return None
+
+    def get_group(self, group):
+        return None
 
     def get_calibration(self):
         return None
