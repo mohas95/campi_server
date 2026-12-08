@@ -2,40 +2,68 @@
 
 ### Author: Mohamed Debbagh (mohas95)
 
-This project creates a simple flask + openCV server for streaming video and accessing camera frames of standard V4l2 protocol usb cameras and luxionus depthai cameras on a rasberry pi (or linux/debian system).
+A camera server for a Raspberry Pi (or any Linux/Debian machine) built on Flask and OpenCV. It runs **standard USB (V4L2) webcams** and **Luxonis OAK (DepthAI) cameras**, and serves their images and data over HTTP: live video, lossless snapshots, raw arrays, synchronised captures and live streams of matched frames and data. It can also publish a camera stream as H.264 video for OBS, VLC, browsers and YouTube Live. It's made for unattended scientific and computer-vision rigs. Cameras reconnect on their own after a crash, stale frames are never served, and the server restores its camera after a reboot.
 
-Supports **live MJPEG video streaming**, **lossless PNG snapshots**, and **raw NumPy frame data** for scientific/computer-vision clients.  
-
+On OAK cameras, work is described by **pipelines**: plug-in modules that define what runs on the camera and what comes out of it. RGB + depth (in millimetres) and YOLO object detection ship with the server, and you can add your own without changing the server ([docs/PIPELINES.md](docs/PIPELINES.md)).
 
 #### In the project pipeline
-- RTSP serving
-- Computer vision outputs(Particularly from DepthAI cameras)
+- Authentication and restricted system access (reboot / Wi-Fi endpoints)
+- Lighter per-viewer video (`?quality=`, `?fps=`, `?width=`) and more simultaneous viewers
+- Live camera controls without a pipeline restart (exposure, focus, IR projector)
+- Hardware H.264 encoding on OAK cameras (less Pi CPU for streaming)
+
+**Contents:** [Features](#features) · [Installation](#installation) · [Configuration files](#configuration-files) · [Running the Server](#running-the-server) · [API Endpoints](#api-endpoints) · [Data API](#data-api) · [RGB + depth](#rgb--depth-pipeline-rgbd) · [YOLO](#yolo-detection-pipeline-yolo-coco) · [Pipeline settings](#pipeline-settings) · [Writing a pipeline](#writing-a-pipeline) · [Streaming](#streaming-obs-vlc-browsers-youtube) · [V4L2 formats](#supported-v4l2-formats) · [Health and reconnect](#camera-health-and-automatic-reconnect) · [Change log](#change-log)
 
 ---
 ## Features
 
-- Stream live video feed over HTTP (`/video_feed`)  
-- Get **lossless PNG-encoded snapshots** (`/lossless_frame`)  
-- Get **raw NumPy frame data** (`/raw_frame`)  
-- Query and change camera configuration (`/current_config`, `/configure`)  
-- List available devices, codecs, resolutions, and FPS (`/devices`)  
-- Graceful shutdown (releases camera device when service stops)
-- **Automatic reconnect** when a camera crashes, stalls or is unplugged; stale frames are never served
-- Create custom pipelines for depthai cameras  
-- General data API: any stream as PNG/raw/JPEG/NumPy, synchronised multi-stream captures (`/capture`), calibration and data outputs
-- RGB + depth pipeline for OAK stereo cameras: colour plus aligned depth in millimetres
-- YOLO object detection pipeline (COCO) running on the OAK, with each frame's detections available live and in captures
-- Works with **browsers**, **Python clients**, or custom UIs  
+**Cameras**
+- USB webcams (V4L2): choose codec, resolution and fps. Formats OpenCV can't decode (H.264, …) are hidden and rejected ([details](#supported-v4l2-formats)).
+- OAK cameras (DepthAI v3), running one of the available pipelines:
+  - `all cam modules pipeline`: one stream per camera module;
+  - `rgbd`: colour plus aligned, synchronised depth in millimetres, with `near` / `far` profiles ([details](#rgb--depth-pipeline-rgbd));
+  - `yolo coco`: COCO object detection running on the camera, each frame paired with its detections ([details](#yolo-detection-pipeline-yolo-coco)).
+- Device discovery (`/devices`) and lens calibration from the OAK (`/calibration`).
+
+**Images and data**
+- Live MJPEG video of any stream (`/video_feed`, `/streams/<name>/video`), paced to the camera with one shared encode per frame.
+- Single frames as lossless PNG (16-bit depth stays 16-bit), raw bytes, JPEG or NumPy (`/streams/<name>/frame`, `/raw_frame`, `/lossless_frame`), with capture timestamps.
+- Synchronised captures of several streams and data outputs, with metadata and calibration, as npz or zip (`/capture`).
+- Live streams of matched sets (e.g. each frame with its own detections) (`/groups/<group>/live`).
+- Non-image outputs as JSON (`/data`).
+
+**Pipelines and settings**
+- Plug-in pipelines in `custom_pipelines/`, listed in a config file, with no server changes ([guide](docs/PIPELINES.md)).
+- Pipeline settings with types, limits, profiles and live values. They're editable in the web page or through the API, validated before anything changes, and rolled back if the camera rejects them ([details](#pipeline-settings)).
+- Output sizes fitted to each camera sensor automatically.
+
+**Streaming** ([guide](docs/STREAMING.md))
+- Publish any stream as H.264 video to a media server (MediaMTX): `rtsp://<pi>:8554/campi` for OBS and VLC, WebRTC and HLS for browsers. Any number of viewers for one encode.
+- Go live on YouTube directly from the Pi (RTMPS), at the same time or on its own.
+- Keeps broadcasting through camera reconnects (placeholder picture), restarts itself, and retries a failed destination without interrupting the others. The stream key is stored privately and never returned.
+
+**Reliability**
+- Automatic reconnect when a camera crashes, stalls or is unplugged, with backoff. Stale frames are never served ([details](#camera-health-and-automatic-reconnect)).
+- The saved camera is restored at startup, waiting for the device if it isn't connected yet.
+- A failed configuration change restores the previous camera.
+- Health status (`/current_config`), clear JSON errors with matching HTTP codes, and graceful shutdown.
+- Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
+
+**Web page**
+- Device, codec, pipeline and stream selection; live video; camera status; a pipeline settings panel generated from each pipeline's settings; a publishing panel (settings, start/stop, status, viewer links); Wi-Fi setup.
+
+**Clients**
+- Works with browsers, `curl`, or Python. Examples: `test/capture_client.py` (captures), `test/live_client.py` (live matched sets, with detections drawn), `test/client.py` (classic endpoints).
 
 ---
 ## Installation
 
 ### Requirements
-- Python 3.10+  
-- OpenCV (`cv2`)  
-- NumPy  
-- Flask  
-- Gunicorn (for production with systemd)
+- Python 3.10+
+- Flask, Gunicorn, NumPy, OpenCV (`opencv-python`)
+- DepthAI v3 (`depthai`) for OAK cameras
+- `v4l-utils` (for listing USB camera formats)
+- Internet on first start of the `yolo coco` pipeline (model download)
 
 ### Get the code
 ```bash
@@ -66,6 +94,14 @@ sudo apt install python3-opencv python3-numpy python3-flask python3-pip v4l-util
 
 ---
 
+### Streaming (optional)
+Only needed for publishing to OBS / VLC / browsers / YouTube:
+```bash
+sudo scripts/install_streaming.sh     # ffmpeg (apt) + MediaMTX (service)
+sudo systemctl restart campi
+```
+See [docs/STREAMING.md](docs/STREAMING.md).
+
 ### Optional
 - [Raspberry pi auto hotspot script](https://www.raspberryconnect.com/projects/65-raspberrypi-hotspot-accesspoints/203-automated-switching-accesspoint-wifi-network) (Useful for connecting pi to network)
 
@@ -86,8 +122,10 @@ The server keeps its configuration in a **config folder**: `config/` inside the 
 |---|---|---|
 | `last_camera_config.json` | the server | The camera to restore at startup (device, pipeline, stream, settings) |
 | `custom_pipelines.json` | you (optional) | Your pipeline list. When present it **replaces** the built-in list, so include the built-in pipelines you want too |
+| `publish.json` | the server | Publishing settings (stream, size, destinations, on/off) |
+| `secrets.json` | the server | The YouTube stream key, readable only by the server's user (mode 600) |
 
-Both are git-ignored. The built-in list, `config/custom_pipelines.default.json`, is part of the code and always read from the repository.
+All four are git-ignored. The built-in list, `config/custom_pipelines.default.json`, is part of the code and always read from the repository.
 
 All paths are absolute (see `paths.py`), so the server works whichever directory it's started from. The startup log shows `Configuration folder: …` and `Loading pipelines configuration found at: …`.
 
@@ -467,6 +505,22 @@ MY_PIPELINE = PipelineDefinition(
 - `img_out` frames appear as streams, and `data` values appear under `/data`.
 - Streams of a sync group must be returned **in the same `transform` call** (e.g. read from one `dai.node.Sync` message group).
 - No server changes are needed.
+
+## Streaming (OBS, VLC, browsers, YouTube)
+
+`/video` is MJPEG: fine in a browser tab, but streaming tools want H.264. The publisher encodes one stream (by default the camera's selected stream) to H.264 with ffmpeg and sends it to:
+- **MediaMTX** on the Pi, which serves it to any number of viewers: `rtsp://<pi>:8554/campi` (OBS Media Source, VLC), `http://<pi>:8889/campi` (WebRTC in a browser), `http://<pi>:8888/campi` (HLS);
+- **YouTube Live** over RTMPS, with your stream key.
+
+Install once with `sudo scripts/install_streaming.sh`, then use the **Publishing** panel on the web page, or the API:
+
+| Endpoint | Method | |
+|---|---|---|
+| `/publish` | GET | state, each destination's state, settings, viewer URLs (never the stream key) |
+| `/publish` | POST | `{"settings": {...}, "secrets": {"youtube_key": "..."}, "enabled": true}`, any part; validated, `400` and no change on errors |
+| `/publish/start`, `/publish/stop` | POST | turn publishing on / off (remembered across restarts) |
+
+The Pi 5 encodes in software: 720p30 costs roughly a third of one CPU core. Everything else (video, captures, live groups) keeps working while publishing. Details, OBS and YouTube steps, security notes and troubleshooting: [docs/STREAMING.md](docs/STREAMING.md).
 
 ## Supported V4L2 formats
 

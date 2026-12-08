@@ -2,7 +2,7 @@ import inspect
 from dataclasses import dataclass, field
 from typing import Callable, Union
 
-PARAM_TYPES = ("int", "float", "bool", "choice", "size")
+PARAM_TYPES = ("int", "float", "bool", "choice", "size", "string")
 
 
 @dataclass
@@ -41,7 +41,7 @@ class PipelineDefinition:
     params: {name: spec}
         Settings users can change (web page, /configure "params", POST /pipeline/params).
         spec keys:
-            type         "int" | "float" | "bool" | "choice" | "size" ("WxH" string)
+            type         "int" | "float" | "bool" | "choice" | "size" ("WxH" string) | "string"
             default      value in API form (sizes as "1280x960")
             min, max     for int / float
             choices      for choice / size
@@ -212,6 +212,10 @@ def coerce_param(name, spec, value):
         elif ptype == "size":
             w, h = parse_size(value)
             v = f"{w}x{h}"
+        elif ptype == "string":
+            if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+                raise ValueError
+            v = str(value).strip()
         else:                                           # choice
             v = value
     except (ValueError, TypeError, AttributeError):
@@ -224,4 +228,14 @@ def coerce_param(name, spec, value):
             raise ValueError(f"'{name}': {v} is above the maximum {spec['max']}")
     if spec.get("choices") is not None and v not in spec["choices"]:
         raise ValueError(f"'{name}': {v!r} is not one of {spec['choices']}")
+    if ptype == "string":
+        if not v and not spec.get("allow_empty", False):
+            raise ValueError(f"'{name}': must not be empty")
+        if len(v) > spec.get("max_length", 500):
+            raise ValueError(f"'{name}': longer than {spec.get('max_length', 500)} characters")
+        schemes = spec.get("schemes")
+        if schemes and v and v.split("://", 1)[0].lower() not in schemes:
+            raise ValueError(f"'{name}': must start with one of {', '.join(s + '://' for s in schemes)}")
+        if any(c in v for c in spec.get("forbidden_chars", "")):
+            raise ValueError(f"'{name}': must not contain any of {spec['forbidden_chars']!r}")
     return v

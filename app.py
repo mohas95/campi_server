@@ -12,7 +12,8 @@ from camera.v4l2_camera import V4l2Camera, is_supported_codec
 from camera.display import to_display
 from camera.depthai_camera import DepthAICamera
 from camera.pipelines import AVAILABLE_PIPELINES
-import atexit, signal, sys
+from publisher import Publisher
+import atexit, signal, sys, re
 
 from paths import CONFIG_DIR, CAMERA_CONFIG_PATH      # absolute; see paths.py (CAMPI_CONFIG_DIR)
 os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -42,6 +43,7 @@ last_camera_config = load_config_file(CAMERA_CONFIG_PATH)
 
 ACTIVE_DEPTHAI_STREAMS = {}
 selected_camera = None
+publisher = None                    # created below (stream publishing), after the camera helpers
 
 # --------------------------------------------------------------------------- startup
 # The saved camera is restored in the background. If its device isn't there yet (unplugged,
@@ -121,11 +123,15 @@ def no_camera_response():
 
 @atexit.register
 def cleanup():
+    if publisher is not None:
+        publisher.shutdown()
     with camera_lock:
         if selected_camera:
             selected_camera.stop()
 
 def handle_sigterm(signum, frame):
+    if publisher is not None:
+        publisher.shutdown()
     with camera_lock:
         if selected_camera:
             selected_camera.stop()
@@ -319,6 +325,69 @@ CAPTURE_FORMATS = ("npz", "zip")
 def current_camera():
     with camera_lock:
         return selected_camera, dict(ACTIVE_DEPTHAI_STREAMS)
+
+
+# =========================================================================== stream publishing
+# H.264 to a media server (MediaMTX) and/or YouTube. See publisher.py and docs/STREAMING.md.
+publisher = Publisher(current_camera, resolve_stream)
+if publisher.enabled:
+    print("Publishing was on before the restart: starting it again")
+    publisher.restart()
+
+
+def viewing_urls(local_url, host):
+    """For the default MediaMTX setup (publishing to rtsp://127.0.0.1:8554/<name>), the URLs
+    other machines use to watch: RTSP (OBS, VLC), WebRTC and HLS (browsers)."""
+    m = re.match(r"^rtsps?://(127\.0\.0\.1|localhost):8554/(.+)$", local_url or "")
+    if not m:
+        return {}
+    name = m.group(2)
+    return {"rtsp": f"rtsp://{host}:8554/{name}", "webrtc": f"http://{host}:8889/{name}",
+            "hls": f"http://{host}:8888/{name}"}
+
+
+def publish_response():
+    st = publisher.status()
+    st["spec"] = publisher.describe()
+    if st["settings"].get("local_enabled"):
+        st["view"] = viewing_urls(st["settings"].get("local_url"), request.host.split(":")[0])
+    return jsonify(st)
+
+
+@app.route("/publish", methods=["GET", "POST"])
+def publish():
+    """
+    GET: publishing state, settings (the stream key is never returned), and viewing URLs.
+    POST {"settings": {...}, "secrets": {"youtube_key": "..."}, "enabled": true|false}: change
+    any of them. Invalid values -> 400 and nothing changes. A running publisher restarts.
+    """
+    if request.method == "GET":
+        return publish_response()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "body must be a JSON object"}), 400
+    for key in ("settings", "secrets"):
+        if body.get(key) is not None and not isinstance(body[key], dict):
+            return jsonify({"error": f"'{key}' must be a JSON object"}), 400
+    if body.get("enabled") is not None and not isinstance(body["enabled"], bool):
+        return jsonify({"error": "'enabled' must be true or false"}), 400
+    try:
+        publisher.update(body.get("settings"), body.get("secrets"), body.get("enabled"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return publish_response()
+
+
+@app.route("/publish/start", methods=["POST"])
+def publish_start():
+    publisher.start()
+    return publish_response()
+
+
+@app.route("/publish/stop", methods=["POST"])
+def publish_stop():
+    publisher.stop()
+    return publish_response()
 
 
 def camera_info(cam):
@@ -861,6 +930,10 @@ def info():
         except Exception as e:
             return jsonify({"error": str(e)}), 500
         
+        pst = publisher.status()
+        config["publish"] = {"enabled": pst["enabled"], "state": pst["state"], "last_error": pst["last_error"],
+                             "outputs": {n: o["state"] for n, o in pst["outputs"].items()}}
+
         if isinstance(cam, DepthAICamera):
 
             dev_id = config.get("device_id")

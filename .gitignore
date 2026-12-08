@@ -2,6 +2,9 @@
 
 config/last_camera_config.json
 config/custom_pipelines.json
+config/publish.json
+# YouTube stream key: never commit
+config/secrets.json
 
 
 # Byte-compiled / optimized / DLL files

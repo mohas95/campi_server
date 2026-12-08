@@ -69,6 +69,14 @@
             .param-row .live { color: #2a7; font-weight: bold; margin-right: 0.3em; }
             .params .actions { margin-top: 0.7em; display: flex; gap: 0.6em; align-items: center; }
             #params_message { font-family: monospace; font-size: 0.85em; }
+            /* text fields (URLs, key): wide input, description underneath */
+            .param-row.wide { grid-template-columns: 13em 1fr; row-gap: 0.1em; }
+            .param-row.wide input { max-width: 26em; }
+            .param-row.wide .desc { grid-column: 2; }
+            #publish_state { font-family: monospace; font-size: 0.9em; margin: 0.3em 0; }
+            #publish_state .ok { color: #2a7; } #publish_state .bad { color: #c33; } #publish_state .wait { color: #b80; }
+            #publish_links a { margin-right: 1em; font-family: monospace; font-size: 0.85em; }
+            #publish_message { font-family: monospace; font-size: 0.85em; }
 
             /* Wifi Styling */
             #wifi_section {
@@ -195,6 +203,20 @@
             </div>
         </div>
 
+        <div id="publish_panel" class="params">
+            <h3>Publishing (OBS / VLC / browsers / YouTube)</h3>
+            <div class="note">Sends one stream as H.264 video to the media server and/or YouTube. Needs ffmpeg and MediaMTX on the Pi (scripts/install_streaming.sh); see docs/STREAMING.md.</div>
+            <div id="publish_state">Loading...</div>
+            <div id="publish_links"></div>
+            <div id="publish_fields"></div>
+            <div class="actions">
+                <button onclick="savePublish()">Save settings</button>
+                <button id="publish_start" onclick="publishAction(true)">Start publishing</button>
+                <button id="publish_stop" onclick="publishAction(false)">Stop</button>
+                <span id="publish_message"></span>
+            </div>
+        </div>
+
         <h2>Wi-Fi Configuration</h2>
         <form id="wifi_form" action="{{ url_for('configure_wifi') }}" method="POST">
             <div id="current_ssid" style="margin-top: 10px; font-weight: bold;">Connected to: <span id="current_ssid">Loading...</span></div>
@@ -309,6 +331,10 @@
                             opt.value = c; opt.textContent = c;
                             input.appendChild(opt);
                         }
+                    } else if (p.type === "string"){
+                        input = document.createElement("input");
+                        input.type = "text";
+                        row.classList.add("wide");
                     } else {
                         input = document.createElement("input");
                         input.type = "number";
@@ -685,6 +711,165 @@
             }
 
 
+            // Publishing
+            let publishRendered = false;
+
+            function publishInput(name, p, secret){
+                let input;
+                if (p.type === "bool"){
+                    input = document.createElement("input"); input.type = "checkbox";
+                } else if (p.choices){
+                    input = document.createElement("select");
+                    for (const c of p.choices){
+                        const opt = document.createElement("option");
+                        opt.value = c; opt.textContent = c; input.appendChild(opt);
+                    }
+                } else if (p.type === "int" || p.type === "float"){
+                    input = document.createElement("input"); input.type = "number";
+                    if (p.min !== undefined) input.min = p.min;
+                    if (p.max !== undefined) input.max = p.max;
+                } else {
+                    input = document.createElement("input");
+                    input.type = secret ? "password" : "text";
+                    input.autocomplete = "off";
+                }
+                input.id = `pub_${name}`;
+                input.dataset.pub = name;
+                input.dataset.type = p.type;
+                if (secret) input.dataset.secret = "1";
+                return input;
+            }
+
+            function renderPublish(st){
+                const fields = document.getElementById("publish_fields");
+                const spec = st.spec;
+                fields.innerHTML = "";
+                let lastGroup = null;
+                const rows = spec.order.map(n => [n, spec.settings[n], false]);
+                // the stream key goes right after the YouTube settings
+                for (const [n, p] of Object.entries(spec.secrets)) rows.push([n, {...p, group: "YouTube"}, true]);
+                for (const [name, p, secret] of rows){
+                    if (p.group && p.group !== lastGroup){
+                        const h = document.createElement("h4"); h.textContent = p.group;
+                        fields.appendChild(h); lastGroup = p.group;
+                    }
+                    const row = document.createElement("div"); row.className = "param-row";
+                    const label = document.createElement("label");
+                    label.textContent = name; label.htmlFor = `pub_${name}`;
+                    const input = publishInput(name, p, secret);
+                    if (input.type === "text" || input.type === "password") row.classList.add("wide");
+                    if (name === "source_stream") input.setAttribute("list", "pub_streams");
+                    const desc = document.createElement("span"); desc.className = "desc";
+                    desc.textContent = p.description || "";
+                    row.append(label, input, desc);
+                    fields.appendChild(row);
+                }
+                const dl = document.createElement("datalist"); dl.id = "pub_streams";
+                fields.appendChild(dl);
+                fillPublish(st);
+                publishRendered = true;
+            }
+
+            function fillPublish(st){
+                for (const input of document.querySelectorAll("[data-pub]")){
+                    const name = input.dataset.pub;
+                    if (input.dataset.secret){
+                        input.value = "";
+                        input.placeholder = st.youtube_key_set ? "saved (type to replace)" : "not set";
+                    } else if (input.type === "checkbox") input.checked = !!st.settings[name];
+                    else input.value = st.settings[name];
+                }
+            }
+
+            async function loadStreamNames(){
+                try {
+                    const res = await fetch("/streams");
+                    if (!res.ok) return;
+                    const info = await res.json();
+                    const dl = document.getElementById("pub_streams");
+                    if (!dl) return;
+                    dl.innerHTML = "";
+                    for (const n of ["default", ...Object.keys(info.streams || {})]){
+                        const opt = document.createElement("option"); opt.value = n; dl.appendChild(opt);
+                    }
+                } catch (e) {}
+            }
+
+            function showPublishState(st){
+                const el = document.getElementById("publish_state");
+                const cls = {publishing: "ok", starting: "wait", restarting: "wait", stopped: "", error: "bad"}[st.state] ?? "";
+                let html = `State: <span class="${cls}">${st.state}</span>`;
+                if (st.state === "publishing") html += ` (${st.fps_actual ?? "?"} fps, ${st.showing || ""})`;
+                if (!st.ffmpeg) html += ` <span class="bad">ffmpeg is not installed</span>`;
+                for (const [n, o] of Object.entries(st.outputs || {})){
+                    const c = o.state === "ok" ? "ok" : (o.state === "failed" ? "bad" : "wait");
+                    html += `<br>&nbsp;&nbsp;${n}: <span class="${c}">${o.state}</span>${o.error ? " (" + o.error + ")" : ""}`;
+                }
+                if (st.last_error && st.state !== "publishing") html += `<br><span class="bad">${st.last_error}</span>`;
+                el.innerHTML = html;
+                const links = document.getElementById("publish_links");
+                links.innerHTML = "";
+                for (const kind of ["rtsp", "webrtc", "hls"].filter(k => (st.view || {})[k])){
+                    const url = st.view[kind];
+                    const a = document.createElement(kind === "rtsp" ? "span" : "a");
+                    if (kind !== "rtsp"){ a.href = url; a.target = "_blank"; }
+                    a.textContent = `${kind}: ${url}`;
+                    a.style.marginRight = "1em"; a.style.fontFamily = "monospace"; a.style.fontSize = "0.85em";
+                    links.appendChild(a);
+                }
+                document.getElementById("publish_start").disabled = st.enabled;
+                document.getElementById("publish_stop").disabled = !st.enabled;
+            }
+
+            async function refreshPublish(full){
+                const res = await fetch("/publish");
+                if (!res.ok) return;
+                const st = await res.json();
+                if (!publishRendered) { renderPublish(st); loadStreamNames(); }
+                else if (full) fillPublish(st);
+                showPublishState(st);
+            }
+
+            function collectPublish(){
+                const settings = {}, secrets = {};
+                for (const input of document.querySelectorAll("[data-pub]")){
+                    const name = input.dataset.pub;
+                    if (input.dataset.secret){ if (input.value) secrets[name] = input.value; continue; }
+                    if (input.type === "checkbox") settings[name] = input.checked;
+                    else if (input.dataset.type === "int") settings[name] = parseInt(input.value, 10);
+                    else if (input.dataset.type === "float") settings[name] = parseFloat(input.value);
+                    else settings[name] = input.value;
+                }
+                return {settings, secrets};
+            }
+
+            async function postPublish(url, body){
+                const msg = document.getElementById("publish_message");
+                msg.textContent = "...";
+                const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                              body: JSON.stringify(body || {})});
+                const st = await res.json();
+                if (!res.ok){ msg.textContent = st.error || "failed"; return false; }
+                msg.textContent = "saved";
+                fillPublish(st); showPublishState(st);
+                return true;
+            }
+
+            async function savePublish(){ await postPublish("/publish", collectPublish()); }
+
+            async function publishAction(start){
+                if (start){
+                    // save what is in the form first, so Start uses it
+                    if (!await postPublish("/publish", {...collectPublish(), enabled: true})) return;
+                    document.getElementById("publish_message").textContent = "started";
+                } else {
+                    await postPublish("/publish/stop");
+                    document.getElementById("publish_message").textContent = "stopped";
+                }
+            }
+
+            setInterval(() => refreshPublish(false).catch(() => {}), 3000);
+
             // Wifi Functions
 
             async function getCurrentWiFi() {
@@ -773,6 +958,7 @@
                     renderParams(currentCfg.pipeline, currentCfg.params, true);
                 }
             })();
+            refreshPublish(true).catch(() => {});
             scanWiFi();
             getCurrentWiFi();
 

@@ -240,10 +240,11 @@ default_profile="quick",
 
 | Spec key | Meaning |
 |---|---|
-| `type` | `int`, `float`, `bool`, `choice`, `size` (`"WxH"` in the API, a `(w, h)` tuple in `build_fn`) |
+| `type` | `int`, `float`, `bool`, `choice`, `size` (`"WxH"` in the API, a `(w, h)` tuple in `build_fn`), `string` |
 | `default` | In API form, so sizes as `"1280x800"` |
 | `min`, `max` | For `int`/`float` |
-| `choices` | For `choice`/`size` |
+| `choices` | For `choice`/`size` (also allowed for `string`) |
+| `allow_empty`, `max_length`, `schemes`, `forbidden_chars` | For `string`: allow `""` (default no), maximum length (default 500), allowed URL schemes (e.g. `["rtsp", "http"]`), characters to reject |
 | `description` | Shown next to the input in the web page |
 | `group` | Heading in the web page; settings are grouped in declaration order |
 | `live` | `true` if the setting only affects descriptions/display. It's applied without restarting the pipeline, and `outputs(output_queues, params)` receives the new value |

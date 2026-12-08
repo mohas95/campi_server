@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Installs what campi needs for publishing (see docs/STREAMING.md):
+#   - ffmpeg   (apt)      encodes the camera stream to H.264 and sends it out
+#   - MediaMTX (GitHub)   media server: RTSP for OBS/VLC, WebRTC/HLS for browsers
+#                         installed as a systemd service that starts on boot
+#
+# Usage (on the Pi, from the repo folder):
+#   sudo scripts/install_streaming.sh               install / upgrade both
+#   sudo scripts/install_streaming.sh --ffmpeg-only  only ffmpeg (e.g. YouTube-only setups)
+#   sudo scripts/install_streaming.sh --uninstall    remove MediaMTX (keeps ffmpeg and the config)
+#   sudo MEDIAMTX_VERSION=v1.21.3 scripts/install_streaming.sh   a specific MediaMTX version
+#
+# Safe to run again: an existing /usr/local/etc/mediamtx.yml is never overwritten.
+set -euo pipefail
+
+BIN=/usr/local/bin/mediamtx
+CONF=/usr/local/etc/mediamtx.yml
+UNIT=/etc/systemd/system/mediamtx.service
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+die() { printf '\033[31mError: %s\033[0m\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" -eq 0 ] || die "run with sudo: sudo $0 $*"
+
+MODE=install
+case "${1:-}" in
+    "") ;;
+    --ffmpeg-only) MODE=ffmpeg ;;
+    --uninstall) MODE=uninstall ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    *) die "unknown option '$1' (see --help)" ;;
+esac
+
+if [ "$MODE" = uninstall ]; then
+    say "Removing MediaMTX"
+    systemctl disable --now mediamtx 2>/dev/null || true
+    rm -f "$UNIT" "$BIN"
+    systemctl daemon-reload
+    echo "Removed. Kept $CONF (delete it yourself if you want) and ffmpeg."
+    exit 0
+fi
+
+# ---------------------------------------------------------------- ffmpeg
+say "Installing ffmpeg (apt)"
+apt-get update
+apt-get install -y ffmpeg curl ca-certificates python3
+ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264 || die "this ffmpeg has no libx264 encoder"
+echo "ffmpeg: $(ffmpeg -hide_banner -version | head -1)"
+
+if [ "$MODE" = ffmpeg ]; then
+    echo; echo "Done (ffmpeg only). Restart campi so it picks it up: sudo systemctl restart campi"
+    exit 0
+fi
+
+# ---------------------------------------------------------------- MediaMTX
+case "$(uname -m)" in
+    aarch64|arm64) ARCH_RE='linux_arm64(v8)?' ;;
+    armv7l)        ARCH_RE='linux_armv7' ;;
+    armv6l)        ARCH_RE='linux_armv6' ;;
+    x86_64)        ARCH_RE='linux_amd64' ;;
+    *) die "no MediaMTX build for $(uname -m)" ;;
+esac
+
+if [ -n "${MEDIAMTX_VERSION:-}" ]; then
+    API="https://api.github.com/repos/bluenviron/mediamtx/releases/tags/${MEDIAMTX_VERSION}"
+else
+    API="https://api.github.com/repos/bluenviron/mediamtx/releases/latest"
+fi
+say "Looking up MediaMTX release (${MEDIAMTX_VERSION:-latest})"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+curl -fsSL "$API" -o "$TMP/release.json" || die "could not reach GitHub ($API)"
+
+# prints: <tag> <asset name> <download url> <sha256 from the release notes, or '-'>
+read -r TAG NAME URL SUM < <(python3 - "$TMP/release.json" "$ARCH_RE" <<'EOF'
+import json, re, sys
+rel = json.load(open(sys.argv[1]))
+pat = re.compile(r"^mediamtx_v[\d.]+_" + sys.argv[2] + r"\.tar\.gz$")
+assets = [a for a in rel.get("assets", []) if pat.match(a["name"])]
+if not assets:
+    sys.exit("no matching asset in release " + rel.get("tag_name", "?"))
+a = assets[0]
+m = re.search(re.escape(a["name"]) + r"\W+([0-9a-f]{64})", rel.get("body") or "")
+print(rel["tag_name"], a["name"], a["browser_download_url"], m.group(1) if m else "-")
+EOF
+) || die "could not find a MediaMTX download for this machine"
+
+if [ -x "$BIN" ]; then
+    echo "Installed: $("$BIN" --version 2>/dev/null || echo unknown)   available: $TAG"
+fi
+
+say "Downloading $NAME"
+curl -fL --progress-bar "$URL" -o "$TMP/$NAME"
+if [ "$SUM" != "-" ]; then
+    echo "$SUM  $TMP/$NAME" | sha256sum -c --quiet - || die "checksum mismatch, not installing"
+    echo "checksum ok"
+else
+    echo "(no checksum in the release notes; skipping verification)"
+fi
+tar -xzf "$TMP/$NAME" -C "$TMP" mediamtx mediamtx.yml
+
+say "Installing MediaMTX $TAG"
+install -m 755 "$TMP/mediamtx" "$BIN"
+mkdir -p "$(dirname "$CONF")"
+if [ -f "$CONF" ]; then
+    echo "Keeping your existing $CONF (the new default is at $CONF.new for comparison)"
+    install -m 644 "$TMP/mediamtx.yml" "$CONF.new"
+else
+    install -m 644 "$TMP/mediamtx.yml" "$CONF"
+fi
+install -m 644 "$SCRIPT_DIR/mediamtx.service" "$UNIT"
+systemctl daemon-reload
+systemctl enable mediamtx >/dev/null
+systemctl restart mediamtx
+sleep 2
+systemctl is-active --quiet mediamtx || { journalctl -u mediamtx -n 30 --no-pager; die "MediaMTX did not start"; }
+
+IP="$(hostname -I | awk '{print $1}')"
+say "Done"
+cat <<EOF
+MediaMTX is running (sudo systemctl status mediamtx; logs: journalctl -u mediamtx -f).
+
+Next:
+  1. Restart campi so it sees ffmpeg:   sudo systemctl restart campi
+  2. Open http://$IP:5000, Publishing panel, press "Start publishing".
+  3. Watch it:
+       OBS / VLC (RTSP):   rtsp://$IP:8554/campi
+       Browser (WebRTC):   http://$IP:8889/campi
+       Browser (HLS):      http://$IP:8888/campi
+
+Anyone on your network can watch these by default; see docs/STREAMING.md (Security).
+EOF

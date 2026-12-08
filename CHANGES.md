@@ -2,6 +2,34 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## 2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube
+
+### Added
+- **Publisher** (`publisher.py`): sends one camera stream as H.264 video to a media server (MediaMTX) and/or YouTube Live.
+  - A background thread takes the latest frame of the chosen stream (`source_stream`, default: the camera's selected stream), scales it to the output size with black bars if needed, and feeds ffmpeg at a constant frame rate.
+  - ffmpeg encodes once (libx264 `ultrafast`/`zerolatency`, keyframe every 2 s, CBR) and sends to every destination through its `tee` output. YouTube also gets the silent AAC track it requires.
+  - Placeholder picture while the camera is missing, reconnecting or being reconfigured; the broadcast is not interrupted.
+  - ffmpeg restarted with backoff (2 s to 60 s). A failed destination (MediaMTX down, wrong key) is reported on its own while the others continue, and retried after 30 s.
+  - Settings in `publish.json`; on/off state remembered, so publishing resumes after a reboot.
+- **YouTube stream key handling**: stored in `secrets.json` (mode 600, git-ignored), never returned by the API or page, masked in status (`.../live2/********`), sent over RTMPS. `CAMPI_YOUTUBE_KEY` environment variable overrides it.
+- Endpoints `GET/POST /publish`, `POST /publish/start`, `POST /publish/stop`. Viewer URLs (RTSP / WebRTC / HLS) are included for the default MediaMTX setup. `/current_config` has a short `publish` summary.
+- Web page **Publishing** panel: settings generated from the spec (stream suggestions from the current pipeline), password field for the key, Save / Start / Stop, live state of each destination, viewer links.
+- `scripts/install_streaming.sh`: installs ffmpeg (apt) and the latest MediaMTX for the Pi's CPU (checksum verified), as the `mediamtx` systemd service (`scripts/mediamtx.service`; unprivileged, restarts on failure, starts on boot). Never overwrites an existing MediaMTX config. Options `--ffmpeg-only`, `--uninstall`, `MEDIAMTX_VERSION=`.
+- `docs/STREAMING.md`: how it works, install, OBS / VLC / browser / YouTube steps, CPU cost, failure behaviour, security notes, troubleshooting.
+- Pipeline/settings spec: new `string` setting type (text field in the web page; with `allow_empty`, `max_length`, `schemes` for URLs, `forbidden_chars`).
+
+### Changed
+- `.gitignore`: `config/publish.json`, `config/secrets.json`.
+- README: streaming feature, install step, endpoints section, config files; roadmap item "RTSP / H.264" replaced by "hardware H.264 on OAK cameras".
+
+## 2026-12-07 (14) — README overview
+
+### Changed
+- README introduction rewritten to describe the server as it is now: webcams and OAK cameras, pipelines, the data API, and reliability for unattended rigs.
+- "In the project pipeline" updated. Computer-vision outputs are done (pipelines, `rgbd`, `yolo coco`); the open items are authentication, lighter per-viewer video, live camera controls, and RTSP / H.264.
+- Features list reorganised (cameras, images and data, pipelines and settings, reliability, web page, clients), with links to the detailed sections. Added a contents line.
+- Requirements list updated (DepthAI v3, `v4l-utils`, internet on first YOLO start).
+
 ## 2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR
 
 ### Fixed
