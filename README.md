@@ -1,6 +1,6 @@
 # campi server
 
-**Version 1.0.0** · [Change log](CHANGES.md) · [Releases](https://github.com/mohas95/campi_server/releases)
+**Version 1.0.1** · [Change log](CHANGES.md) · [Releases](https://github.com/mohas95/campi_server/releases)
 
 ### Author: Mohamed Debbagh (mohas95)
 
@@ -18,7 +18,7 @@ sudo bash scripts/install.sh       # dependencies + service that starts on boot;
 ```
 Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash scripts/install.sh`. Details: [Installation](#installation).
 
-To install a specific release instead of the latest code, add `--branch v1.0.0` to `git clone` (or `git checkout v1.0.0` in an existing clone). The running version is shown on ⚙ Settings → Server.
+To install a specific release instead of the latest code, add `--branch v1.0.1` to `git clone` (or `git checkout v1.0.1` in an existing clone). The running version is shown on ⚙ Settings → Server.
 
 #### In the project pipeline
 - Authentication and restricted system access (reboot / Wi-Fi endpoints)
@@ -62,6 +62,7 @@ To install a specific release instead of the latest code, add `--branch v1.0.0` 
 - Publish any stream as H.264 video to a media server (MediaMTX): `rtsp://<pi>:8554/campi` for OBS and VLC, WebRTC and HLS for browsers. Any number of viewers for one encode.
 - Go live on YouTube, Twitch, Facebook, Kick or any RTMP / SRT server directly from the Pi, several at once from one encode (no extra CPU per platform), at the same time as the media server or on their own. Warns when a setting exceeds a platform's limit (e.g. Twitch's 6000 kbps).
 - A music playlist as the stream's sound instead of silence: upload tracks in the panel (any common format), reorder, shuffle, volume; it loops forever and shows what's playing ([details](docs/STREAMING.md#music)).
+- Live sound from a USB microphone or a webcam's microphone, alone or with the music underneath: a level test, a live level meter, volume, delay to match the picture, noise reduction; unplugging it doesn't stop the stream ([details](docs/STREAMING.md#microphone)).
 - Keeps broadcasting through camera reconnects (placeholder picture), restarts itself, and retries a failed destination without interrupting the others. The stream key is stored privately and never returned.
 
 **Reliability**
@@ -69,7 +70,7 @@ To install a specific release instead of the latest code, add `--branch v1.0.0` 
 - The saved camera is restored at startup, waiting for the device if it isn't connected yet.
 - A failed configuration change restores the previous camera.
 - Health status (`/current_config`), clear JSON errors with matching HTTP codes, and graceful shutdown.
-- One-command install and update (`scripts/install.sh`): system packages, Python environment, camera permissions (OAK udev rule, `video` group) and the systemd service, generated for your folder, user and port ([details](#quick-install-recommended)).
+- One-command install and update (`scripts/install.sh`): system packages, Python environment, camera and microphone permissions (OAK udev rule, `video` and `audio` groups) and the systemd service, generated for your folder, user and port ([details](#quick-install-recommended)).
 - Runs as a systemd service with Gunicorn. Works from any directory, and the configuration can live outside the repository ([details](#configuration-files)).
 
 **Web page**
@@ -98,7 +99,7 @@ Then open `http://<pi-address>:5000`. The script prints the address at the end.
 3. **Camera access and network:**
    - the udev rule that lets a normal user open OAK cameras (`/etc/udev/rules.d/80-movidius.rules`;
      replug an OAK that was already connected);
-   - adds you to the `video` group for webcams;
+   - adds you to the `video` group for webcams and the `audio` group for microphones;
    - turns **Wi-Fi power saving off** permanently
      (`/etc/NetworkManager/conf.d/campi-wifi-powersave.conf`). It's on by default on Raspberry Pi OS,
      and it causes stutter and slow streams.
@@ -673,6 +674,6 @@ The timings live in `camera/health.py` (`FRAME_TIMEOUT`, `STARTUP_TIMEOUT`, `BAC
 See [CHANGES.md](CHANGES.md).
 
 ### Versioning
-campi uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. A new **major** version can break existing setups, clients or plugins (the change log says what to do); a **minor** version adds features and keeps everything working; a **patch** only fixes bugs. The version is in `campi_version.py`, in `GET /server` (`"version"`) and on Settings → Server. Releases are git tags (`v1.0.0`) with notes on the [Releases page](https://github.com/mohas95/campi_server/releases).
+campi uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. A new **major** version can break existing setups, clients or plugins (the change log says what to do); a **minor** version adds features and keeps everything working; a **patch** only fixes bugs. The version is in `campi_version.py`, in `GET /server` (`"version"`) and on Settings → Server. Releases are git tags (`v1.0.1`) with notes on the [Releases page](https://github.com/mohas95/campi_server/releases).
 
 The plugin API has its own number (`campi_plugin.API_VERSION`, now 1), which changes only when plugins have to be updated.

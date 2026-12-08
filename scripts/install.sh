@@ -15,7 +15,7 @@
 # What it does:
 #   1. apt: python3-venv, v4l-utils, git, curl, iw + ping (monitor plugin), and the libraries OpenCV needs
 #   2. venv/ in this folder (created as the service user) + pip install -r requirements.txt
-#   3. OAK cameras: udev rule so a normal user can open them; webcams: the 'video' group;
+#   3. OAK cameras: udev rule so a normal user can open them; webcams and microphones: the 'video' and 'audio' groups;
 #      Wi-Fi power saving off (it causes stutter and slow streams on Raspberry Pis)
 #   4. /etc/systemd/system/campi.service for this folder, user and port (keeps Environment= lines
 #      you added to an existing one), enabled and (re)started
@@ -130,12 +130,15 @@ else
     echo "added the OAK udev rule ($UDEV_RULE): unplug and replug an OAK that is already connected"
 fi
 groups_now=" $(id -nG "$RUN_USER") "
-if [[ "$groups_now" == *" video "* ]]; then
-    echo "$RUN_USER is in the 'video' group (webcams)"
-else
-    usermod -aG video "$RUN_USER"
-    echo "added $RUN_USER to the 'video' group (webcams)"
-fi
+for grp in video audio; do
+    what=$([ "$grp" = video ] && echo "webcams" || echo "microphones, for streaming with sound")
+    if [[ "$groups_now" == *" $grp "* ]]; then
+        echo "$RUN_USER is in the '$grp' group ($what)"
+    else
+        usermod -aG "$grp" "$RUN_USER"
+        echo "added $RUN_USER to the '$grp' group ($what)"
+    fi
+done
 
 # Wi-Fi power saving: on by default on Raspberry Pi OS; it makes the radio doze between packets,
 # which causes stutter and slow transfers when streaming. Turn it off for good (NetworkManager:

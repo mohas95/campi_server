@@ -16,6 +16,7 @@ settings work like every plugin's ([PLUGINS.md](PLUGINS.md)).
 | stream to several platforms at once    | turn on several sections: one encode feeds them all |
 | stream to another service or your own server | the **Custom RTMP / SRT** section          |
 | have music instead of silence          | upload tracks in the panel's **Music** section, set `audio` to `music` |
+| talk over the stream (live sound)      | plug in a USB microphone, set `audio` to `microphone` or `microphone + music` ([Microphone](#microphone)) |
 | get frames/data into your own code     | the data API (`/streams`, `/capture`, `/groups`) |
 
 ## How it fits together
@@ -40,7 +41,8 @@ camera ─▶ campi (latest frame of the chosen stream)
 - **ffmpeg** encodes the frames to H.264 **once** and sends the result to every enabled
   destination (its `tee` output).
   - Streaming platforms also get a sound track (AAC, 48 kHz), because they require one: silence,
-    or your music playlist ([Music](#music)).
+    your music playlist ([Music](#music)), a microphone ([Microphone](#microphone)), or the
+    microphone with music underneath.
   - The media server gets video only.
 - **MediaMTX** is a small media server. campi publishes to it once, and it serves any number of
   viewers over RTSP, WebRTC and HLS. Without it, every viewer would need its own encoder on the
@@ -144,10 +146,14 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 | `<platform>_key`  | (empty)                            | your stream key: a secret, write-only (see below) |
 | `custom_enabled`, `custom_url`, `custom_key` | off, empty | any other `rtmp://`, `rtmps://` or `srt://` server; the key (optional) is added as `/<key>` |
 
-| `audio`           | `silent`                           | `silent`, or `music`: the playlist from the Music section ([Music](#music)) |
+| `audio`           | `silent`                           | `silent`, `music` (the playlist, [Music](#music)), `microphone`, or `microphone + music` ([Microphone](#microphone)) |
+| `mic_device`      | `auto`                             | `auto` (the first microphone found) or one from the Microphone box, e.g. `plughw:CARD=C920,DEV=0` |
+| `mic_volume`      | `100`                              | microphone volume, 0-400 % (above 100 boosts a quiet microphone) |
+| `mic_delay_ms`    | `0`                                | delay the microphone (0-2000 ms) if the sound is ahead of the picture |
+| `mic_noise_reduction` | off                            | reduce steady background noise (fans, hum) and rumble |
 | `music_order`     | `in order`                         | or `shuffle` (a new order each time publishing starts) |
-| `music_volume`    | `80`                               | music volume, 0-100 % |
-| `music_to_media_server` | off                          | also send the sound to the media server (OBS / VLC / HLS) |
+| `music_volume`    | `80`                               | music volume, 0-100 % (under a microphone, 15-30 keeps speech clear) |
+| `music_to_media_server` | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |
 
 In the panel, each platform's section shows only its switch until you turn it on.
 
@@ -208,7 +214,7 @@ can turn on several at once.
 
 **Settings that suit every platform:**
 - **What campi sends:** H.264, a keyframe every 2 s, constant bitrate, AAC audio at 48 kHz
-  (silence or your music).
+  (silence, music, or the microphone).
   This matches what YouTube, Twitch, Facebook and Kick ask for.
 - **Bitrate:** 720p30 at 2500-4000 kbps is a safe choice. For 1080p30, use 4500-6000 kbps, and
   stay at 6000 or below if Twitch is on. Mind the CPU table above.
@@ -258,7 +264,58 @@ curl -X DELETE http://<pi>:5000/plugins/publish/music/<id>
 `GET /plugins/publish` → `status.audio` has the mode, the number of tracks, the total length and
 `now_playing` (name, position, track number).
 
-### Stream keys are secrets
+## Microphone
+
+The stream's sound can be live from a microphone: a USB microphone, a USB sound card with a
+microphone plugged in, or a webcam with a built-in microphone (most have one).
+
+1. Plug it into the Pi. The Publishing panel's **Microphone** box lists the microphones it finds
+   (press **look again** after plugging one in). 🎤 marks the one in use.
+2. Press **Test** next to one and speak: it records 2 seconds and shows how loud it is with the
+   current `mic_volume` (*good*, *very quiet*, *too loud*...). If you have several, press **Use
+   this one** on the right one (this sets `mic_device`). With one microphone, `auto` is fine.
+3. Under **Sound**, set `audio` to `microphone`, or to `microphone + music` to have the playlist
+   playing underneath (set `music_volume` to about 15-30 so speech stays clear).
+4. Start (or keep) publishing. While publishing, the box shows the microphone's **live level**,
+   and the state line shows `🎤 -20 dB`. Speech should peak around -20 to -6 dB: raise
+   `mic_volume` if it stays below -35, lower it if the bar turns red.
+
+**If the microphone is unplugged** while publishing, the stream goes on without it (music or
+silence) and the panel says `🎤 missing`. When it's plugged back in, it's picked up again within
+about 5 seconds. Each switch drops the stream for a second or two. This doesn't count as a
+failure, so there's no waiting between retries.
+
+**Sound ahead of the picture?** The camera's picture arrives a little late (processing and
+encoding), while the microphone is almost instant. If lips move after you hear the words, set
+`mic_delay_ms` to about 100-300 and adjust by watching the stream.
+
+**Background noise** (fans, a pump, mains hum): turn on `mic_noise_reduction`. It removes steady
+noise and rumble below 80 Hz, and uses a little more CPU.
+
+**Who hears it:** like music, the streaming platforms. The media server gets it too if
+`music_to_media_server` is on (the name is older than the microphone; it covers all sound).
+
+**Notes**
+- A microphone can be used by one program at a time. While publishing uses it, **Test** for
+  that microphone says so; the live level in the panel replaces it.
+- campi's user must be in the `audio` group to use microphones. `scripts/install.sh` does that;
+  otherwise the panel shows the command (`sudo usermod -aG audio <user>`, then restart campi).
+- Microphones are named by their card id (`plughw:CARD=<id>,DEV=0`), which stays the same when
+  you use another USB port or the Pi restarts. Any other ALSA device name also works in
+  `mic_device` (e.g. `hw:2,0`), used as is.
+- To list microphones on the Pi yourself: `arecord -l`.
+
+API:
+```bash
+curl http://<pi>:5000/plugins/publish/mics                       # microphones found, and the one selected
+curl -X POST http://<pi>:5000/plugins/publish/mic/test -H 'Content-Type: application/json' -d '{}'
+     # 2-second level test of the selected microphone (or {"device": "plughw:CARD=C920,DEV=0"});
+     # 409 if it's in use or not allowed, 404 if it isn't plugged in
+```
+`GET /plugins/publish` → `status.audio` has `mode`, and while publishing `mic` (device, name,
+`level_db`: the peak over the last 0.25 s) or `mic_problem` (why it's not used).
+
+## Stream keys are secrets
 Anyone with one can broadcast on your channel. campi:
 - stores them in `config/plugins/publish/secrets.json`, readable only by the user campi runs as
   (mode 600), and separate from the other settings. It is in `.gitignore`, so it is never
@@ -299,9 +356,12 @@ It takes precedence over the file. To remove a saved key, save it empty through 
 | `fps_actual` below the setting / choppy | the Pi can't keep up: lower `size`, keep `preset=ultrafast`, check `htop` |
 | picture is grey "campi" | the camera is reconnecting, or `source_stream` names a stream the current pipeline doesn't have (the placeholder says which) |
 | picture blocky | raise `bitrate_kbps` (and check your upload speed: it must cover every platform that's on) |
+| no microphone in the list | `arecord -l` on the Pi: if it's missing there too, try another USB port or cable. Then **look again** in the panel |
+| microphone test: "no permission" | `sudo usermod -aG audio <user>`, then Settings → Server → Restart campi (or re-run `scripts/install.sh`) |
+| microphone test: "silent" | wrong microphone (try **Test** on the others), or it's muted: `alsamixer` on the Pi, F4 for capture, pick the card with F6 |
+| the panel says `🎤 missing` while publishing | the microphone was unplugged or failed; it's picked up again when it's back |
 
 ## Later options (not built)
 - **Hardware encoding on the OAK camera** (its VideoEncoder node). This would bring near-zero Pi
   CPU, but it only works for the colour camera stream and needs pipeline changes.
 - Several published streams at once (e.g. `campi_rgb` and `campi_depth`).
-- Live sound from a USB microphone, as another `audio` choice.

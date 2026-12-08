@@ -1,4 +1,4 @@
-// Publish plugin: destination states, viewer links, and the music playlist in the web page.
+// Publish plugin: destination states, viewer links, the microphone, and the music playlist in the web page.
 // render() is called every few seconds with the plugin's info (GET /plugins/publish).
 (function () {
     const esc = campi.escapeHtml;
@@ -13,10 +13,110 @@
         return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
     }
 
+    // ---------------------------------------------------------------- microphone
+    const MIC = "/plugins/publish";
+    let micTest = {};           // device -> result text of the last test
+
+    function levelBar(db) {
+        // -60 dB .. 0 dB as 0 .. 100 %; green, amber when loud, red when clipping
+        const pct = db == null ? 0 : Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+        const color = db == null ? "#ccc" : (db > -3 ? "#c33" : (db > -12 ? "#b80" : "#2a7"));
+        return `<span style="display:inline-block;width:10em;height:0.7em;background:#eee;border-radius:3px;vertical-align:middle;overflow:hidden">` +
+               `<span style="display:block;height:100%;width:${pct.toFixed(0)}%;background:${color}"></span></span>`;
+    }
+
+    function buildMic(box) {
+        box.innerHTML = `
+            <h4 style="margin:0.8em 0 0.3em">Microphone</h4>
+            <div class="note">Used when <b>audio</b> (under Sound below) is <b>microphone</b> or <b>microphone + music</b>.
+                A USB microphone, a USB sound card, or a webcam's built-in microphone. If it's unplugged, the stream
+                goes on without it and picks it up again when it's back.</div>
+            <div class="mic-live plugin-state" style="display:none"></div>
+            <table class="mic-list" style="border-collapse:collapse;font-size:0.9em;width:100%;margin-top:0.3em"></table>
+            <div class="actions" style="margin:0.3em 0"><button class="linklike mic-rescan">look again</button>
+                <span class="mic-msg" style="font-family:monospace;font-size:0.85em"></span></div>`;
+        box.querySelector(".mic-rescan").onclick = () => loadMics(box);
+    }
+
+    async function loadMics(box) {
+        let data = {mics: []};
+        try {
+            const res = await fetch(`${MIC}/mics`);
+            if (res.ok) data = await res.json();
+        } catch (e) {}
+        const table = box.querySelector(".mic-list");
+        if (!data.mics.length) {
+            table.innerHTML = `<tr><td class="note">No microphone found. Plug one in and press "look again".</td></tr>`;
+        } else {
+            table.innerHTML = data.mics.map(m => `
+                <tr data-device="${esc(m.device)}" style="border-top:1px solid #eee">
+                    <td style="width:1.5em">${m.device === data.selected ? "🎤" : ""}</td>
+                    <td>${esc(m.name)}<br><span class="note" style="font-family:monospace">${esc(m.device)}</span></td>
+                    <td style="text-align:right;white-space:nowrap">
+                        <button class="mic-test">Test</button>
+                        ${m.device === data.selected
+                            ? `<span class="note">${data.setting === "auto" ? "in use (auto)" : "selected"}</span>`
+                            : `<button class="mic-use">Use this one</button>`}
+                    </td>
+                </tr>
+                <tr><td></td><td colspan="2" class="note mic-result">${micTest[m.device] || ""}</td></tr>`).join("");
+        }
+        box.querySelector(".mic-msg").textContent = data.problem && data.mics.length ? data.problem : "";
+        for (const row of table.querySelectorAll("tr[data-device]")) {
+            const dev = row.dataset.device;
+            const use = row.querySelector(".mic-use");
+            if (use) use.onclick = () => useMic(box, dev);
+            row.querySelector(".mic-test").onclick = () => testMic(box, dev, row);
+        }
+    }
+
+    async function useMic(box, device) {
+        const msg = box.querySelector(".mic-msg");
+        msg.textContent = "saving...";
+        const res = await fetch("/plugins/publish", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                    body: JSON.stringify({settings: {mic_device: device}})});
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { msg.textContent = data.error || "failed"; return; }
+        const field = document.getElementById("pl_publish_mic_device");      // keep the form in step
+        if (field) field.value = device;
+        msg.textContent = "saved";
+        loadMics(box);
+    }
+
+    async function testMic(box, device, row) {
+        const btn = row.querySelector(".mic-test");
+        btn.disabled = true;
+        micTest[device] = "listening for 2 seconds: say something...";
+        row.nextElementSibling.querySelector(".mic-result").textContent = micTest[device];
+        try {
+            const res = await fetch(`${MIC}/mic/test`, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                        body: JSON.stringify({device})});
+            const d = await res.json().catch(() => ({}));
+            micTest[device] = res.ok
+                ? `${levelBar(d.streamed_max_db)} peak ${d.streamed_max_db ?? "silent"} dB with mic_volume ${d.mic_volume} %: <b>${esc(d.verdict)}</b>`
+                : esc(d.error || "test failed");
+        } catch (e) {
+            micTest[device] = "test failed: " + esc(String(e));
+        }
+        btn.disabled = false;
+        row.nextElementSibling.querySelector(".mic-result").innerHTML = micTest[device];
+    }
+
+    function showMicLive(box, st) {
+        const live = box.querySelector(".mic-live"), a = (st && st.audio) || {};
+        if (!st || st.state === "stopped" || (!a.mic && !a.mic_problem)) { live.style.display = "none"; return; }
+        live.style.display = "";
+        live.innerHTML = a.mic
+            ? `🎤 ${esc(a.mic.name)}: ${levelBar(a.mic.level_db)} ${a.mic.level_db != null ? a.mic.level_db.toFixed(0) + " dB" : "…"}`
+            : `🎤 <span class="wait">${esc(a.mic_problem)}</span>`;
+    }
+
+    // ---------------------------------------------------------------- music
     function buildMusic(box) {
         box.innerHTML = `
             <h4 style="margin:0.8em 0 0.3em">Music</h4>
-            <div class="note">Played as the stream's sound when <b>audio</b> (under Sound below) is <b>music</b>.
+            <div class="note">Played as the stream's sound when <b>audio</b> (under Sound below) is <b>music</b>,
+                or under the microphone with <b>microphone + music</b>.
                 The playlist loops: after the last track it starts again from the first.
                 Only use music you have the rights to stream: YouTube and Twitch detect copyrighted music and can
                 mute, claim or block your stream.</div>
@@ -113,7 +213,9 @@
         render(el, info) {
             const st = info.status || {};
             if (!el.querySelector(".pub-status")) {
-                el.innerHTML = `<div class="pub-status"></div><div class="pub-music"></div>`;
+                el.innerHTML = `<div class="pub-status"></div><div class="pub-mic"></div><div class="pub-music"></div>`;
+                buildMic(el.querySelector(".pub-mic"));
+                loadMics(el.querySelector(".pub-mic"));
                 buildMusic(el.querySelector(".pub-music"));
                 load(el.querySelector(".pub-music"));
             }
@@ -144,6 +246,7 @@
                 html += "</div>";
             }
             el.querySelector(".pub-status").innerHTML = html;
+            showMicLive(el.querySelector(".pub-mic"), st);
             // highlight the track that's playing
             const playing = st.state !== "stopped" && audio.now_playing ? audio.now_playing.id : null;
             if (playing !== nowPlaying) {

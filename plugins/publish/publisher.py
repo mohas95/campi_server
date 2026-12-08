@@ -8,14 +8,18 @@ How it works
       every other endpoint keeps working), scales it to a fixed output size, and writes it to
       ffmpeg at a constant frame rate.
     - ffmpeg encodes H.264 once (libx264; the Pi 5 has no hardware encoder) and sends it to every
-      enabled destination with its "tee" output. YouTube also gets the silent audio track it
-      requires; the local media server gets video only.
+      enabled destination with its "tee" output, together with the sound: silence (platforms
+      require an audio track), the music playlist, a microphone, or the microphone and music
+      mixed. The local media server gets video only unless music_to_media_server is on.
+    - A microphone that's missing doesn't stop the broadcast: it goes on with music or silence,
+      and switches to the microphone by itself once it's plugged in.
     - While the camera is missing or reconnecting, a placeholder frame is sent instead, so the
       broadcast stays up and resumes by itself.
     - If ffmpeg exits, or a destination fails (e.g. MediaMTX not running, wrong stream key), it
       is restarted with backoff. The other destinations keep running in the meantime.
 """
 
+import math
 import re
 import subprocess
 import threading
@@ -30,6 +34,7 @@ from flask import jsonify, request, send_file
 
 from campi_plugin import Plugin, Unavailable
 
+from . import mic
 from .music import MusicError, MusicLibrary
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
@@ -48,16 +53,25 @@ SPEC = {
     "preset": {"type": "choice", "default": "ultrafast", "choices": ["ultrafast", "superfast", "veryfast"],
                "group": "Video",
                "description": "encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate"},
-    "audio": {"type": "choice", "default": "silent", "choices": ["silent", "music"], "group": "Sound",
-              "description": "silent, or the music playlist (upload tracks above). The playlist loops: "
-                             "after the last track it starts again from the first"},
+    "audio": {"type": "choice", "default": "silent", "group": "Sound",
+              "choices": ["silent", "music", "microphone", "microphone + music"],
+              "description": "the stream's sound: silence, the music playlist (upload tracks above; it loops), "
+                             "a microphone, or the microphone with the music underneath"},
+    "mic_device": {"type": "string", "default": "auto", "group": "Sound",
+                   "description": "'auto' = the first microphone found; or pick one in the Microphone box above"},
+    "mic_volume": {"type": "int", "default": 100, "min": 0, "max": 400, "group": "Sound",
+                   "description": "microphone volume in percent (above 100 boosts a quiet microphone)"},
+    "mic_delay_ms": {"type": "int", "default": 0, "min": 0, "max": 2000, "group": "Sound",
+                     "description": "delay the microphone to match the video, if the sound is ahead of the picture"},
+    "mic_noise_reduction": {"type": "bool", "default": False, "group": "Sound",
+                            "description": "reduce steady background noise (fans, hum) and rumble; uses a little more CPU"},
     "music_order": {"type": "choice", "default": "in order", "choices": ["in order", "shuffle"], "group": "Sound",
                     "description": "play the playlist in its order, or shuffled (a new order each time publishing starts)"},
     "music_volume": {"type": "int", "default": 80, "min": 0, "max": 100, "group": "Sound",
-                     "description": "music volume in percent"},
+                     "description": "music volume in percent (with the microphone, music under 30 keeps speech clear)"},
     "music_to_media_server": {"type": "bool", "default": False, "group": "Sound",
-                              "description": "also send the sound to the media server (OBS / VLC / HLS); "
-                                             "otherwise only the streaming platforms get it"},
+                              "description": "also send the sound (music and/or microphone) to the media server "
+                                             "(OBS / VLC / HLS); otherwise only the streaming platforms get it"},
     "local_enabled": {"type": "bool", "default": True, "group": "Media server",
                       "description": "publish to the local media server (MediaMTX) for OBS, VLC and browsers"},
     "local_url": {"type": "string", "default": "rtsp://127.0.0.1:8554/campi", "group": "Media server",
@@ -107,6 +121,10 @@ SECRETS_SPEC["custom_key"] = {"type": "string", "default": "", "allow_empty": Tr
 
 PLACEHOLDER_BG = (32, 32, 36)
 RESTART_BACKOFF = (2, 5, 10, 20, 30, 60)       # seconds, per consecutive failure
+LOG_LINE = re.compile(r"^(\[[^\]]+ @ 0x[0-9a-fA-F]+\] )?\[(\w+)\] (.*)$")
+METER_LINE = re.compile(r"lavfi\.astats\.Overall\.Peak_level=(-?[\d.]+|-inf)")
+MIC_RECHECK = 5.0                              # s between looks for a microphone that's missing
+MIC_LEVEL_MAX_AGE = 3.0                        # s a level reading counts as current
 STARTUP_GRACE = 3.0                            # s an ffmpeg run must survive to count as "publishing"
 FAILED_OUTPUT_RETRY = 30.0                     # s the other destinations keep going before a failed one is retried
 
@@ -158,7 +176,9 @@ class Publisher(Plugin):
         self._last_img = None
         self.music = MusicLibrary(ctx.data_dir / "music", ctx.log)
         self._reload = threading.Event()        # restart ffmpeg now (playlist changed), no backoff
-        self._audio = {"mode": "silent", "tracks": [], "started": None}
+        self._audio = {"mode": "silent", "tracks": [], "started": None, "mic": None, "mic_problem": None,
+                       "wants_mic": False}
+        self._mic_level = None                    # (peak dB, time) from the running ffmpeg
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
                         "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {}}
 
@@ -200,19 +220,32 @@ class Publisher(Plugin):
         if len(online) > 1:
             warnings.append(f"{len(online)} streaming platforms need about "
                             f"{len(online) * (s['bitrate_kbps'] + 128) / 1000:.1f} Mbit/s of upload together")
-        if s["audio"] == "music" and not self.music.tracks():
-            warnings.append("Sound is set to music, but no music is uploaded: sending silence")
+        if s["audio"] in ("music", "microphone + music") and not self.music.tracks():
+            warnings.append(f"Sound is set to {s['audio']}, but no music is uploaded"
+                            + (": sending silence" if s["audio"] == "music" else ""))
         st["warnings"] = warnings
         st["audio"] = self._audio_status()
         if st["state"] == "publishing" and st["audio"].get("now_playing"):
             st["summary"] += f", ♪ {st['audio']['now_playing']['name']}"
+        if st["state"] == "publishing" and st["audio"].get("mic"):
+            lvl = st["audio"]["mic"].get("level_db")
+            st["summary"] += ", 🎤" + (f" {lvl:.0f} dB" if lvl is not None else "")
+        elif st["state"] == "publishing" and st["audio"].get("mic_problem"):
+            st["summary"] += ", 🎤 missing"
         return st
 
     def _audio_status(self):
         with self.lock:
             a = dict(self._audio)
         out = {"mode": a["mode"]}
-        if a["mode"] == "music" and a["tracks"]:
+        if a.get("mic"):
+            out["mic"] = dict(a["mic"])
+            level = self._mic_level
+            if level and time.time() - level[1] < MIC_LEVEL_MAX_AGE:
+                out["mic"]["level_db"] = level[0]
+        if a.get("mic_problem"):
+            out["mic_problem"] = a["mic_problem"]
+        if "music" in a["mode"] and a["tracks"]:
             total = sum(t.get("duration") or 0 for t in a["tracks"])
             out.update(tracks=len(a["tracks"]), total_s=round(total, 1),
                        order=[t["id"] for t in a["tracks"]])
@@ -325,37 +358,94 @@ class Publisher(Plugin):
         fps = int(s["fps"])
         kbps = int(s["bitrate_kbps"])
         tee = "|".join(f"[{opts}]{url}" for _, url, opts in self.destinations())
-        audio_in, audio_filter = self._audio_input(s)
+        audio_in, audio_map = self._audio_input(s)
         return [
-            "ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostats",
+            # each log line tagged with its level; info only when the microphone's level meter
+            # needs it (its readings are info lines, see _run_once)
+            "ffmpeg", "-hide_banner", "-loglevel", "level+" + ("info" if "-filter_complex" in audio_map else "warning"),
+            "-nostats",
             # video: raw BGR frames from the publisher thread, constant frame rate
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0",
-            # audio: the music playlist (looped forever), or silence (platforms require a track)
+            # audio: silence (platforms require a track), the music playlist (looped forever),
+            # the microphone, or both mixed
             *audio_in,
-            "-map", "0:v", "-map", "1:a", *audio_filter, "-ar", "48000", "-ac", "2",
+            "-map", "0:v", *audio_map, "-ar", "48000", "-ac", "2",
             "-c:v", "libx264", "-preset", s["preset"], "-tune", "zerolatency", "-pix_fmt", "yuv420p",
             "-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{2 * kbps}k",
             "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0",   # keyframe every 2 s
             "-c:a", "aac", "-b:a", "128k",
-            # the audio never ends (silence, or the looping playlist): stop when the video does,
+            # the audio never ends (silence, the looping playlist, the microphone): stop when the video does,
             # so closing stdin ends ffmpeg cleanly (outputs flushed, a proper end of stream sent)
             "-shortest",
             "-f", "tee", tee,
         ]
 
     def _audio_input(self, s):
-        """(ffmpeg input args, filter args) for the sound, and remember what plays (for status)."""
+        """(ffmpeg input args, map/filter args) for the sound, and remember what plays (for status).
+        Input 0 is the video; the sound inputs follow."""
+        wants_mic = s["audio"] in ("microphone", "microphone + music")
+        wants_music = s["audio"] in ("music", "microphone + music")
         playlist, tracks = (None, [])
-        if s["audio"] == "music":
+        if wants_music:
             playlist, tracks = self.music.write_playlist(shuffle=s["music_order"] == "shuffle")
+        device, mic_info, problem = None, None, None
+        if wants_mic:
+            try:
+                device, info = mic.resolve(s["mic_device"])
+                allowed, why = mic.can_open(info)
+                if not allowed:
+                    raise mic.MicError(why)
+                mic_info = {"device": device, "name": info["name"] if info else device}
+            except mic.MicError as e:
+                device, problem = None, str(e)
+                self.ctx.log(f"microphone: {problem}; going on without it")
+        parts = (["microphone"] if device else []) + (["music"] if playlist else [])
         with self.lock:
-            self._audio = {"mode": "music" if playlist else "silent", "tracks": tracks, "started": None}
-        if not playlist:
-            return ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"], []
-        return (["-re",                                  # read at real speed, in step with the camera
-                 "-stream_loop", "-1",                   # after the last track, start again from the first
-                 "-f", "concat", "-safe", "0", "-i", str(playlist)],
-                ["-af", f"volume={s['music_volume'] / 100:.2f},aresample=async=1"])
+            self._audio = {"mode": " + ".join(parts) or "silent", "tracks": tracks, "started": None,
+                           "mic": mic_info, "mic_problem": problem, "wants_mic": wants_mic}
+            self._mic_level = None
+
+        if not parts:
+            return ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"], ["-map", "1:a"]
+        music_in = ["-re",                                  # read at real speed, in step with the camera
+                    "-stream_loop", "-1",                   # after the last track, start again from the first
+                    "-f", "concat", "-safe", "0", "-i", str(playlist)] if playlist else []
+        if not device:                                      # music only, as before
+            return music_in, ["-map", "1:a", "-af", f"volume={s['music_volume'] / 100:.2f},aresample=async=1"]
+
+        # microphone (input 1), cleaned up, delayed and turned up; a copy feeds the level meter,
+        # which ffmpeg logs every 0.25 s (read by _run_once; ametadata's file= output is buffered
+        # until ffmpeg exits, so the log is the only live way out)
+        stereo = "aresample=48000:async=1,aformat=sample_rates=48000:channel_layouts=stereo"
+        chain = [stereo]
+        if s["mic_noise_reduction"]:
+            chain += ["highpass=f=80", "afftdn=nf=-25"]
+        if s["mic_delay_ms"]:
+            chain.append(f"adelay=delays={int(s['mic_delay_ms'])}:all=1")
+        chain.append(f"volume={s['mic_volume'] / 100:.2f}")
+        graph = [f"[1:a]{','.join(chain)},asplit=2[mic][meter]",
+                 "[meter]asetnsamples=n=12000:p=0,"
+                 "astats=metadata=1:reset=1:measure_overall=Peak_level:measure_perchannel=none,"
+                 "ametadata=mode=print:key=lavfi.astats.Overall.Peak_level,anullsink"]
+        if playlist:                                        # music (input 2) under the microphone
+            graph += [f"[2:a]volume={s['music_volume'] / 100:.2f},{stereo}[music]",
+                      "[mic][music]amix=inputs=2:duration=first:normalize=0[aout]"]
+        else:
+            graph.append("[mic]anull[aout]")
+        return mic.input_args(device) + music_in, ["-filter_complex", ";".join(graph), "-map", "[aout]"]
+
+    def _mic_changed(self):
+        """True when publishing should restart because the microphone changed: one that was
+        missing is plugged in, the one in use is gone, or (with "auto") another one is now first."""
+        with self.lock:
+            a = dict(self._audio)
+        if not a.get("wants_mic"):
+            return False
+        try:
+            now = mic.resolve(self.ctx.settings["mic_device"])[0]
+        except mic.MicError:
+            now = None
+        return now != (a["mic"]["device"] if a.get("mic") else None)
 
     def reload(self):
         """Restart ffmpeg now (e.g. the playlist changed), if publishing."""
@@ -364,7 +454,56 @@ class Publisher(Plugin):
             self._kill_ffmpeg()
 
     # ------------------------------------------------------------------ endpoints
+    def _uses_music(self):
+        return self.ctx.settings["audio"] in ("music", "microphone + music")
+
     def register_routes(self, bp):
+        @bp.route("/mics")
+        def mics():
+            """The microphones found, and which one the mic_device setting picks."""
+            found = mic.list_mics()
+            out = {"mics": found, "setting": self.ctx.settings["mic_device"]}
+            try:
+                device, info = mic.resolve(self.ctx.settings["mic_device"])
+                allowed, why = mic.can_open(info)
+                out["selected"] = device
+                if not allowed:
+                    out["problem"] = why
+            except mic.MicError as e:
+                out["selected"], out["problem"] = None, str(e)
+            return jsonify(out)
+
+        @bp.route("/mic/test", methods=["POST"])
+        def mic_test():
+            """Record 2 s from a microphone ({"device": ...}, default: the mic_device setting) and
+            say how loud it is, with mic_volume applied."""
+            body = request.get_json(silent=True) or {}
+            setting = body.get("device") or self.ctx.settings["mic_device"]
+            if not isinstance(setting, str):
+                return jsonify({"error": "'device' must be a string"}), 400
+            try:
+                device, info = mic.resolve(setting)
+            except mic.MicError as e:
+                return jsonify({"error": str(e)}), 404
+            with self.lock:
+                in_use = self._audio.get("mic") if self._proc is not None else None
+            if in_use and in_use["device"] == device:
+                return jsonify({"error": "this microphone is in use by publishing: its live level is shown "
+                                         "in the panel"}), 409
+            allowed, why = mic.can_open(info)
+            if not allowed:
+                return jsonify({"error": why}), 409
+            try:
+                level = mic.test_level(device)
+            except mic.MicError as e:
+                return jsonify({"error": str(e)}), 409
+            gain_db = 20 * math.log10(self.ctx.settings["mic_volume"] / 100) if self.ctx.settings["mic_volume"] else None
+            peak = level["max_db"]
+            streamed = None if peak is None or gain_db is None else round(peak + gain_db, 1)
+            return jsonify({"device": device, "name": info["name"] if info else device, **level,
+                            "streamed_max_db": streamed, "mic_volume": self.ctx.settings["mic_volume"],
+                            "verdict": mic.describe_level(streamed)})
+
         def answer(fn):
             try:
                 result = fn()
@@ -385,7 +524,7 @@ class Publisher(Plugin):
                     added.append(self.music.add(f))
                 except MusicError as e:
                     errors.append(str(e))
-            if added and self.ctx.settings["audio"] == "music":
+            if added and self._uses_music():
                 self.reload()
             if not added:
                 return jsonify({"error": "; ".join(errors)}), 422 if errors else 400
@@ -395,7 +534,7 @@ class Publisher(Plugin):
         def music_delete(track_id):
             def go():
                 self.music.remove(track_id)
-                if self.ctx.settings["audio"] == "music":
+                if self._uses_music():
                     self.reload()
             return answer(go)
 
@@ -405,7 +544,7 @@ class Publisher(Plugin):
 
             def go():
                 self.music.move(track_id, body.get("position"))
-                if self.ctx.settings["audio"] == "music" and self.ctx.settings["music_order"] == "in order":
+                if self._uses_music() and self.ctx.settings["music_order"] == "in order":
                     self.reload()
             return answer(go)
 
@@ -448,9 +587,9 @@ class Publisher(Plugin):
             ok = self._run_once(dests, cmd)
             if self._stop.is_set():
                 break
-            if self._reload.is_set():                 # playlist changed: start again right away
+            if self._reload.is_set():                 # playlist or microphone changed: start again right away
                 self._reload.clear()
-                self.ctx.log("restarting ffmpeg for the new playlist")
+                self.ctx.log("restarting ffmpeg for the new sound")
                 continue
             failures = 0 if ok else failures + 1
             delay = RESTART_BACKOFF[min(failures, len(RESTART_BACKOFF) - 1)]
@@ -483,13 +622,29 @@ class Publisher(Plugin):
         def read_stderr(proc):
             for raw in iter(proc.stderr.readline, b""):
                 line = raw.decode(errors="replace").rstrip()
+                # "[tee @ 0x..] [error] Slave muxer..." -> level "error", text without the level tag
+                m = LOG_LINE.match(line)
+                level, line = (m.group(2), (m.group(1) or "") + m.group(3)) if m else ("", line)
+                if level in ("info", "verbose", "debug", "trace"):
+                    meter = METER_LINE.search(line)                          # the microphone's level meter
+                    if meter:
+                        v = meter.group(1)
+                        try:
+                            self._mic_level = (-120.0 if v == "-inf" else max(-120.0, round(float(v), 1)), time.time())
+                        except ValueError:
+                            pass
+                    continue                                                 # startup banners etc.: not errors
+                if not line.strip():
+                    continue
                 stderr_lines.append(line)
                 m = re.search(r"Slave muxer #(\d+) failed: (.*?)(, continuing with.*)?$", line)
                 if m and int(m.group(1)) < len(names):
                     failed[names[int(m.group(1))]] = m.group(2)
-        threading.Thread(target=read_stderr, args=(self._proc,), daemon=True).start()
+        reader = threading.Thread(target=read_stderr, args=(self._proc,), daemon=True)
+        reader.start()
 
         started = time.monotonic()
+        next_mic_check = started + MIC_RECHECK
         period = 1.0 / fps
         next_t = started
         sent, window = 0, deque(maxlen=fps * 2)
@@ -527,6 +682,13 @@ class Publisher(Plugin):
             # a destination failed: keep the others going a while, then restart to retry it
             if failed and elapsed > FAILED_OUTPUT_RETRY:
                 break
+            # the microphone was plugged in (or unplugged): restart with the new sound right away
+            if now >= next_mic_check:
+                next_mic_check = now + MIC_RECHECK
+                if self._mic_changed():
+                    self.ctx.log("the microphone was plugged in or unplugged: restarting with the new sound")
+                    self._reload.set()
+                    break
             next_t += period
             delay = next_t - time.monotonic()
             if delay > 0:
@@ -536,6 +698,12 @@ class Publisher(Plugin):
 
         ran_for = time.monotonic() - started
         self._kill_ffmpeg()
+        reader.join(timeout=2)                 # its last lines (and meter readings) are in
+        self._mic_level = None
+        if not self._stop.is_set() and not self._reload.is_set() and self._mic_changed():
+            # ffmpeg stopped because the microphone was unplugged: go on without it, no backoff
+            self.ctx.log("the microphone was unplugged: going on without it")
+            self._reload.set()
         with self.lock:
             self._audio["started"] = None
         if self._stop.is_set() or self._reload.is_set():

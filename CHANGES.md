@@ -2,9 +2,32 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.0.1 — 2026-12-08
+
+**Microphone sound for publishing.** The stream's sound can now be live from a USB microphone (or a webcam's), alone or with the music playlist underneath. Upgrade: `git pull && sudo bash scripts/install.sh` (the installer adds campi's user to the `audio` group, which microphones need).
+
+#### Added
+- **Microphone** as the stream's sound (publish plugin 1.1, `plugins/publish/mic.py`). `audio` has two new choices: `microphone`, and `microphone + music` (the playlist mixed underneath).
+  - Works with USB microphones, USB sound cards and webcams with a built-in microphone (ALSA capture devices, found in `/proc/asound`; no extra packages).
+  - They're named `plughw:CARD=<id>,DEV=<n>`, which stays the same across USB ports and restarts and accepts any format the device delivers. `mic_device` = `auto` picks the first one; any other ALSA name is used as is.
+  - New settings under **Sound**:
+    - `mic_device`;
+    - `mic_volume` (0-400 %);
+    - `mic_delay_ms` (0-2000, to line the sound up with the picture);
+    - `mic_noise_reduction` (`highpass` 80 Hz + `afftdn`).
+  - The panel has a **Microphone** box. It lists the microphones found, with **Test** (records 2 s and gives the peak level with `mic_volume` applied, plus a verdict) and **Use this one**. While publishing it shows a **live level meter**, and the state line shows `🎤 -20 dB`.
+  - **Unplugging doesn't stop the stream.** It goes on with music or silence (`🎤 missing`), checks every 5 s, and switches back once the microphone is there again. With `auto`, it moves to the next microphone. None of this counts as a failure, so there's no backoff.
+  - A **Microphone** requirement (optional) shows in the panel's heads-up box when the microphone is missing, or when campi's user isn't in the `audio` group (with the command to fix it).
+  - New endpoints: `GET /plugins/publish/mics` and `POST /plugins/publish/mic/test` (`409` busy or not allowed, `404` not plugged in). `status.audio` gains `mic` (device, name, `level_db`) and `mic_problem`.
+- `scripts/install.sh` adds the service user to the `audio` group (as well as `video`).
+
+#### Changed
+- `music_to_media_server` now covers all sound (music and/or microphone).
+- ffmpeg's log is read with level tags (`-loglevel level+warning`, or `level+info` when the microphone's level meter needs it). Only warnings and errors are kept as error text, so failure messages are unchanged.
+
 ## v1.0.0 — 2026-12-08
 
-The first stable release. Everything below this section, from 0.0.1 through the numbered entries of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](README.md#versioning)).
+The first stable release. Everything below this section, from 0.0.1 through the numbered entries (1) to (24) of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](README.md#versioning)).
 
 **Highlights**
 - **Cameras:** USB (V4L2) webcams and Luxonis OAK (DepthAI v3) cameras. Automatic reconnect, no stale frames, and the camera is restored after a reboot.

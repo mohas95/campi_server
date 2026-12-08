@@ -4,12 +4,14 @@ platforms (YouTube, Twitch, Facebook, Kick, or any RTMP / SRT server), all from 
 Guide: docs/STREAMING.md. Code: publisher.py. System software: install.sh.
 """
 
+import getpass
 import os
 import shutil
 import subprocess
 
-from campi_plugin import Binary, Check, PluginDefinition, TCPService
+from campi_plugin import Binary, Check, PluginDefinition, Requirement, TCPService
 
+from . import mic
 from .publisher import SECRETS_SPEC, SPEC, Publisher
 
 INSTALL = "sudo bash plugins/publish/install.sh"
@@ -56,18 +58,44 @@ class MediaServer(TCPService):
         return Check(False, f"installed but not running at {where}", "sudo systemctl start mediamtx")
 
 
+class Microphone(Requirement):
+    """A microphone, when the sound uses one. Optional: without it the stream goes on with music
+    or silence, and picks the microphone up once it's plugged in."""
+
+    def __init__(self):
+        super().__init__("Microphone", description="for audio = microphone", required=False)
+
+    def check(self, settings):
+        if settings["audio"] not in ("microphone", "microphone + music"):
+            return Check(None, "not used (audio isn't set to a microphone)", needed=False)
+        try:
+            device, info = mic.resolve(settings["mic_device"])
+        except mic.MicError as e:
+            return Check(False, f"{e}: the stream goes on without it", "arecord -l")
+        allowed, why = mic.can_open(info)
+        if not allowed:
+            try:
+                user = getpass.getuser()
+            except Exception:
+                user = "<user>"
+            return Check(False, why, f"sudo usermod -aG audio {user} && sudo systemctl restart campi")
+        return Check(True, f"{info['name']} ({device})" if info else device)
+
+
 PLUGIN = PluginDefinition(
     name="publish",
     title="Publishing (OBS / VLC / browsers / YouTube / Twitch ...)",
     description="Sends one stream as H.264 video to the media server and/or streaming platforms "
-                "(YouTube, Twitch, Facebook, Kick, custom RTMP / SRT), all at once from one encode.",
-    version="1.0",
+                "(YouTube, Twitch, Facebook, Kick, custom RTMP / SRT), all at once from one encode, "
+                "with music and/or a microphone as its sound.",
+    version="1.1",
     create=Publisher,
     settings=SPEC,
     secrets=SECRETS_SPEC,
     requirements=[
         Binary("ffmpeg", description="video encoder", hint=INSTALL, verify=has_libx264),
         MediaServer(),
+        Microphone(),
     ],
     install=INSTALL,
     install_script="install.sh",
