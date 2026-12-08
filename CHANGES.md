@@ -4,6 +4,9 @@ All notable changes to this project are recorded here, newest first.
 
 ## 2026-12-07 (18) — Settings page: plugin management and Wi-Fi
 
+### Fixed
+- **`plugins/publish/install.sh` stopped with "this ffmpeg has no libx264 encoder" even though ffmpeg had it.** `ffmpeg -encoders | grep -q libx264`: `grep -q` stops reading at the first match, ffmpeg then gets SIGPIPE (exit 141), and `set -o pipefail` turned that into a failure. The script now captures ffmpeg's output first and checks it afterwards (same for the version line). The server's own ffmpeg check was not affected.
+
 ### Added
 - **Settings page** (`/settings`, ⚙ link on the main page) with two tabs.
   - **Plugins:** a card per plugin with its version, source, active/running state, requirements (✓ / ✗ with the fix) and load errors.

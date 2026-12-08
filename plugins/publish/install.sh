@@ -46,8 +46,12 @@ fi
 say "Installing ffmpeg (apt)"
 apt-get update
 apt-get install -y ffmpeg curl ca-certificates python3
-ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264 || die "this ffmpeg has no libx264 encoder"
-echo "ffmpeg: $(ffmpeg -hide_banner -version | head -1)"
+# Capture the output first: piping ffmpeg straight into `grep -q` / `head` makes ffmpeg exit with
+# SIGPIPE (141) once they stop reading, which `set -o pipefail` treats as a failure.
+encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
+grep -q libx264 <<<"$encoders" || die "this ffmpeg has no libx264 (H.264) encoder"
+version="$(ffmpeg -hide_banner -version 2>/dev/null || true)"
+echo "ffmpeg: ${version%%$'\n'*} (with libx264)"
 
 if [ "$MODE" = ffmpeg ]; then
     echo; echo "Done (ffmpeg only). The campi Publishing panel picks it up within a few seconds."
