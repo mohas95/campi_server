@@ -2,6 +2,26 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.0.0 — 2026-12-08
+
+The first stable release. Everything below this section, from 0.0.1 through the numbered entries of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](README.md#versioning)).
+
+**Highlights**
+- **Cameras:** USB (V4L2) webcams and Luxonis OAK (DepthAI v3) cameras. Automatic reconnect, no stale frames, and the camera is restored after a reboot.
+- **Pipelines** on OAK cameras: RGB + depth in millimetres, YOLO detection, and your own ([docs/PIPELINES.md](docs/PIPELINES.md)). Settings are generated in the web page, with profiles and live settings.
+- **Data API:** live MJPEG, lossless PNG, raw arrays, synchronised captures and live groups of matched frames and data.
+- **Plugins** ([docs/PLUGINS.md](docs/PLUGINS.md)): a versioned API (`API_VERSION = 1`), loaded from `plugins/`, `custom_plugins/` or pip. A Settings page activates and orders them, checks requirements and runs install scripts. Panels on the main page fold away.
+  - **publish:** H.264 to MediaMTX (OBS / VLC / browsers) and YouTube, Twitch, Facebook, Kick or any RTMP / SRT server, several at once from one encode, with a looping music playlist ([docs/STREAMING.md](docs/STREAMING.md)).
+  - **timelapse:** scheduled captures with clean-up by age, size and free space.
+  - **monitor:** frame rate, network, Wi-Fi, Pi health and campi's resources every minute, with charts, daily CSV logs, warnings, and Wi-Fi restart and recovery.
+- **Install and run:** `scripts/install.sh` sets up the dependencies, the camera permissions, a systemd service, and turns Wi-Fi power saving off. Settings has Wi-Fi setup and buttons to restart campi or the Pi.
+- The version is shown on Settings → Server and in `GET /server` (`campi_version.py`).
+
+**Known limitations**
+- **No login yet.** Anyone who can reach port 5000 can view the cameras and use every setting, including Wi-Fi, reboot and running plugin install scripts as root (when passwordless sudo is on). Run campi only on a network you trust. Authentication is planned.
+- MediaMTX (OBS / VLC / browser viewing) has no password by default.
+- H.264 encoding is done in software on the Pi; hardware encoding on OAK cameras is planned.
+
 ## 2026-12-08 (24) — plugin order, folding panels
 
 ### Added

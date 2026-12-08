@@ -386,7 +386,7 @@
         } catch (e) { return; }
         const i = serverInfo;
         document.getElementById("server_info").innerHTML =
-            `campi running since ${esc(new Date(i.started * 1000).toLocaleString())} (${duration(i.uptime_s)})` +
+            `campi ${i.version ? "v" + esc(i.version) + " " : ""}running since ${esc(new Date(i.started * 1000).toLocaleString())} (${duration(i.uptime_s)})` +
             `${i.unit ? ", service <code>" + esc(i.unit) + "</code>" : ""}${i.user ? ", user " + esc(i.user) : ""}.` +
             (i.system_uptime_s != null ? ` The Pi has been up for ${duration(i.system_uptime_s)}.` : "");
         const rb = document.getElementById("reboot_btn");

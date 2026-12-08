@@ -9,6 +9,8 @@ import subprocess
 import threading
 import time
 
+from campi_version import __version__
+
 STARTED = time.time()                 # when this server process started (changes on every restart)
 SUDO_CACHE = 30.0                     # s
 RESTART_DELAY = 1.0                   # s: lets the HTTP response go out before the restart
@@ -117,5 +119,5 @@ def system_uptime():
 
 def info():
     unit = systemd_unit()
-    return {"started": STARTED, "uptime_s": round(time.time() - STARTED), "pid": os.getpid(),
+    return {"version": __version__, "started": STARTED, "uptime_s": round(time.time() - STARTED), "pid": os.getpid(),
             "user": current_user(), "unit": unit, "system_uptime_s": system_uptime()}

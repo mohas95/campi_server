@@ -1,12 +1,14 @@
 # campi server
 
+**Version 1.0.0** · [Change log](CHANGES.md) · [Releases](https://github.com/mohas95/campi_server/releases)
+
 ### Author: Mohamed Debbagh (mohas95)
 
 A camera server for a Raspberry Pi (or any Linux/Debian machine) built on Flask and OpenCV. It runs **standard USB (V4L2) webcams** and **Luxonis OAK (DepthAI) cameras**, and serves their images and data over HTTP: live video, lossless snapshots, raw arrays, synchronised captures and live streams of matched frames and data. It can also publish a camera stream as H.264 video for OBS, VLC and browsers, and go live on YouTube, Twitch, Facebook or Kick, several at once. It's made for unattended scientific and computer-vision rigs. Cameras reconnect on their own after a crash, stale frames are never served, and the server restores its camera after a reboot.
 
 On OAK cameras, work is described by **pipelines**: plug-in modules that define what runs on the camera and what comes out of it. RGB + depth (in millimetres) and YOLO object detection ship with the server, and you can add your own without changing the server ([docs/PIPELINES.md](docs/PIPELINES.md)).
 
-What the server does with the camera's output is extended by **plugins**: publishing to OBS / VLC / YouTube / Twitch and timelapse recording ship with it, and you can write your own or install shared ones with pip ([docs/PLUGINS.md](docs/PLUGINS.md)).
+What the server does with the camera's output is extended by **plugins**: publishing to OBS / VLC / YouTube / Twitch, timelapse recording and a health monitor ship with it, and you can write your own or install shared ones with pip ([docs/PLUGINS.md](docs/PLUGINS.md)).
 
 #### Quick start
 On a Raspberry Pi (or any Debian-based Linux), as the user that should run campi:
@@ -15,6 +17,8 @@ git clone https://github.com/mohas95/campi_server.git && cd campi_server
 sudo bash scripts/install.sh       # dependencies + service that starts on boot; add --with-streaming for OBS / YouTube / Twitch
 ```
 Then open `http://<pi-address>:5000`. To update later: `git pull && sudo bash scripts/install.sh`. Details: [Installation](#installation).
+
+To install a specific release instead of the latest code, add `--branch v1.0.0` to `git clone` (or `git checkout v1.0.0` in an existing clone). The running version is shown on ⚙ Settings → Server.
 
 #### In the project pipeline
 - Authentication and restricted system access (reboot / Wi-Fi endpoints)
@@ -667,3 +671,8 @@ The timings live in `camera/health.py` (`FRAME_TIMEOUT`, `STARTUP_TIMEOUT`, `BAC
 ## Change log
 
 See [CHANGES.md](CHANGES.md).
+
+### Versioning
+campi uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. A new **major** version can break existing setups, clients or plugins (the change log says what to do); a **minor** version adds features and keeps everything working; a **patch** only fixes bugs. The version is in `campi_version.py`, in `GET /server` (`"version"`) and on Settings → Server. Releases are git tags (`v1.0.0`) with notes on the [Releases page](https://github.com/mohas95/campi_server/releases).
+
+The plugin API has its own number (`campi_plugin.API_VERSION`, now 1), which changes only when plugins have to be updated.
