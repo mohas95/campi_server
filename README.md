@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📷 campi
+# CamPi
 
 **Turn a Raspberry Pi and a USB webcam or Luxonis OAK camera into a reliable, scriptable camera server.**
 
@@ -25,7 +25,7 @@ Live video in the browser, lossless and depth captures over a simple HTTP API, a
 
 ---
 
-## ✨ Why campi?
+## Why campi?
 
 You have a Pi and a camera, and you want to **see it, record from it and use its frames in your own code** without babysitting it. campi gives you:
 
