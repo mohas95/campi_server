@@ -7,7 +7,7 @@
 Live video in the browser, lossless and depth captures over a simple HTTP API, and streaming to OBS, YouTube or Twitch, built to run unattended for weeks and easy to extend with plugins.
 
 [![Release](https://img.shields.io/github/v/release/mohas95/campi_server?color=2ea44f)](https://github.com/mohas95/campi_server/releases)
-[![License: GPL v3](https://img.shields.io/github/license/mohas95/campi_server?color=blue)](LICENSE)
+[![License: GPL v3 + plugin exception](https://img.shields.io/badge/license-GPL%20v3%20%2B%20plugin%20exception-blue)](#-license-and-credits)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](docs/INSTALL.md#manual-install)
 [![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-OS%20%7C%20Debian-C51A4A?logo=raspberrypi&logoColor=white)](docs/INSTALL.md)
 [![OAK cameras](https://img.shields.io/badge/Luxonis%20OAK-DepthAI%20v3-6f42c1)](docs/CAMERAS.md)
@@ -48,7 +48,7 @@ sudo bash scripts/install.sh            # add --with-streaming for OBS / YouTube
 Open **`http://<pi-address>:5000`**, pick your camera and press **Configure**. That's it: campi now starts on boot.
 
 - **Update:** `git pull && sudo bash scripts/install.sh`
-- **A specific release:** add `--branch v1.0.1` to `git clone`
+- **A specific release:** add `--branch v1.0.2` to `git clone`
 - **Everything the installer does, manual install, running without the service:** [docs/INSTALL.md](docs/INSTALL.md)
 
 ## 🧩 Features
@@ -212,11 +212,17 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. If campi is useful to you
 
 ## 🔢 Versioning
 
-campi uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. A **major** version can break existing setups, clients or plugins (the change log says what to do), a **minor** version adds features and keeps everything working, and a **patch** only fixes bugs. The running version is on ⚙ Settings → Server and in `GET /server`. Releases are git tags (`v1.0.1`) with notes on the [Releases page](https://github.com/mohas95/campi_server/releases). The plugin API has its own number (`campi_plugin.API_VERSION`, now 1), which only changes when plugins have to be updated.
+campi uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. A **major** version can break existing setups, clients or plugins (the change log says what to do), a **minor** version adds features and keeps everything working, and a **patch** only fixes bugs. The running version is on ⚙ Settings → Server and in `GET /server`. Releases are git tags (`v1.0.2`) with notes on the [Releases page](https://github.com/mohas95/campi_server/releases). The plugin API has its own number (`campi_plugin.API_VERSION`, now 1), which only changes when plugins have to be updated.
 
 ## 📄 License and credits
 
-campi is free software under the [GNU GPL v3](LICENSE).
+campi is free software under the [GNU GPL v3](LICENSE) (or later), with a **[plugin exception](PLUGIN-EXCEPTION.md)**:
+
+- **campi itself stays open.** Anyone who distributes a modified campi must share its source under the GPL.
+- **Plugins and pipelines can use any licence**, open or closed, free or paid, as long as they work with campi only through its plugin and pipeline APIs.
+- **The examples in the docs** are also under [MIT-0](https://spdx.org/licenses/MIT-0.html): copy them freely as the start of your own plugin.
+
+If you use campi in research, GitHub's **"Cite this repository"** button (from [CITATION.cff](CITATION.cff)) gives you a ready-made citation.
 
 Created by **Mohamed Debbagh** ([@mohas95](https://github.com/mohas95)).
 

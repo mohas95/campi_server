@@ -2,13 +2,13 @@
 
 Thanks for wanting to help! campi is a small project, so every bug report, docs fix, pipeline and plugin makes a real difference.
 
-**Contents:** [Ways to help](#ways-to-help) · [Reporting a bug](#reporting-a-bug) · [Getting set up](#getting-set-up) · [Project layout](#project-layout) · [Making a change](#making-a-change) · [Pull requests](#pull-requests) · [Be kind](#be-kind)
+**Contents:** [Ways to help](#ways-to-help) · [Reporting a bug](#reporting-a-bug) · [Getting set up](#getting-set-up) · [Project layout](#project-layout) · [Making a change](#making-a-change) · [Pull requests](#pull-requests) · [Licence and CLA](#licence-and-cla) · [Be kind](#be-kind)
 
 ## Ways to help
 
 - **Report what happens on your hardware.** campi is mostly tested on a Raspberry Pi 5 with Raspberry Pi OS, an OAK-D Pro and a few USB webcams. Results from a Pi 4, other OAK models, other webcams or other Linux machines are very useful, even when everything works.
 - **Fix the docs.** If something confused you, it will confuse the next person too.
-- **Write a plugin** ([docs/PLUGINS.md](docs/PLUGINS.md)). Most new features belong in a plugin. A niche plugin is best shared as its own pip package. A widely useful one can come into `plugins/`.
+- **Write a plugin** ([docs/PLUGINS.md](docs/PLUGINS.md)). Most new features belong in a plugin. A niche plugin is best shared as its own pip package, under any licence you like ([plugin exception](PLUGIN-EXCEPTION.md)). A widely useful one can come into `plugins/`.
 - **Write a pipeline** for OAK cameras ([docs/PIPELINES.md](docs/PIPELINES.md)).
 - **Pick an item from the [roadmap](README.md#-roadmap)** or an open [issue](https://github.com/mohas95/campi_server/issues). Comment first, so two people don't build the same thing.
 - **Add automated tests.** The repository has no test suite yet; a first set (for example for the plugin manager and the data API, using a fake camera) would be a great contribution.
@@ -72,9 +72,21 @@ Some things matter more than usual in campi, because it runs unattended:
 1. Fork, then create a branch: `git checkout -b fix-webcam-reconnect`.
 2. Make the change, and test it on real hardware if it touches cameras, streaming or the installer.
 3. Open a pull request against `main`. Say **what** changed, **why**, and **what you tested it on** (Pi model, OS, camera). Screenshots help for anything on the page.
-4. Keep it focused: one feature or fix per pull request is much easier to review.
+4. Tick the **CLA** box in the pull request (see below).
+5. Keep it focused: one feature or fix per pull request is much easier to review.
 
-By contributing, you agree that your contribution is licensed under the project's [GPL v3](LICENSE).
+## Licence and CLA
+
+campi is licensed under the [GNU GPL v3](LICENSE) with a [plugin exception](PLUGIN-EXCEPTION.md). Plugins and pipelines you publish **separately** can use any licence; this section is about contributions to campi itself.
+
+Contributions to this repository need the **[Contributor License Agreement](CLA.md)** (CLA). You agree to it by ticking the box in your pull request. In plain words:
+
+- **You keep the copyright** to what you wrote.
+- You let the maintainer use your contribution under any licence, so campi can be relicensed or offered commercially in the future without tracking down every past contributor.
+- In return, your contribution will **always also stay available under campi's open-source licence**.
+- You confirm the work is yours to give (and that your employer agrees, if they have rights to it).
+
+Small fixes such as typos are covered too: the same box, one tick per pull request.
 
 ## Be kind
 

@@ -1,3 +1,7 @@
+# campi: Copyright (C) Mohamed Debbagh and the campi contributors.
+# Licensed under the GNU GPL v3 or later (LICENSE), with the campi Plugin Exception
+# (PLUGIN-EXCEPTION.md): plugins and pipelines that use campi only through this interface
+# may be distributed under any licence.
 import inspect
 from dataclasses import dataclass, field
 from typing import Callable, Union

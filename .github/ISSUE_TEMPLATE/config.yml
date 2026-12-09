@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📚 Documentation
+    url: https://github.com/mohas95/campi_server#-documentation
+    about: Installing, the API, pipelines, plugins and streaming
+  - name: 🔒 Report a security problem privately
+    url: https://github.com/mohas95/campi_server/security/advisories/new
+    about: Please don't open a public issue for security problems

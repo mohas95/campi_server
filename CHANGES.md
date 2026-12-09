@@ -2,7 +2,17 @@
 
 All notable changes to this project are recorded here, newest first.
 
-## Unreleased
+## v1.0.2 — 2026-12-09
+
+**Licence and documentation.** campi stays GPL v3, now with a **plugin exception**: plugins and pipelines that use campi only through its APIs may use any licence, including closed and commercial ones. Contributions now come with a Contributor License Agreement. The README is a new front page, and the reference material moved into guides. Nothing changed in how campi runs: no new settings, no new dependencies, nothing to do when upgrading.
+
+### Licence
+- **campi Plugin Exception** ([PLUGIN-EXCEPTION.md](PLUGIN-EXCEPTION.md)): campi stays under the GNU GPL v3 (now stated as "or later"), with an additional permission. Plugins and pipelines that use campi only through its plugin and pipeline APIs (`campi_plugin.py`, `camera/pipeline_definition.py`, `panel.js` with `window.campi`, the `campi.plugins` entry point, the HTTP API) may be distributed under **any licence**, including closed and commercial ones. campi itself, and any modified version of it, stays GPL. `LICENSE` is unchanged, so GitHub still detects GPL-3.0.
+- The **examples in the docs** (the example plugin and pipelines) are also under MIT-0, so they can be copied into a plugin under any licence.
+- **[Contributor License Agreement](CLA.md)** for contributions to this repository: contributors keep their copyright and give the maintainer a licence to use their work under any terms, with a commitment that it always stays available under campi's open-source licence. Agreed to with a checkbox in the pull request template. CONTRIBUTING.md explains it in plain words.
+- `campi_plugin.py` and `camera/pipeline_definition.py` start with a short licence notice.
+- **[CITATION.cff](CITATION.cff)**: GitHub shows a "Cite this repository" button with a ready-made citation.
+- README: the licence badge and section describe the exception.
 
 ### Documentation
 - **A new README** that works as the project's front page: what campi is and who it's for, badges, a quick start, the features at a glance, a diagram of how it fits together, code examples, the plugins, a guide index, the roadmap, and how to contribute.

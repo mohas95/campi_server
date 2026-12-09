@@ -1,0 +1,60 @@
+name: 🐛 Bug report
+description: Something doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! For a **security** problem, please don't use this form: see SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Selected the OAK camera with the rgbd pipeline
+        2. Pressed Configure
+        3. Expected the depth stream, got "camera reconnecting" forever
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: campi version
+      description: ⚙ Settings → Server, or `curl http://<pi>:5000/server`
+      placeholder: "1.0.1"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and OS
+      description: Pi model and OS (`cat /etc/os-release`)
+      placeholder: "Raspberry Pi 5 8GB, Raspberry Pi OS (trixie)"
+    validations:
+      required: true
+  - type: input
+    id: camera
+    attributes:
+      label: Camera
+      placeholder: "OAK-D Pro (USB 3) / Logitech C920"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Camera / pipelines
+        - Web page
+        - HTTP API
+        - Streaming (publish plugin)
+        - Timelapse plugin
+        - Monitor plugin
+        - Plugin system / Settings page
+        - Installer
+        - Other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: "`journalctl -u campi -n 200 --no-pager` around the problem. Remove anything private (stream keys are never logged, but check)."
+      render: text

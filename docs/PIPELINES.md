@@ -12,6 +12,10 @@ What the server does for every pipeline:
 - shows your settings in the web page and accepts them through `/configure` and `/pipeline/params`, with validation, profiles, live changes and rollback;
 - saves the configuration and restores it after a restart.
 
+**Licensing:** your pipeline can use any licence, open or closed, as long as it uses campi only
+through `camera/pipeline_definition.py` ([plugin exception](../PLUGIN-EXCEPTION.md)). The
+examples in this guide are under [MIT-0](https://spdx.org/licenses/MIT-0.html): copy them freely.
+
 Contents:
 1. [Quick start](#1-quick-start)
 2. [How the server uses a pipeline](#2-how-the-server-uses-a-pipeline)

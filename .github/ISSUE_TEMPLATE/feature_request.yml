@@ -1,0 +1,22 @@
+name: 💡 Feature or plugin idea
+description: Suggest something campi could do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The situation or problem, more than the solution. "I want to be notified when the camera disconnects" is more useful than "add a webhook".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Your idea, if you have one. Could it be a plugin or a pipeline?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping
+      options:
+        - label: I'd like to build this myself (with some pointers)

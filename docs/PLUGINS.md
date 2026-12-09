@@ -229,7 +229,9 @@ A folder in `custom_plugins/` (git-ignored, like `custom_pipelines/`), with an `
 that defines `PLUGIN`. A single file such as `custom_plugins/hello.py` works too. This example
 logs the average brightness of a stream at a set interval:
 
-`custom_plugins/brightness_log/__init__.py`:
+`custom_plugins/brightness_log/__init__.py` (this example, like all examples in this guide, is
+under [MIT-0](https://spdx.org/licenses/MIT-0.html): copy it freely, under any licence. Your
+plugin can use any licence too: see the [plugin exception](../PLUGIN-EXCEPTION.md)):
 ```python
 import threading
 from campi_plugin import Plugin, PluginDefinition, Unavailable
@@ -389,6 +391,13 @@ insert (`campi.escapeHtml`).
 
 ---
 ## Sharing a plugin (pip)
+
+**Choose any licence.** campi is GPL v3, but its [plugin exception](../PLUGIN-EXCEPTION.md) lets a
+plugin that uses campi only through `campi_plugin` (and its `panel.js` through `window.campi`) be
+distributed under any licence: MIT, Apache, GPL, or closed and commercial. What isn't covered:
+copying code from campi itself (including the built-in plugins) into yours, which makes your
+plugin a modified campi under the GPL. The examples in this guide are MIT-0, so copying those is
+fine.
 
 To share a plugin, publish it as a normal Python package that declares an entry point in the
 group `campi.plugins`:
