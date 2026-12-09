@@ -1,0 +1,81 @@
+# Contributing to campi
+
+Thanks for wanting to help! campi is a small project, so every bug report, docs fix, pipeline and plugin makes a real difference.
+
+**Contents:** [Ways to help](#ways-to-help) · [Reporting a bug](#reporting-a-bug) · [Getting set up](#getting-set-up) · [Project layout](#project-layout) · [Making a change](#making-a-change) · [Pull requests](#pull-requests) · [Be kind](#be-kind)
+
+## Ways to help
+
+- **Report what happens on your hardware.** campi is mostly tested on a Raspberry Pi 5 with Raspberry Pi OS, an OAK-D Pro and a few USB webcams. Results from a Pi 4, other OAK models, other webcams or other Linux machines are very useful, even when everything works.
+- **Fix the docs.** If something confused you, it will confuse the next person too.
+- **Write a plugin** ([docs/PLUGINS.md](docs/PLUGINS.md)). Most new features belong in a plugin. A niche plugin is best shared as its own pip package. A widely useful one can come into `plugins/`.
+- **Write a pipeline** for OAK cameras ([docs/PIPELINES.md](docs/PIPELINES.md)).
+- **Pick an item from the [roadmap](README.md#-roadmap)** or an open [issue](https://github.com/mohas95/campi_server/issues). Comment first, so two people don't build the same thing.
+- **Add automated tests.** The repository has no test suite yet; a first set (for example for the plugin manager and the data API, using a fake camera) would be a great contribution.
+
+## Reporting a bug
+
+Open an [issue](https://github.com/mohas95/campi_server/issues/new/choose) with:
+
+- the campi version (⚙ Settings → Server, or `curl http://<pi>:5000/server`);
+- the Pi model and OS (`cat /etc/os-release`), and the camera;
+- what you did, what you expected, and what happened;
+- the log around the problem: `journalctl -u campi -n 200 --no-pager`.
+
+**Security problems:** please don't open a public issue. See [SECURITY.md](SECURITY.md).
+
+## Getting set up
+
+You don't need a Pi to work on most of campi: any Linux machine with a USB webcam works, and the server also starts with no camera at all.
+
+```bash
+git clone https://github.com/<you>/campi_server.git && cd campi_server
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+python3 app.py                       # development server on http://localhost:5000
+```
+
+On Debian or Ubuntu you'll also want `sudo apt install v4l-utils libgl1` (webcam formats, OpenCV). For OAK cameras, add the udev rule from [docs/INSTALL.md](docs/INSTALL.md#manual-install). For streaming, run `sudo bash plugins/publish/install.sh` (ffmpeg and MediaMTX).
+
+Your configuration goes in `config/` and files campi makes go in `data/`. Both are git-ignored, as are your own pipelines (`custom_pipelines/`) and plugins (`custom_plugins/`).
+
+## Project layout
+
+| Path | What's there |
+|---|---|
+| `app.py` | the Flask app: web page, HTTP API, camera configuration |
+| `camera/` | camera drivers (`v4l2_camera.py`, `depthai_camera.py`), health and reconnect (`health.py`), the pipeline API (`pipeline_definition.py`) |
+| `camera/pipelines/` | built-in OAK pipelines (listed in `config/custom_pipelines.default.json`) |
+| `campi_plugin.py` | the public plugin API (versioned: `API_VERSION`) |
+| `plugin_manager.py` | finding, loading, activating and running plugins |
+| `plugins/` | built-in plugins: `publish`, `timelapse`, `monitor` |
+| `system.py`, `paths.py`, `campi_version.py` | server info, restart / reboot, folders, version |
+| `templates/` | the main page and the Settings page |
+| `scripts/install.sh` | the installer |
+| `docs/` | the guides |
+| `test/` | example clients (not automated tests) |
+
+## Making a change
+
+Some things matter more than usual in campi, because it runs unattended:
+
+- **Never block or crash the camera.** Request handlers and plugins read frames; they don't hold the camera's lock for long, and they never let an exception escape into the camera's thread.
+- **Fail clearly.** Return JSON errors with the right HTTP code. Reject bad input *before* changing anything that's running.
+- **Plugins use only `campi_plugin`** (the context, `Frame`, `Capture`, `Unavailable`), never `app.py` internals. If a plugin needs something the API doesn't offer, propose adding it to the API.
+- **Keep the plugin API compatible.** Changing or removing something in `campi_plugin.py` means a new `API_VERSION` and a major campi version, so add rather than change.
+- **Secrets stay secret.** Stream keys and passwords are written with mode 600 and never returned by the API or shown in logs.
+- **Update the docs** that describe what you changed (README, `docs/`), and add an entry at the top of [CHANGES.md](CHANGES.md).
+- **Write for people.** Plain, direct sentences in docs and in messages on the page; say what to do, not just what went wrong.
+
+## Pull requests
+
+1. Fork, then create a branch: `git checkout -b fix-webcam-reconnect`.
+2. Make the change, and test it on real hardware if it touches cameras, streaming or the installer.
+3. Open a pull request against `main`. Say **what** changed, **why**, and **what you tested it on** (Pi model, OS, camera). Screenshots help for anything on the page.
+4. Keep it focused: one feature or fix per pull request is much easier to review.
+
+By contributing, you agree that your contribution is licensed under the project's [GPL v3](LICENSE).
+
+## Be kind
+
+Be patient and respectful in issues, reviews and discussions. Everyone here is giving their time, and many people are new to Raspberry Pis, cameras or open source. Assume good intent, explain rather than dismiss, and keep criticism about the code, not the person.

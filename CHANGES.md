@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## Unreleased
+
+### Documentation
+- **A new README** that works as the project's front page: what campi is and who it's for, badges, a quick start, the features at a glance, a diagram of how it fits together, code examples, the plugins, a guide index, the roadmap, and how to contribute.
+- The reference material from the old README moved, unchanged, into three new guides:
+  - [docs/INSTALL.md](docs/INSTALL.md): the installer, manual install, passwordless sudo, configuration files, running the server and the service, restarting from the web page;
+  - [docs/API.md](docs/API.md): every endpoint, the data API, the server and plugin endpoints, the example clients;
+  - [docs/CAMERAS.md](docs/CAMERAS.md): supported webcam formats, the `rgbd` and `yolo coco` pipelines, pipeline settings, health and reconnect.
+  - Links in PLUGINS.md and PIPELINES.md now point to these guides. Old links to sections of the README (e.g. `README.md#configuration-files`) no longer jump to the section.
+- **[CONTRIBUTING.md](CONTRIBUTING.md):** ways to help, reporting bugs, getting set up, the project layout, what matters when changing campi, pull requests.
+- **[SECURITY.md](SECURITY.md):** what campi protects and what it doesn't (there's no login yet), how to keep a Pi safe, and how to report a vulnerability privately.
+- **GitHub forms** in `.github/`: bug report and feature request forms, links to the docs and to private security reports, and a pull request template.
+
 ## v1.0.1 — 2026-12-08
 
 **Microphone sound for publishing.** The stream's sound can now be live from a USB microphone (or a webcam's), alone or with the music playlist underneath. Upgrade: `git pull && sudo bash scripts/install.sh` (the installer adds campi's user to the `audio` group, which microphones need).
@@ -27,7 +40,7 @@ All notable changes to this project are recorded here, newest first.
 
 ## v1.0.0 — 2026-12-08
 
-The first stable release. Everything below this section, from 0.0.1 through the numbered entries (1) to (24) of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](README.md#versioning)).
+The first stable release. Everything below this section, from 0.0.1 through the numbered entries (1) to (24) of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](README.md#-versioning)).
 
 **Highlights**
 - **Cameras:** USB (V4L2) webcams and Luxonis OAK (DepthAI v3) cameras. Automatic reconnect, no stale frames, and the camera is restored after a reboot.

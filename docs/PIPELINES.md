@@ -62,7 +62,7 @@ MY_PIPELINE = PipelineDefinition(
 )
 ```
 
-**3. Register it in `config/custom_pipelines.json`.** That file is also git-ignored, and if you've set `CAMPI_CONFIG_DIR` it lives in that folder instead (see the README's "Configuration files"). When it exists, it **replaces** the built-in list `config/custom_pipelines.default.json`, so keep the built-in pipelines in it too:
+**3. Register it in `config/custom_pipelines.json`.** That file is also git-ignored, and if you've set `CAMPI_CONFIG_DIR` it lives in that folder instead (see [INSTALL.md → Configuration files](INSTALL.md#configuration-files)). When it exists, it **replaces** the built-in list `config/custom_pipelines.default.json`, so keep the built-in pipelines in it too:
 
 ```json
 {
