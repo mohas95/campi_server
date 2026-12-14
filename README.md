@@ -17,14 +17,6 @@ Live video in the browser, lossless and depth captures over a simple HTTP API, a
 
 </div>
 
-<p align="center">
-  <a href="https://youtu.be/qfro373zMkI" title="Watch the campi demo on YouTube">
-    <img src="https://img.youtube.com/vi/qfro373zMkI/maxresdefault.jpg" alt="campi demo video: click to watch on YouTube" width="800">
-  </a>
-  <br>
-  <sub>▶ <a href="https://youtu.be/qfro373zMkI"><b>Watch the demo on YouTube</b></a></sub>
-</p>
-
 ---
 
 ## Why campi?
@@ -37,6 +29,10 @@ You have a Pi and a camera, and you want to **see it, record from it and use its
 - **Plugins** for everything else: streaming, timelapses, health monitoring, or whatever you write.
 
 It's made for lab and field setups (plant and animal experiments, timelapses, a livestream of a garden or a hive), and it's just as happy on a desk.
+
+**See it in action:**
+
+<a href="https://youtu.be/qfro373zMkI" title="Watch the campi demo on YouTube"><img src="https://img.youtube.com/vi/qfro373zMkI/maxresdefault.jpg" alt="campi demo video: click to watch on YouTube" width="360"></a>
 
 ## 🚀 Quick start
 

@@ -5,7 +5,7 @@ All notable changes to this project are recorded here, newest first.
 ## Unreleased
 
 ### Documentation
-- README: a **demo video** ([YouTube](https://youtu.be/qfro373zMkI)) under the badges, as a thumbnail that opens the video, and a "▶ Demo video" link in the navigation row. It replaces the commented-out placeholder for a screenshot.
+- README: a **demo video** ([YouTube](https://youtu.be/qfro373zMkI)): a small thumbnail that opens the video, at the end of "Why campi?", and a "▶ Demo video" link in the navigation row. It replaces the commented-out placeholder for a screenshot.
 
 ## v1.0.2 — 2026-12-09
 
