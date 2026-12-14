@@ -2,6 +2,11 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## Unreleased
+
+### Documentation
+- README: a **demo video** ([YouTube](https://youtu.be/qfro373zMkI)) under the badges, as a thumbnail that opens the video, and a "▶ Demo video" link in the navigation row. It replaces the commented-out placeholder for a screenshot.
+
 ## v1.0.2 — 2026-12-09
 
 **Licence and documentation.** campi stays GPL v3, now with a **plugin exception**: plugins and pipelines that use campi only through its APIs may use any licence, including closed and commercial ones. Contributions now come with a Contributor License Agreement. The README is a new front page, and the reference material moved into guides. Nothing changed in how campi runs: no new settings, no new dependencies, nothing to do when upgrading.

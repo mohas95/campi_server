@@ -13,15 +13,17 @@ Live video in the browser, lossless and depth captures over a simple HTTP API, a
 [![OAK cameras](https://img.shields.io/badge/Luxonis%20OAK-DepthAI%20v3-6f42c1)](docs/CAMERAS.md)
 [![Plugin API v1](https://img.shields.io/badge/plugin%20API-v1-orange)](docs/PLUGINS.md)
 
-[Quick start](#-quick-start) · [Features](#-features) · [How it works](#-how-it-works) · [Docs](#-documentation) · [Plugins](#-plugins) · [Contributing](#-contributing)
+[▶ Demo video](https://youtu.be/qfro373zMkI) · [Quick start](#-quick-start) · [Features](#-features) · [How it works](#-how-it-works) · [Docs](#-documentation) · [Plugins](#-plugins) · [Contributing](#-contributing)
 
 </div>
 
-<!--
-  Screenshot: add a picture of the main page here, e.g.
-  <p align="center"><img src="docs/images/main-page.png" alt="campi's web page: live video, pipeline settings and plugin panels" width="850"></p>
-  A short GIF of the page (switching streams, folding panels) works well too. Keep it under ~5 MB.
--->
+<p align="center">
+  <a href="https://youtu.be/qfro373zMkI" title="Watch the campi demo on YouTube">
+    <img src="https://img.youtube.com/vi/qfro373zMkI/maxresdefault.jpg" alt="campi demo video: click to watch on YouTube" width="800">
+  </a>
+  <br>
+  <sub>▶ <a href="https://youtu.be/qfro373zMkI"><b>Watch the demo on YouTube</b></a></sub>
+</p>
 
 ---
 
