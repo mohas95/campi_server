@@ -120,6 +120,9 @@ journalctl -u campi -f | grep publish   # campi's publisher messages
 
 ### Web page
 Open `http://<pi>:5000`. The **Publishing** panel shows:
+
+![The Publishing panel: state and viewer links, microphone and music, then the settings](assets/screenshots/publish-panel.png)
+
 - **if streaming isn't installed yet**: only a setup box saying what is missing (ffmpeg,
   MediaMTX) and the command to run. The settings are hidden (a link shows them, e.g. to enter
   your stream keys in advance) and Start is disabled. The box disappears by itself once ffmpeg is

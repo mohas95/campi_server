@@ -1,4 +1,4 @@
-import camera    # must come first: turns off depthai's own reconnect before depthai is imported
+import camera  # noqa: F401  (must come first: turns off depthai's own reconnect before depthai is imported)
 
 import cv2
 import numpy as np

@@ -12,6 +12,7 @@
 
 ## Checklist
 
+- [ ] `python -m pytest tests` passes (it also runs automatically on this pull request)
 - [ ] The docs describe the change (README and/or `docs/`)
 - [ ] An entry at the top of `CHANGES.md`
 - [ ] No secrets, personal config or data files in the diff

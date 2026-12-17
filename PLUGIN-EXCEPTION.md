@@ -1,6 +1,6 @@
 # campi Plugin Exception, version 1.0
 
-campi is licensed under the GNU General Public License, version 3 or (at your option) any later version ([LICENSE](LICENSE)), with the following additional permission.
+campi is licensed under the GNU General Public License, version 3 or (at your option) any later version ([LICENSE](https://github.com/mohas95/campi_server/blob/main/LICENSE)), with the following additional permission.
 
 **In short:** campi itself, and any modified version of it, stays under the GPL. Plugins and pipelines that work with campi only through its plugin and pipeline interfaces may use **any licence you like**, open or closed, free or commercial.
 

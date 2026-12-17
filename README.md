@@ -7,13 +7,15 @@
 Live video in the browser, lossless and depth captures over a simple HTTP API, and streaming to OBS, YouTube or Twitch, built to run unattended for weeks and easy to extend with plugins.
 
 [![Release](https://img.shields.io/github/v/release/mohas95/campi_server?color=2ea44f)](https://github.com/mohas95/campi_server/releases)
+[![Tests](https://github.com/mohas95/campi_server/actions/workflows/tests.yml/badge.svg)](https://github.com/mohas95/campi_server/actions/workflows/tests.yml)
+[![Documentation](https://img.shields.io/badge/docs-mohas95.github.io%2Fcampi__server-3c73e9)](https://mohas95.github.io/campi_server/)
 [![License: GPL v3 + plugin exception](https://img.shields.io/badge/license-GPL%20v3%20%2B%20plugin%20exception-blue)](#-license-and-credits)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](docs/INSTALL.md#manual-install)
 [![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-OS%20%7C%20Debian-C51A4A?logo=raspberrypi&logoColor=white)](docs/INSTALL.md)
 [![OAK cameras](https://img.shields.io/badge/Luxonis%20OAK-DepthAI%20v3-6f42c1)](docs/CAMERAS.md)
 [![Plugin API v1](https://img.shields.io/badge/plugin%20API-v1-orange)](docs/PLUGINS.md)
 
-[▶ Demo video](https://youtu.be/qfro373zMkI) · [Quick start](#-quick-start) · [Features](#-features) · [How it works](#-how-it-works) · [Docs](#-documentation) · [Plugins](#-plugins) · [Contributing](#-contributing)
+[▶ Demo video](https://youtu.be/qfro373zMkI) · [📖 Documentation](https://mohas95.github.io/campi_server/) · [Quick start](#-quick-start) · [Platforms](#-supported-platforms) · [Features](#-features) · [How it works](#-how-it-works) · [Docs](#-documentation) · [Plugins](#-plugins) · [Contributing](#-contributing)
 
 </div>
 
@@ -46,8 +48,22 @@ sudo bash scripts/install.sh            # add --with-streaming for OBS / YouTube
 Open **`http://<pi-address>:5000`**, pick your camera and press **Configure**. That's it: campi now starts on boot.
 
 - **Update:** `git pull && sudo bash scripts/install.sh`
-- **A specific release:** add `--branch v1.0.2` to `git clone`
+- **A specific release:** add `--branch v1.0.3` to `git clone`
 - **Everything the installer does, manual install, running without the service:** [docs/INSTALL.md](docs/INSTALL.md)
+
+## 💻 Supported platforms
+
+| | |
+|---|---|
+| **Computer** | **Raspberry Pi 5** (what campi is mostly tested on). A Pi 4 should work too: [tell us](https://github.com/mohas95/campi_server/issues) how it goes. Any 64-bit Debian or Ubuntu computer works, for example for development. |
+| **Operating system** | **Raspberry Pi OS 64-bit**, Bookworm (Debian 12) or Trixie (Debian 13), or another Debian-based Linux. The installer is tested on Ubuntu 24.04, ARM and x86, on every change. |
+| **32-bit** | Not supported: campi uses DepthAI v3, which is only published for 64-bit. |
+| **Python** | 3.10 or later. The installer uses the system's (3.11 on Bookworm, 3.13 on Trixie). |
+| **USB webcams** | Any webcam with **MJPG** (recommended) or an uncompressed format such as YUYV. Cameras that only send H.264 or H.265 can't be decoded. |
+| **OAK cameras** | Luxonis OAK cameras with DepthAI v3, mostly tested with an **OAK-D Pro**. Depth needs a model with a stereo pair (OAK-D, OAK-D Pro). Connect it to a USB 3 port. |
+| **Streaming** | H.264 is encoded by the Pi's processor (the Pi 5 has no hardware encoder): 720p at 30 fps takes about a third of one core. |
+
+Details, including power, storage and network: [What you need](https://mohas95.github.io/campi_server/latest/getting-started/hardware/).
 
 ## 🧩 Features
 
@@ -178,6 +194,10 @@ Plugins only talk to the camera through a small, versioned API (`ctx.latest_fram
 
 ## 📚 Documentation
 
+The full documentation is at **[mohas95.github.io/campi_server](https://mohas95.github.io/campi_server/)**: these guides, plus
+what you need, first steps, updating, every plugin setting, and one version of the docs per
+release. The guides, if you're reading on GitHub:
+
 | Guide | What's in it |
 |---|---|
 | [**Install and run**](docs/INSTALL.md) | the installer, manual install, passwordless sudo, configuration files, running as a service |
@@ -187,6 +207,7 @@ Plugins only talk to the camera through a small, versioned API (`ctx.latest_fram
 | [**Plugins**](docs/PLUGINS.md) | using, writing and sharing plugins; timelapse and monitor |
 | [**Streaming**](docs/STREAMING.md) | OBS, VLC, browsers, YouTube, Twitch, music, microphone |
 | [**Change log**](CHANGES.md) | what changed in each version |
+| [**Releasing**](RELEASING.md) | releasing a version, the automatic tests and the documentation site (maintainers) |
 
 ## 🗺 Roadmap
 

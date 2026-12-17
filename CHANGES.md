@@ -2,9 +2,30 @@
 
 All notable changes to this project are recorded here, newest first.
 
-## Unreleased
+## v1.0.3 — 2026-12-16
+
+**Automatic tests, releases and a documentation site.** Every change is now tested automatically, including the installer on fresh ARM and x86 machines; releases are published by pushing a tag; and the documentation is a website with one version per release. Two fixes to the monitor plugin. Nothing to do when upgrading: no new settings or dependencies. Upgrade: `git pull && sudo bash scripts/install.sh`.
+
+### Added
+- **Automatic tests** (`tests/`, run with `python -m pytest tests`): the web pages and the HTTP API with no camera and with a **fake webcam** (`tests/fake_camera.py`), so no hardware is needed: configuring a camera, PNG and raw frames, `/capture` as npz and zip, keeping the running camera when a change is rejected, the built-in plugins and their settings, and the timelapse plugin saving files. They also check that `campi_version.py` and `CITATION.cff` agree.
+- **GitHub workflows** (`.github/workflows/`, explained in [RELEASING.md](https://github.com/mohas95/campi_server/blob/main/RELEASING.md)):
+  - `tests.yml`, on every push and pull request: lint (ruff, shellcheck, the plugin panels' JavaScript), the tests on Python 3.10 and 3.13 on 64-bit ARM and x86, and `scripts/install.sh --with-streaming` on fresh ARM and x86 machines (the services must run, campi must answer, an update and `--uninstall` must work);
+  - `release.yml`: pushing a tag `vX.Y.Z` checks it against `campi_version.py` and `CITATION.cff`, runs all the tests, and publishes the GitHub release with this file's section as its notes;
+  - `docs.yml`: builds the documentation site and publishes it.
+- **Documentation site** at [mohas95.github.io/campi_server](https://mohas95.github.io/campi_server/), built from `docs/` with Material for MkDocs, with one version per release (`latest` = the newest, `dev` = `main`). New pages: what you need (supported Pis, OS, cameras), first steps, updating, a plugins overview, and one page per plugin listing every setting, generated from the plugin's code (`scripts/gen_plugin_docs.py`). Screenshots in the guides.
+- [RELEASING.md](https://github.com/mohas95/campi_server/blob/main/RELEASING.md) for maintainers: versions, the automatic tests, releasing, the documentation site.
+
+### Fixed
+- **Monitor:** stopping it while it was taking a sample (switching it off, restarting campi or the Pi) waited 15 s for nothing: the stop request was lost and it waited for the next sample.
+- **Monitor:** `ping_target` couldn't be left empty, although its description says empty turns the ping test off.
+
+### Changed
+- `plugins/publish/install.sh` uses `GITHUB_TOKEN`, if set, to look up MediaMTX on the GitHub API (it allows few anonymous requests from shared addresses, such as CI machines).
+- Links in `CHANGES.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CLA.md` and `PLUGIN-EXCEPTION.md` are full GitHub addresses, so they also work on the release pages and the documentation site.
+- Three tiny code-quality fixes found by the new lint (an unused-import marker, two needless f-strings); no change in behaviour.
 
 ### Documentation
+- PLUGINS.md said two plugins ship with campi, and listed three; publish's line still said YouTube only.
 - README: a **demo video** ([YouTube](https://youtu.be/qfro373zMkI)): a small thumbnail that opens the video, at the end of "Why campi?", and a "▶ Demo video" link in the navigation row. It replaces the commented-out placeholder for a screenshot.
 
 ## v1.0.2 — 2026-12-09
@@ -12,22 +33,22 @@ All notable changes to this project are recorded here, newest first.
 **Licence and documentation.** campi stays GPL v3, now with a **plugin exception**: plugins and pipelines that use campi only through its APIs may use any licence, including closed and commercial ones. Contributions now come with a Contributor License Agreement. The README is a new front page, and the reference material moved into guides. Nothing changed in how campi runs: no new settings, no new dependencies, nothing to do when upgrading.
 
 ### Licence
-- **campi Plugin Exception** ([PLUGIN-EXCEPTION.md](PLUGIN-EXCEPTION.md)): campi stays under the GNU GPL v3 (now stated as "or later"), with an additional permission. Plugins and pipelines that use campi only through its plugin and pipeline APIs (`campi_plugin.py`, `camera/pipeline_definition.py`, `panel.js` with `window.campi`, the `campi.plugins` entry point, the HTTP API) may be distributed under **any licence**, including closed and commercial ones. campi itself, and any modified version of it, stays GPL. `LICENSE` is unchanged, so GitHub still detects GPL-3.0.
+- **campi Plugin Exception** ([PLUGIN-EXCEPTION.md](https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md)): campi stays under the GNU GPL v3 (now stated as "or later"), with an additional permission. Plugins and pipelines that use campi only through its plugin and pipeline APIs (`campi_plugin.py`, `camera/pipeline_definition.py`, `panel.js` with `window.campi`, the `campi.plugins` entry point, the HTTP API) may be distributed under **any licence**, including closed and commercial ones. campi itself, and any modified version of it, stays GPL. `LICENSE` is unchanged, so GitHub still detects GPL-3.0.
 - The **examples in the docs** (the example plugin and pipelines) are also under MIT-0, so they can be copied into a plugin under any licence.
-- **[Contributor License Agreement](CLA.md)** for contributions to this repository: contributors keep their copyright and give the maintainer a licence to use their work under any terms, with a commitment that it always stays available under campi's open-source licence. Agreed to with a checkbox in the pull request template. CONTRIBUTING.md explains it in plain words.
+- **[Contributor License Agreement](https://github.com/mohas95/campi_server/blob/main/CLA.md)** for contributions to this repository: contributors keep their copyright and give the maintainer a licence to use their work under any terms, with a commitment that it always stays available under campi's open-source licence. Agreed to with a checkbox in the pull request template. CONTRIBUTING.md explains it in plain words.
 - `campi_plugin.py` and `camera/pipeline_definition.py` start with a short licence notice.
-- **[CITATION.cff](CITATION.cff)**: GitHub shows a "Cite this repository" button with a ready-made citation.
+- **[CITATION.cff](https://github.com/mohas95/campi_server/blob/main/CITATION.cff)**: GitHub shows a "Cite this repository" button with a ready-made citation.
 - README: the licence badge and section describe the exception.
 
 ### Documentation
 - **A new README** that works as the project's front page: what campi is and who it's for, badges, a quick start, the features at a glance, a diagram of how it fits together, code examples, the plugins, a guide index, the roadmap, and how to contribute.
 - The reference material from the old README moved, unchanged, into three new guides:
-  - [docs/INSTALL.md](docs/INSTALL.md): the installer, manual install, passwordless sudo, configuration files, running the server and the service, restarting from the web page;
-  - [docs/API.md](docs/API.md): every endpoint, the data API, the server and plugin endpoints, the example clients;
-  - [docs/CAMERAS.md](docs/CAMERAS.md): supported webcam formats, the `rgbd` and `yolo coco` pipelines, pipeline settings, health and reconnect.
+  - [docs/INSTALL.md](https://github.com/mohas95/campi_server/blob/main/docs/INSTALL.md): the installer, manual install, passwordless sudo, configuration files, running the server and the service, restarting from the web page;
+  - [docs/API.md](https://github.com/mohas95/campi_server/blob/main/docs/API.md): every endpoint, the data API, the server and plugin endpoints, the example clients;
+  - [docs/CAMERAS.md](https://github.com/mohas95/campi_server/blob/main/docs/CAMERAS.md): supported webcam formats, the `rgbd` and `yolo coco` pipelines, pipeline settings, health and reconnect.
   - Links in PLUGINS.md and PIPELINES.md now point to these guides. Old links to sections of the README (e.g. `README.md#configuration-files`) no longer jump to the section.
-- **[CONTRIBUTING.md](CONTRIBUTING.md):** ways to help, reporting bugs, getting set up, the project layout, what matters when changing campi, pull requests.
-- **[SECURITY.md](SECURITY.md):** what campi protects and what it doesn't (there's no login yet), how to keep a Pi safe, and how to report a vulnerability privately.
+- **[CONTRIBUTING.md](https://github.com/mohas95/campi_server/blob/main/CONTRIBUTING.md):** ways to help, reporting bugs, getting set up, the project layout, what matters when changing campi, pull requests.
+- **[SECURITY.md](https://github.com/mohas95/campi_server/blob/main/SECURITY.md):** what campi protects and what it doesn't (there's no login yet), how to keep a Pi safe, and how to report a vulnerability privately.
 - **GitHub forms** in `.github/`: bug report and feature request forms, links to the docs and to private security reports, and a pull request template.
 
 ## v1.0.1 — 2026-12-08
@@ -55,14 +76,14 @@ All notable changes to this project are recorded here, newest first.
 
 ## v1.0.0 — 2026-12-08
 
-The first stable release. Everything below this section, from 0.0.1 through the numbered entries (1) to (24) of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](README.md#-versioning)).
+The first stable release. Everything below this section, from 0.0.1 through the numbered entries (1) to (24) of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers ([semantic versioning](https://semver.org); see [README → Versioning](https://github.com/mohas95/campi_server/blob/main/README.md#-versioning)).
 
 **Highlights**
 - **Cameras:** USB (V4L2) webcams and Luxonis OAK (DepthAI v3) cameras. Automatic reconnect, no stale frames, and the camera is restored after a reboot.
-- **Pipelines** on OAK cameras: RGB + depth in millimetres, YOLO detection, and your own ([docs/PIPELINES.md](docs/PIPELINES.md)). Settings are generated in the web page, with profiles and live settings.
+- **Pipelines** on OAK cameras: RGB + depth in millimetres, YOLO detection, and your own ([docs/PIPELINES.md](https://github.com/mohas95/campi_server/blob/main/docs/PIPELINES.md)). Settings are generated in the web page, with profiles and live settings.
 - **Data API:** live MJPEG, lossless PNG, raw arrays, synchronised captures and live groups of matched frames and data.
-- **Plugins** ([docs/PLUGINS.md](docs/PLUGINS.md)): a versioned API (`API_VERSION = 1`), loaded from `plugins/`, `custom_plugins/` or pip. A Settings page activates and orders them, checks requirements and runs install scripts. Panels on the main page fold away.
-  - **publish:** H.264 to MediaMTX (OBS / VLC / browsers) and YouTube, Twitch, Facebook, Kick or any RTMP / SRT server, several at once from one encode, with a looping music playlist ([docs/STREAMING.md](docs/STREAMING.md)).
+- **Plugins** ([docs/PLUGINS.md](https://github.com/mohas95/campi_server/blob/main/docs/PLUGINS.md)): a versioned API (`API_VERSION = 1`), loaded from `plugins/`, `custom_plugins/` or pip. A Settings page activates and orders them, checks requirements and runs install scripts. Panels on the main page fold away.
+  - **publish:** H.264 to MediaMTX (OBS / VLC / browsers) and YouTube, Twitch, Facebook, Kick or any RTMP / SRT server, several at once from one encode, with a looping music playlist ([docs/STREAMING.md](https://github.com/mohas95/campi_server/blob/main/docs/STREAMING.md)).
   - **timelapse:** scheduled captures with clean-up by age, size and free space.
   - **monitor:** frame rate, network, Wi-Fi, Pi health and campi's resources every minute, with charts, daily CSV logs, warnings, and Wi-Fi restart and recovery.
 - **Install and run:** `scripts/install.sh` sets up the dependencies, the camera permissions, a systemd service, and turns Wi-Fi power saving off. Settings has Wi-Fi setup and buttons to restart campi or the Pi.

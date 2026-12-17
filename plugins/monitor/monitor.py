@@ -25,6 +25,7 @@ SPEC = {
                        "forbidden_chars": " /\\'\"|;&$`",
                        "description": "Wi-Fi interface to watch; auto = the first one found"},
     "ping_target": {"type": "string", "default": "gateway", "live": True, "group": "Network", "max_length": 253,
+                    "allow_empty": True,
                     "forbidden_chars": " /\\'\"|;&$`",
                     "description": "where the large-packet test pings: 'gateway' (your router) or a host / IP; empty = off"},
     "ping_size": {"type": "int", "default": 1400, "min": 56, "max": 1472, "live": True, "group": "Network",
@@ -132,6 +133,8 @@ class Monitor(Plugin):
                         self._state["last_error"] = f"sample failed: {e}"
                 next_t = time.monotonic() + self.ctx.settings["interval_s"]
             self._wake.clear()
+            if self._stop.is_set():     # stop() during the sample: its wake-up was just cleared
+                break
             self._wake.wait(max(0.05, next_t - time.monotonic()))
             if self._wake.is_set() and not self._stop.is_set():
                 # settings changed: next sample one (new) interval after the last one

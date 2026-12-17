@@ -9,6 +9,8 @@
 #   sudo bash plugins/publish/install.sh --ffmpeg-only  only ffmpeg (streaming platforms only, no media server)
 #   sudo bash plugins/publish/install.sh --uninstall    remove MediaMTX (keeps ffmpeg and the config)
 #   sudo MEDIAMTX_VERSION=v1.21.3 bash plugins/publish/install.sh   a specific MediaMTX version
+#   GITHUB_TOKEN=...   (optional) used for the GitHub API lookup, which allows few anonymous requests
+#                      per hour from shared addresses such as CI machines
 #
 # Safe to run again: an existing /usr/local/etc/mediamtx.yml is never overwritten.
 set -euo pipefail
@@ -74,7 +76,9 @@ else
 fi
 say "Looking up MediaMTX release (${MEDIAMTX_VERSION:-latest})"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-curl -fsSL "$API" -o "$TMP/release.json" || die "could not reach GitHub ($API)"
+AUTH=()
+[ -z "${GITHUB_TOKEN:-}" ] || AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+curl -fsSL ${AUTH[@]+"${AUTH[@]}"} "$API" -o "$TMP/release.json" || die "could not reach GitHub ($API)"
 
 # prints: <tag> <asset name> <download url> <sha256 from the release notes, or '-'>
 read -r TAG NAME URL SUM < <(python3 - "$TMP/release.json" "$ARCH_RE" <<'EOF'

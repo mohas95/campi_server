@@ -1,0 +1,136 @@
+# The campi documentation site, built from docs/ and published to GitHub Pages by
+# .github/workflows/docs.yml (versioned with mike: latest = the newest release, dev = main).
+#
+# Preview while writing:   pip install -r requirements.txt -r docs/requirements.txt
+#                          python scripts/gen_plugin_docs.py && mkdocs serve
+#
+# Kept to Material for MkDocs features that Zensical (its successor) reads from mkdocs.yml as
+# they are: no extra MkDocs plugins and no hooks. Generated pages come from
+# scripts/gen_plugin_docs.py, which writes ordinary Markdown. The guides in docs/ (INSTALL.md,
+# API.md, ...) are also read on GitHub, so they keep their names and plain relative links.
+
+site_name: campi
+site_description: A reliable, scriptable camera server for the Raspberry Pi, for USB webcams and Luxonis OAK cameras
+site_url: https://mohas95.github.io/campi_server/
+repo_url: https://github.com/mohas95/campi_server
+repo_name: campi_server
+edit_uri: edit/main/docs/
+copyright: campi · GPL v3 with a plugin exception · Mohamed Debbagh and contributors
+
+docs_dir: docs
+exclude_docs: |
+  requirements.txt
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
+  font: false                       # the system's own fonts: nothing loaded from Google
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - navigation.instant
+    - toc.follow
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+
+extra_css:
+  - stylesheets/campi.css
+
+extra:
+  version:
+    provider: mike
+    default: latest
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/mohas95/campi_server
+    - icon: fontawesome/brands/youtube
+      link: https://youtu.be/qfro373zMkI
+      name: campi demo video
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      # anchors made the way GitHub makes them, so links in the guides work in both places
+      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}
+  - pymdownx.details
+  - pymdownx.emoji:              # :material-...: icons, bundled with Material
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: info
+    unrecognized_links: info
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - What you need: getting-started/hardware.md
+      - Install and run: INSTALL.md
+      - First steps: getting-started/first-steps.md
+      - Updating: getting-started/updating.md
+  - Guides:
+      - Cameras and pipelines: CAMERAS.md
+      - Streaming: STREAMING.md
+      - Using and writing plugins: PLUGINS.md
+  - Plugins:
+      - plugins/index.md
+      - Publishing: plugins/publish.md
+      - Timelapse: plugins/timelapse.md
+      - Monitor: plugins/monitor.md
+  - Developers:
+      - developers/index.md
+      - HTTP API: API.md
+      - Writing a pipeline: PIPELINES.md
+      - Contributing: developers/contributing.md
+      - Releasing: developers/releasing.md
+  - Project:
+      - Changelog: project/changelog.md
+      - Security: project/security.md
+      - Licence: project/license.md

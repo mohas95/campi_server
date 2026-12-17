@@ -13,7 +13,7 @@ What the server does for every pipeline:
 - saves the configuration and restores it after a restart.
 
 **Licensing:** your pipeline can use any licence, open or closed, as long as it uses campi only
-through `camera/pipeline_definition.py` ([plugin exception](../PLUGIN-EXCEPTION.md)). The
+through `camera/pipeline_definition.py` ([plugin exception](https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md)). The
 examples in this guide are under [MIT-0](https://spdx.org/licenses/MIT-0.html): copy them freely.
 
 Contents:

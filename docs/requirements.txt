@@ -1,0 +1,5 @@
+# Tools that build the documentation site (docs.yml, and `mkdocs serve` while writing).
+# Pinned so a new release of one of them can't break the site unnoticed; update on purpose.
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mike==2.2.0

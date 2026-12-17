@@ -5,7 +5,7 @@ Thank you for contributing to campi! This agreement makes clear what rights you 
 **In plain words:**
 - You still own what you wrote, and you can use it however you like.
 - The maintainer may use your contribution in campi under any licence, including in commercial or closed versions.
-- In return, your contribution will **always also stay available under campi's open-source licence** (GPL v3 with the [plugin exception](PLUGIN-EXCEPTION.md)).
+- In return, your contribution will **always also stay available under campi's open-source licence** (GPL v3 with the [plugin exception](https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md)).
 - You confirm the work is yours to give, and that your employer is fine with it if that applies.
 
 The full terms are below. By opening a pull request and ticking the CLA box in it, you agree to them for that contribution and your future contributions to campi.

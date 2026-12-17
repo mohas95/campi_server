@@ -231,7 +231,7 @@ def list_available_devices(skip_non_device=True, active_depthai_cameras = None):
 
             pipeline_info = active_cam_info.get("pipelines",{})
 
-            cameras[dev_id] = {"device": f"DepthAICam",
+            cameras[dev_id] = {"device": "DepthAICam",
                                 "pipelines":pipeline_info,
                                 "type": "depthai"
                                 }
@@ -249,7 +249,7 @@ def list_available_devices(skip_non_device=True, active_depthai_cameras = None):
             print(f"Could not open DepthAI device {dev_id}: {e}")
             continue
 
-        cameras[dev_id] = {"device": f"DepthAICam",
+        cameras[dev_id] = {"device": "DepthAICam",
                             "pipelines":pipeline_info,
                             "type": "depthai"
                             }

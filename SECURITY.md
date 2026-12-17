@@ -11,7 +11,7 @@ Security fixes go into the latest release. Please update before reporting: `git 
 
 ## What campi protects today, and what it doesn't
 
-campi is designed for a camera on **a network you trust**: your home, lab or a private Wi-Fi. It has **no login yet** (it's the first item on the [roadmap](README.md#-roadmap)). Anyone who can reach the Pi's port 5000 can:
+campi is designed for a camera on **a network you trust**: your home, lab or a private Wi-Fi. It has **no login yet** (it's the first item on the [roadmap](https://github.com/mohas95/campi_server/blob/main/README.md#-roadmap)). Anyone who can reach the Pi's port 5000 can:
 
 - watch every camera stream and download frames and captures;
 - change the camera, the pipeline and every plugin's settings, and start or stop streaming;
@@ -31,7 +31,7 @@ What campi does protect:
 - **Don't expose campi to the internet.** Don't port-forward 5000, 8554, 8888 or 8889 on your router.
 - **For remote access, use a VPN** such as [Tailscale](https://tailscale.com) or WireGuard, and reach the Pi through it.
 - **Turn off web installs** if you don't need them: add `Environment=CAMPI_WEB_INSTALL=0` to `/etc/systemd/system/campi.service`, then `sudo systemctl daemon-reload && sudo systemctl restart campi`.
-- **Passwordless sudo** is only needed for Wi-Fi setup, restart / reboot and web installs. Without it, those buttons are disabled and everything else works ([details](docs/INSTALL.md#passwordless-sudo)).
+- **Passwordless sudo** is only needed for Wi-Fi setup, restart / reboot and web installs. Without it, those buttons are disabled and everything else works ([details](https://github.com/mohas95/campi_server/blob/main/docs/INSTALL.md#passwordless-sudo)).
 - **Install plugins you trust.** A plugin is Python code that runs inside campi, with campi's permissions.
 - On a shared network, consider [MediaMTX's own authentication](https://mediamtx.org/docs/features/authentication) for the published stream.
 

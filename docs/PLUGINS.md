@@ -5,11 +5,11 @@ timelapse, uploading captures, reacting to detections... **Pipelines** decide wh
 camera ([PIPELINES.md](PIPELINES.md)). **Plugins** decide what the server does with what comes
 out.
 
-Two plugins ship with campi:
+Three plugins ship with campi:
 
 | Plugin      | What it does | Guide |
 |-------------|--------------|-------|
-| `publish`   | One stream as H.264 to OBS / VLC / browsers (via MediaMTX) and YouTube Live | [STREAMING.md](STREAMING.md) |
+| `publish`   | One stream as H.264 to OBS / VLC / browsers (via MediaMTX) and to YouTube, Twitch, Facebook, Kick or any RTMP / SRT server | [STREAMING.md](STREAMING.md) |
 | `timelapse` | Saves the selected streams, data and metadata every N seconds, with clean-up | [below](#the-timelapse-plugin) |
 | `monitor`   | Records the camera's frame rate, the network, the Pi's health and campi's resources every minute, with charts and daily logs | [below](#the-monitor-plugin) |
 
@@ -24,6 +24,9 @@ Two plugins ship with campi:
 ### Settings page: managing plugins
 Open **⚙ Settings** (top right of the main page, or `http://<pi>:5000/settings`) and go to the
 **Plugins** tab. It lists every plugin found, with:
+
+![Settings → Plugins: each plugin with its state, what it needs, and its install buttons](assets/screenshots/settings-plugins.png)
+
 - **Active / inactive.** Active plugins have a panel on the main page and can be started there.
   Inactive plugins are hidden, never run, and their endpoints are off; their settings are kept.
   **Activate** and **Deactivate** take effect immediately. Deactivating a running plugin stops it.
@@ -128,6 +131,8 @@ Saves a capture every `interval_s` seconds, e.g. to follow plant growth over wee
 is like `GET /capture`: the chosen streams from the same moment (synchronised when they're in a
 sync group), data outputs such as detections, and metadata with lens calibration.
 
+![The Timelapse panel: its state, what's on disk, the latest capture and the settings](assets/screenshots/timelapse-panel.png)
+
 | Setting | Default | |
 |---|---|---|
 | `streams` | `default` | streams and/or data outputs, comma-separated, e.g. `rgb,depth` or `rgb,detections` |
@@ -174,6 +179,8 @@ for f in latest["files"]:
 Records how things are doing every minute, so problems that build up over hours (a network
 that gets slow after a day, a camera losing frames, heat, a process that grows) show up as a
 line on a chart instead of a guess. It's on by default.
+
+![The Monitor panel: the latest values, six hours of charts, and the settings](assets/screenshots/monitor-panel.png)
 
 **What it records:**
 | Group | Values |
@@ -231,7 +238,7 @@ logs the average brightness of a stream at a set interval:
 
 `custom_plugins/brightness_log/__init__.py` (this example, like all examples in this guide, is
 under [MIT-0](https://spdx.org/licenses/MIT-0.html): copy it freely, under any licence. Your
-plugin can use any licence too: see the [plugin exception](../PLUGIN-EXCEPTION.md)):
+plugin can use any licence too: see the [plugin exception](https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md)):
 ```python
 import threading
 from campi_plugin import Plugin, PluginDefinition, Unavailable
@@ -392,7 +399,7 @@ insert (`campi.escapeHtml`).
 ---
 ## Sharing a plugin (pip)
 
-**Choose any licence.** campi is GPL v3, but its [plugin exception](../PLUGIN-EXCEPTION.md) lets a
+**Choose any licence.** campi is GPL v3, but its [plugin exception](https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md) lets a
 plugin that uses campi only through `campi_plugin` (and its `panel.js` through `window.campi`) be
 distributed under any licence: MIT, Apache, GPL, or closed and commercial. What isn't covered:
 copying code from campi itself (including the built-in plugins) into yours, which makes your

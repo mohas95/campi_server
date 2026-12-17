@@ -217,6 +217,8 @@ curl -o cap.zip "http://campi.local:5000/capture?streams=rgb,depth&format=zip"
 - Metadata: `capture_time`, `capture_seq`, `synchronized`, `sync_group`, `camera` (type, device, pipeline), per-stream metadata with `shape`, `dtype`, `timestamp` and `device_timestamp`, and `calibration`.
 - `503` while the camera is reconnecting or has no current frame. Retry after a short delay, and don't record anything without a `200`.
 
+<a id="groupsgrouplive"></a>
+
 ### `/groups/<group>/live`
 
 A continuous `multipart/mixed` stream (boundary `campi-set`), one *matched set* at a time, at the group's rate (e.g. the detector's rate). Each set is:

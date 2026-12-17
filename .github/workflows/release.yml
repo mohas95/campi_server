@@ -1,0 +1,151 @@
+# Publishes a GitHub release when a version tag (v1.2.3) is pushed, after checking that the tag
+# matches campi_version.py and CITATION.cff, that CHANGES.md has a "## v1.2.3" section, and that
+# the tests pass. campi has nothing to build: the release is the tagged source with its notes.
+# Afterwards, docs.yml publishes this version's documentation. Maintainers: see RELEASING.md.
+#
+# To publish a tag that already exists (pushed before this workflow, or whose release was
+# deleted), run this workflow by hand (Actions -> Release -> Run workflow) and enter the tag.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish, e.g. v1.0.3"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      docs_version: ${{ steps.version.outputs.docs_version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Compare the tag with campi_version.py and CITATION.cff
+        id: version
+        run: |
+          case "$RELEASE_TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::release tags look like v1.2.3, not $RELEASE_TAG"; exit 1 ;;
+          esac
+          tag_version=${RELEASE_TAG#v}
+          base=${tag_version%%-*}                  # 1.2.3-rc1 -> 1.2.3
+          version=$(sed -nE 's/^__version__ = "([^"]+)"/\1/p' campi_version.py)
+          citation=$(sed -nE 's/^version: *"?([^"]+)"?$/\1/p' CITATION.cff)
+          if [ "$base" != "$version" ]; then
+            echo "::error file=campi_version.py::tag $RELEASE_TAG doesn't match __version__ ($version)"
+            exit 1
+          fi
+          if [ "$base" != "$citation" ]; then
+            echo "::error file=CITATION.cff::tag $RELEASE_TAG doesn't match 'version: $citation'"
+            exit 1
+          fi
+          echo "version=$tag_version" >> "$GITHUB_OUTPUT"
+          echo "docs_version=${base%.*}" >> "$GITHUB_OUTPUT"     # 1.2.3 -> 1.2
+          echo "Version $tag_version"
+
+  tests:
+    name: Tests
+    needs: check
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
+
+  release:
+    name: Publish the release
+    needs: [check, tests]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write             # to create the release
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Write the release notes
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          DOCS_VERSION: ${{ needs.check.outputs.docs_version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PAGES: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          # This version's CHANGES.md section ("## v1.2.3 — date" up to the next "## "),
+          # preferably from the default branch, so wording fixed after tagging still makes it in.
+          section() { awk -v v="v${VERSION%%-*}" '/^## /{p = ($2 == v); next} p'; }
+          git fetch --quiet --depth 1 origin "$DEFAULT_BRANCH"
+          git show FETCH_HEAD:CHANGES.md 2> /dev/null | section > changes.txt || true
+          if ! grep -q '[^[:space:]]' changes.txt; then
+            section < CHANGES.md > changes.txt
+          fi
+          if ! grep -q '[^[:space:]]' changes.txt; then
+            echo "::error file=CHANGES.md::no '## v${VERSION%%-*}' section in CHANGES.md"
+            exit 1
+          fi
+          # the docs of this version (a pre-release has none of its own: link the latest)
+          docs="$PAGES/$DOCS_VERSION"
+          case "$VERSION" in *-*) docs="$PAGES/latest" ;; esac
+          {
+            cat changes.txt
+            echo
+            echo "## Installing or updating"
+            echo
+            echo "Documentation for this version: <$docs/>"
+            echo
+            echo "New install: see [Install]($docs/getting-started/install/). Updating a Pi to this version:"
+            echo
+            echo '```bash'
+            echo "cd ~/campi_server              # where you cloned it"
+            echo "git fetch --tags"
+            echo "git checkout $RELEASE_TAG"
+            echo "sudo bash scripts/install.sh   # updates the packages and restarts campi"
+            echo '```'
+            echo
+            echo "Your configuration, plugins' settings and data are kept. To follow \`main\` instead: \`git checkout main && git pull && sudo bash scripts/install.sh\`."
+            echo
+            echo "Tested on Python 3.10 and 3.13 and with the installer, on 64-bit ARM and x86 (commit $(git rev-parse HEAD))."
+          } > notes.md
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            # published before: keep its text as edited on GitHub
+            echo "Release $RELEASE_TAG exists already: left as it is"
+          else
+            gh release create "$RELEASE_TAG" --verify-tag $prerelease \
+              --title "campi $VERSION" --notes-file notes.md
+          fi
+
+  docs:
+    name: Publish the docs
+    needs: [check, release]
+    # pre-releases (v1.2.0-rc1) keep the docs as they are
+    if: ${{ !contains(needs.check.outputs.version, '-') }}
+    permissions:
+      contents: write             # to push the gh-pages branch
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+      version: ${{ needs.check.outputs.docs_version }}
+      latest: true
