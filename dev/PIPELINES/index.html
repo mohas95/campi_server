@@ -1,0 +1,2279 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A reliable, scriptable camera server for the Raspberry Pi, for USB webcams and Luxonis OAK cameras">
+      
+      
+      
+        <link rel="canonical" href="https://mohas95.github.io/campi_server/dev/PIPELINES/">
+      
+      
+        <link rel="prev" href="../API/">
+      
+      
+        <link rel="next" href="../developers/contributing/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Writing a pipeline - campi</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/campi.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#writing-depthai-pipelines" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="campi" class="md-header__button md-logo" aria-label="campi" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            campi
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Writing a pipeline
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mohas95/campi_server" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    campi_server
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../getting-started/hardware/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../CAMERAS/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../plugins/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Plugins
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../developers/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Developers
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../project/changelog/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="campi" class="md-nav__button md-logo" aria-label="campi" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    campi
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mohas95/campi_server" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    campi_server
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What you need
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../INSTALL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install and run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First steps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/updating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CAMERAS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cameras and pipelines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../STREAMING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PLUGINS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using and writing plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../plugins/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publishing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/timelapse/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Timelapse
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/monitor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Monitor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../developers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developers
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Developers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing a pipeline
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing a pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Quick start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-how-the-server-uses-a-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. How the server uses a pipeline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-the-parts-of-a-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. The parts of a pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. The parts of a pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-build_fnpipeline-device-params---output_queues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 build_fn(pipeline, device, **params) -&gt; output_queues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-runtime_transform_fnoutput_queues---dict--none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 runtime_transform_fn(output_queues) -&gt; dict | None
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-outputs-describe-each-image-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 outputs: describe each image stream
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-sync_groups-outputs-from-the-same-moment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 sync_groups: outputs from the same moment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34b-data_outputs-describe-non-image-outputs-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4b data_outputs: describe non-image outputs (optional)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-params-and-profiles-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 params and profiles: settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-example-synchronised-stereo-pair" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Example: synchronised stereo pair
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-example-data-output-and-settings-in-the-transform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Example: data output and settings in the transform
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-a-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing a pipeline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-rules-and-pitfalls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Rules and pitfalls
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developers/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developers/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Quick start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-how-the-server-uses-a-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. How the server uses a pipeline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-the-parts-of-a-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. The parts of a pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. The parts of a pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-build_fnpipeline-device-params---output_queues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 build_fn(pipeline, device, **params) -&gt; output_queues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-runtime_transform_fnoutput_queues---dict--none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 runtime_transform_fn(output_queues) -&gt; dict | None
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-outputs-describe-each-image-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 outputs: describe each image stream
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-sync_groups-outputs-from-the-same-moment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 sync_groups: outputs from the same moment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34b-data_outputs-describe-non-image-outputs-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4b data_outputs: describe non-image outputs (optional)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-params-and-profiles-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 params and profiles: settings
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-example-synchronised-stereo-pair" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Example: synchronised stereo pair
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-example-data-output-and-settings-in-the-transform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Example: data output and settings in the transform
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-a-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing a pipeline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-rules-and-pitfalls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Rules and pitfalls
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/mohas95/campi_server/edit/main/docs/PIPELINES.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="writing-depthai-pipelines">Writing DepthAI pipelines<a class="headerlink" href="#writing-depthai-pipelines" title="Permanent link">&para;</a></h1>
+<p>A <strong>pipeline</strong> is how you add a new use case for an OAK camera to campi_server: RGB + depth for the plant rig, a pair of synchronised stereo images, a detector, a brightness monitor. You describe <em>what runs on the camera</em> and <em>what comes out of it</em>. The server does the rest, and <strong>you don't change any server code</strong>.</p>
+<p>What the server does for every pipeline:</p>
+<ul>
+<li>runs it in a background thread, and reconnects automatically if the camera crashes or is unplugged;</li>
+<li>serves each image output as a stream: <code>/streams/&lt;name&gt;/frame</code> (PNG, raw, JPEG, NumPy) and <code>/streams/&lt;name&gt;/video</code> (MJPEG);</li>
+<li>returns synchronised outputs (images and data) together through <code>/capture</code> (npz or zip, with metadata and calibration);</li>
+<li>streams every synchronised set live through <code>/groups/&lt;group&gt;/live</code>, e.g. each frame with its own detections;</li>
+<li>serves non-image outputs as JSON through <code>/data</code>;</li>
+<li>shows your settings in the web page and accepts them through <code>/configure</code> and <code>/pipeline/params</code>, with validation, profiles, live changes and rollback;</li>
+<li>saves the configuration and restores it after a restart.</li>
+</ul>
+<p><strong>Licensing:</strong> your pipeline can use any licence, open or closed, as long as it uses campi only
+through <code>camera/pipeline_definition.py</code> (<a href="https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md">plugin exception</a>). The
+examples in this guide are under <a href="https://spdx.org/licenses/MIT-0.html">MIT-0</a>: copy them freely.</p>
+<p>Contents:
+1. <a href="#1-quick-start">Quick start</a>
+2. <a href="#2-how-the-server-uses-a-pipeline">How the server uses a pipeline</a>
+3. <a href="#3-the-parts-of-a-pipeline">The parts of a pipeline</a>
+4. <a href="#4-example-synchronised-stereo-pair">Example: synchronised stereo pair</a>
+5. <a href="#5-example-data-output-and-settings-in-the-transform">Example: data output and settings in the transform</a>
+6. <a href="#6-testing-a-pipeline">Testing a pipeline</a>
+7. <a href="#7-rules-and-pitfalls">Rules and pitfalls</a></p>
+<hr />
+<h2 id="1-quick-start">1. Quick start<a class="headerlink" href="#1-quick-start" title="Permanent link">&para;</a></h2>
+<p><strong>1. Create a file in <code>custom_pipelines/</code></strong>, for example <code>custom_pipelines/my_pipeline.py</code>. That folder is git-ignored, so your own pipelines stay out of the repository. (Pipelines that ship with the server live in <code>camera/pipelines/</code>.)</p>
+<p><strong>2. Write a build function, a transform function, and a <code>PipelineDefinition</code>:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">depthai</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dai</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">camera.pipeline_definition</span><span class="w"> </span><span class="kn">import</span> <span class="n">PipelineDefinition</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">camera.pipelines.sensor_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">fit_to_sensor</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">device</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">1280</span><span class="p">,</span> <span class="mi">800</span><span class="p">),</span> <span class="n">fps</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">cam</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">node</span><span class="o">.</span><span class="n">Camera</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">CameraBoardSocket</span><span class="o">.</span><span class="n">CAM_A</span><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">size</span> <span class="o">=</span> <span class="n">fit_to_sensor</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">dai</span><span class="o">.</span><span class="n">CameraBoardSocket</span><span class="o">.</span><span class="n">CAM_A</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"rgb"</span><span class="p">)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"rgb"</span><span class="p">:</span> <span class="n">cam</span><span class="o">.</span><span class="n">requestOutput</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">fps</span><span class="o">=</span><span class="n">fps</span><span class="p">)</span><span class="o">.</span><span class="n">createOutputQueue</span><span class="p">()}</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="k">def</span><span class="w"> </span><span class="nf">transform</span><span class="p">(</span><span class="n">output_queues</span><span class="p">):</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">msg</span> <span class="o">=</span> <span class="n">output_queues</span><span class="p">[</span><span class="s2">"rgb"</span><span class="p">]</span><span class="o">.</span><span class="n">tryGet</span><span class="p">()</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="k">if</span> <span class="n">msg</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>        <span class="k">return</span> <span class="kc">None</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"img_out"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"rgb"</span><span class="p">:</span> <span class="n">msg</span><span class="o">.</span><span class="n">getCvFrame</span><span class="p">()}}</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="n">MY_PIPELINE</span> <span class="o">=</span> <span class="n">PipelineDefinition</span><span class="p">(</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">"my pipeline"</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">description</span><span class="o">=</span><span class="s2">"colour camera only"</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">build_fn</span><span class="o">=</span><span class="n">build</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">runtime_transform_fn</span><span class="o">=</span><span class="n">transform</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">outputs</span><span class="o">=</span><span class="p">{</span><span class="s2">"rgb"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"color"</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"uint8"</span><span class="p">,</span> <span class="s2">"channels"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"calibration"</span><span class="p">:</span> <span class="s2">"CAM_A"</span><span class="p">}},</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">params</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>        <span class="s2">"size"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"size"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="s2">"1280x800"</span><span class="p">,</span> <span class="s2">"choices"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"1280x800"</span><span class="p">]},</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>        <span class="s2">"fps"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"min"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mi">30</span><span class="p">},</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="p">},</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="p">)</span>
+</code></pre></div>
+<p><strong>3. Register it in <code>config/custom_pipelines.json</code>.</strong> That file is also git-ignored, and if you've set <code>CAMPI_CONFIG_DIR</code> it lives in that folder instead (see <a href="../INSTALL/#configuration-files">INSTALL.md → Configuration files</a>). When it exists, it <strong>replaces</strong> the built-in list <code>config/custom_pipelines.default.json</code>, so keep the built-in pipelines in it too:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="nt">"ALL_CAM_PIPELINE"</span><span class="p">:</span><span class="w"> </span><span class="s2">"camera.pipelines.allCam.ALL_CAM_PIPELINE"</span><span class="p">,</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">"RGBD_PIPELINE"</span><span class="p">:</span><span class="w"> </span><span class="s2">"camera.pipelines.rgbd.RGBD_PIPELINE"</span><span class="p">,</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">"MY_PIPELINE"</span><span class="p">:</span><span class="w"> </span><span class="s2">"custom_pipelines.my_pipeline.MY_PIPELINE"</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">}</span>
+</code></pre></div>
+<p>Each value is <code>&lt;module path&gt;.&lt;variable name&gt;</code>. The keys are only labels: the pipeline is known by its <code>name</code> (<code>"my pipeline"</code>), which is what <code>/configure</code> and the web page use.</p>
+<p><strong>4. Restart the server.</strong> The log shows which list was read (<code>Loading pipelines configuration found at: …</code>), then <code>Pipeline loaded: my pipeline</code>. If it shows <code>Failed to load pipeline MY_PIPELINE</code>, the next line has the Python error.</p>
+<p><strong>5. Use it.</strong> In the web page, pick the OAK, then <code>my pipeline</code>, then a stream, then Configure. Or through the API:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://campi.local:5000/configure<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"type":"depthai","device_id":"&lt;device id&gt;","pipeline":"my pipeline","output_stream":"rgb"}'</span>
+</code></pre></div>
+<hr />
+<h2 id="2-how-the-server-uses-a-pipeline">2. How the server uses a pipeline<a class="headerlink" href="#2-how-the-server-uses-a-pipeline" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a> discovery (/devices, once per device)     build_fn on an opened device (not started)
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>                                            -&gt; outputs -&gt; stream names for the web page
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a> /configure, Apply settings, restore       validate params -&gt; open device
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>                                            -&gt; build_fn(pipeline, device, **params)
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>                                            -&gt; pipeline.start()
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>                                            -&gt; read calibration, outputs
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a> camera thread (loop)                      runtime_transform_fn(output_queues)
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>                                            -&gt; frames / data / timestamps stored
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>                                            -&gt; served by /streams, /capture, /data, video
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a> crash / unplug / no frames for 5 s         close device, wait (1, 2, 4 ... 30 s),
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>                                            open again and build_fn again with the same params
+</code></pre></div>
+<p>What follows from this:
+- <code>build_fn</code> runs <strong>every time</strong> the pipeline starts: on Configure, on every settings change that isn't live, and after every reconnect. It also runs once at discovery, <strong>unless <code>outputs</code> is a fixed dict</strong>: then the stream names are known without building. Use a fixed dict when you can, especially when building is slow (e.g. a network downloading its model). Keep <code>build_fn</code> free of side effects that matter beyond the pipeline.
+- <code>runtime_transform_fn</code> runs in a <strong>tight loop</strong>, roughly every millisecond when there's nothing to read. It must return quickly, and return <code>None</code> when there's nothing new.
+- If the transform raises an exception, the server treats it as a device failure and reconnects. Raise only when the device is really broken.</p>
+<hr />
+<h2 id="3-the-parts-of-a-pipeline">3. The parts of a pipeline<a class="headerlink" href="#3-the-parts-of-a-pipeline" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">PipelineDefinition</span><span class="p">(</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">"..."</span><span class="p">,</span>                  <span class="c1"># unique; used by /configure, /pipelines and the web page</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">description</span><span class="o">=</span><span class="s2">"..."</span><span class="p">,</span>           <span class="c1"># shown in /pipelines</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">build_fn</span><span class="o">=...</span><span class="p">,</span>                <span class="c1"># creates nodes on the device</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">runtime_transform_fn</span><span class="o">=...</span><span class="p">,</span>    <span class="c1"># turns device output into frames / data</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">outputs</span><span class="o">=...</span><span class="p">,</span>                 <span class="c1"># describes each image stream</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">sync_groups</span><span class="o">=</span><span class="p">{</span><span class="o">...</span><span class="p">},</span>           <span class="c1"># outputs (images and/or data) from the same moment</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">data_outputs</span><span class="o">=</span><span class="p">{</span><span class="o">...</span><span class="p">},</span>          <span class="c1"># optional description of non-image outputs</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    <span class="n">params</span><span class="o">=</span><span class="p">{</span><span class="o">...</span><span class="p">},</span>                <span class="c1"># settings</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    <span class="n">profiles</span><span class="o">=</span><span class="p">{</span><span class="o">...</span><span class="p">},</span>              <span class="c1"># named presets of settings</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>    <span class="n">default_profile</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>        <span class="c1"># profile applied when none is given</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="p">)</span>
+</code></pre></div>
+<h3 id="31-build_fnpipeline-device-params---output_queues">3.1 <code>build_fn(pipeline, device, **params) -&gt; output_queues</code><a class="headerlink" href="#31-build_fnpipeline-device-params---output_queues" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>pipeline</code> is a <code>dai.Pipeline</code> already bound to <code>device</code>. Create nodes with <code>pipeline.create(dai.node.X)</code>.</li>
+<li><code>device</code> is the open <code>dai.Device</code>. Use it to ask about the hardware, such as <code>device.getConnectedCameras()</code> or <code>device.getPlatform()</code>.</li>
+<li>Each declared setting arrives as a <strong>keyword argument</strong>, already validated: <code>int</code>, <code>float</code> and <code>bool</code> as Python values, <code>size</code> as a <code>(width, height)</code> tuple, <code>choice</code> as the chosen value. Give every argument a default.</li>
+<li>Return a dict with everything the transform needs, usually output queues (<code>some_output.createOutputQueue()</code>). You can add other entries, such as a <code>"_settings"</code> dict holding values the transform or <code>outputs</code> need (see <a href="#5-example-data-output-and-settings-in-the-transform">section 5</a>).</li>
+<li><strong>Don't call <code>pipeline.start()</code></strong>; the server does.</li>
+<li>Request output sizes through <code>fit_to_sensor(device, socket, size)</code> from <code>camera/pipelines/sensor_utils.py</code>. Sensors differ (an OAK-D Pro's stereo cameras are 1280×800, its colour camera is much larger), and asking a sensor for a size it can't produce stops the whole pipeline from starting.</li>
+</ul>
+<h3 id="32-runtime_transform_fnoutput_queues---dict--none">3.2 <code>runtime_transform_fn(output_queues) -&gt; dict | None</code><a class="headerlink" href="#32-runtime_transform_fnoutput_queues---dict--none" title="Permanent link">&para;</a></h3>
+<p>Return <code>None</code> when nothing new arrived. Otherwise:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="s2">"img_out"</span><span class="p">:</span>    <span class="p">{</span><span class="s2">"stream name"</span><span class="p">:</span> <span class="n">numpy_array</span><span class="p">,</span> <span class="o">...</span><span class="p">},</span>     <span class="c1"># images -&gt; /streams, /capture, video</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="s2">"data"</span><span class="p">:</span>       <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="n">json_serialisable</span><span class="p">,</span> <span class="o">...</span><span class="p">},</span>      <span class="c1"># optional -&gt; /data</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="s2">"timestamps"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"stream name"</span><span class="p">:</span> <span class="n">seconds</span><span class="p">,</span> <span class="o">...</span><span class="p">},</span>         <span class="c1"># optional device timestamps</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li>Read with <code>queue.tryGet()</code>, which doesn't block. <code>queue.get()</code> would stall the camera thread, and with it the reconnect watchdog.</li>
+<li><strong>Images:</strong> colour as BGR <code>uint8</code> (<code>msg.getCvFrame()</code>), single-channel as 2-D arrays. <code>uint16</code> is fine, e.g. depth in mm via <code>msg.getFrame()</code>. PNG and raw formats keep the real values, and JPEG/video colour-code single-channel data for viewing.</li>
+<li><strong>Data:</strong> any JSON-serialisable value (numbers, strings, lists, dicts). <code>/data</code> returns the latest value of each name with the time it arrived.</li>
+<li><strong>Timestamps:</strong> <code>msg.getTimestamp().total_seconds()</code>. They end up in <code>/capture</code> metadata as <code>device_timestamp</code>.</li>
+<li>A stream that only appears now and then is fine. Each stream keeps its own latest frame.</li>
+</ul>
+<h3 id="33-outputs-describe-each-image-stream">3.3 <code>outputs</code>: describe each image stream<a class="headerlink" href="#33-outputs-describe-each-image-stream" title="Permanent link">&para;</a></h3>
+<p>Either a dict, or a function <code>outputs(output_queues)</code> or <code>outputs(output_queues, params)</code> that returns one. Use a function when the description depends on how the pipeline was built (actual sizes) or on settings (a display range).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">outputs</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="s2">"rgb"</span><span class="p">:</span>   <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"color"</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"uint8"</span><span class="p">,</span> <span class="s2">"channels"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"calibration"</span><span class="p">:</span> <span class="s2">"CAM_A"</span><span class="p">},</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="s2">"depth"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"depth"</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"uint16"</span><span class="p">,</span> <span class="s2">"channels"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">:</span> <span class="s2">"mm"</span><span class="p">,</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>              <span class="s2">"range"</span><span class="p">:</span> <span class="p">[</span><span class="mi">150</span><span class="p">,</span> <span class="mi">1000</span><span class="p">],</span> <span class="s2">"aligned_to"</span><span class="p">:</span> <span class="s2">"rgb"</span><span class="p">,</span> <span class="s2">"calibration"</span><span class="p">:</span> <span class="s2">"CAM_A"</span><span class="p">},</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kind</code></td>
+<td><code>color</code>, <code>mono</code>, <code>depth</code>, <code>disparity</code>, … Information for clients</td>
+</tr>
+<tr>
+<td><code>dtype</code>, <code>channels</code>, <code>width</code>, <code>height</code></td>
+<td>Information for clients</td>
+</tr>
+<tr>
+<td><code>units</code></td>
+<td>e.g. <code>mm</code></td>
+</tr>
+<tr>
+<td><code>range</code></td>
+<td><code>[min, max]</code> colour scale for JPEG/video of single-channel streams. Without it, each frame is scaled to its own values</td>
+</tr>
+<tr>
+<td><code>calibration</code></td>
+<td>Camera socket (<code>CAM_A</code>, <code>CAM_B</code>, …) whose calibration <code>/calibration</code> and <code>/capture</code> report for this stream, at the stream's resolution</td>
+</tr>
+<tr>
+<td><code>undistorted</code></td>
+<td><code>true</code> if lens distortion is already removed (<code>requestOutput(..., enableUndistortion=True)</code>)</td>
+</tr>
+<tr>
+<td><code>aligned_to</code></td>
+<td>Stream this one is pixel-aligned with</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>Free text</td>
+</tr>
+</tbody>
+</table>
+<p>The stream names in <code>outputs</code> are what clients ask for, so every name in <code>img_out</code> should be in <code>outputs</code>. A stream missing from <code>outputs</code> can't be requested.</p>
+<h3 id="34-sync_groups-outputs-from-the-same-moment">3.4 <code>sync_groups</code>: outputs from the same moment<a class="headerlink" href="#34-sync_groups-outputs-from-the-same-moment" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">sync_groups</span><span class="o">=</span><span class="p">{</span><span class="s2">"rgbd"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"rgb"</span><span class="p">,</span> <span class="s2">"depth"</span><span class="p">]}</span>            <span class="c1"># two images</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">sync_groups</span><span class="o">=</span><span class="p">{</span><span class="s2">"det"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"rgb"</span><span class="p">,</span> <span class="s2">"detections"</span><span class="p">]}</span>        <span class="c1"># an image and a data output</span>
+</code></pre></div>
+<p>Members can be image streams (<code>img_out</code>) <strong>and data outputs</strong> (<code>data</code>). A group's members returned in the <strong>same transform call</strong> form one <em>matched set</em>:</p>
+<ul>
+<li><code>/capture?streams=rgb,detections</code> returns the frame plus the detections of that exact frame (<code>"synchronized": true</code>). Images go in the file, data in <code>metadata["data"]</code>. A client calling <code>/capture</code> without <code>streams</code> gets the first group.</li>
+<li><code>/groups/&lt;group&gt;/live</code> streams every matched set as it happens: a JSON part (<code>seq</code>, <code>time</code>, <code>data</code>, image names), then one part per image. <code>test/live_client.py</code> reads it.</li>
+<li><code>/groups</code> lists each group's members, split into images and data, and its current rate.</li>
+</ul>
+<p>A set only exists when <strong>all</strong> members arrive in the same call. If your detector runs slower than the camera, return frames on every call, and the frame plus its <code>detections</code> together on the calls where the detector produced a result. The live stream then runs at the detector's rate, while <code>/streams/rgb/video</code> keeps the full camera rate. <strong>Return the data key even when it's empty</strong> (<code>"detections": []</code>), otherwise a frame with nothing detected doesn't form a set.</p>
+<p>For this to mean anything, the group's members must really be from one moment. Use a <code>dai.node.Sync</code> (or a detection network's passthrough output, which is exactly the frame it analysed) and return one message group per call:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">sync</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">node</span><span class="o">.</span><span class="n">Sync</span><span class="p">)</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">sync</span><span class="o">.</span><span class="n">setSyncThreshold</span><span class="p">(</span><span class="n">timedelta</span><span class="p">(</span><span class="n">seconds</span><span class="o">=</span><span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">fps</span><span class="p">)))</span>    <span class="c1"># half a frame period</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">rgb_out</span><span class="o">.</span><span class="n">link</span><span class="p">(</span><span class="n">sync</span><span class="o">.</span><span class="n">inputs</span><span class="p">[</span><span class="s2">"rgb"</span><span class="p">])</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">stereo</span><span class="o">.</span><span class="n">depth</span><span class="o">.</span><span class="n">link</span><span class="p">(</span><span class="n">sync</span><span class="o">.</span><span class="n">inputs</span><span class="p">[</span><span class="s2">"depth"</span><span class="p">])</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">queues</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"sync"</span><span class="p">:</span> <span class="n">sync</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">createOutputQueue</span><span class="p">()}</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="o">...</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="n">group</span> <span class="o">=</span> <span class="n">queues</span><span class="p">[</span><span class="s2">"sync"</span><span class="p">]</span><span class="o">.</span><span class="n">tryGet</span><span class="p">()</span>          <span class="c1"># a MessageGroup</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="n">rgb</span><span class="p">,</span> <span class="n">depth</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"rgb"</span><span class="p">],</span> <span class="n">group</span><span class="p">[</span><span class="s2">"depth"</span><span class="p">]</span>
+</code></pre></div>
+<p>If a group's members arrive in separate calls, <code>/capture</code> falls back to the latest value of each and says <code>"synchronized": false</code>.</p>
+<h3 id="34b-data_outputs-describe-non-image-outputs-optional">3.4b <code>data_outputs</code>: describe non-image outputs (optional)<a class="headerlink" href="#34b-data_outputs-describe-non-image-outputs-optional" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">data_outputs</span><span class="o">=</span><span class="p">{</span><span class="s2">"detections"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"description"</span><span class="p">:</span> <span class="s2">"objects found by the network"</span><span class="p">,</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>                             <span class="s2">"format"</span><span class="p">:</span> <span class="s2">"list of {label, confidence, box: [xmin, ymin, xmax, ymax] normalised 0..1}"</span><span class="p">}}</span>
+</code></pre></div>
+<p>Shown in <code>/streams</code> (<code>data_outputs</code>) and <code>/pipelines</code>, so clients know what they'll receive. It can also be a function <code>(output_queues[, params])</code>. Data members of sync groups are listed even without a description. Lists of dicts with a normalised <code>box</code> (like depthai's <code>ImgDetection</code>) are drawn by <code>test/live_client.py --show</code>.</p>
+<h3 id="35-params-and-profiles-settings">3.5 <code>params</code> and <code>profiles</code>: settings<a class="headerlink" href="#35-params-and-profiles-settings" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">params</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="s2">"fps"</span><span class="p">:</span>    <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"min"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"group"</span><span class="p">:</span> <span class="s2">"Image"</span><span class="p">,</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>               <span class="s2">"description"</span><span class="p">:</span> <span class="s2">"frames per second"</span><span class="p">},</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>    <span class="s2">"size"</span><span class="p">:</span>   <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"size"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="s2">"1280x800"</span><span class="p">,</span> <span class="s2">"choices"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"1280x800"</span><span class="p">]},</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>    <span class="s2">"mode"</span><span class="p">:</span>   <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"choice"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="s2">"fast"</span><span class="p">,</span> <span class="s2">"choices"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"fast"</span><span class="p">,</span> <span class="s2">"accurate"</span><span class="p">]},</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="s2">"filter"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"bool"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="s2">"gain"</span><span class="p">:</span>   <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"float"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span> <span class="s2">"min"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mf">4.0</span><span class="p">},</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>    <span class="s2">"display_max_mm"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mi">1000</span><span class="p">,</span> <span class="s2">"live"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"group"</span><span class="p">:</span> <span class="s2">"Display"</span><span class="p">},</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="p">},</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="n">profiles</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>    <span class="s2">"quick"</span><span class="p">:</span>  <span class="p">{</span><span class="s2">"fps"</span><span class="p">:</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"size"</span><span class="p">:</span> <span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"fast"</span><span class="p">},</span>
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>    <span class="s2">"detail"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"fps"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"size"</span><span class="p">:</span> <span class="s2">"1280x800"</span><span class="p">,</span> <span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"accurate"</span><span class="p">},</span>
+<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a><span class="p">},</span>
+<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="n">default_profile</span><span class="o">=</span><span class="s2">"quick"</span><span class="p">,</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Spec key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td><code>int</code>, <code>float</code>, <code>bool</code>, <code>choice</code>, <code>size</code> (<code>"WxH"</code> in the API, a <code>(w, h)</code> tuple in <code>build_fn</code>), <code>string</code></td>
+</tr>
+<tr>
+<td><code>default</code></td>
+<td>In API form, so sizes as <code>"1280x800"</code></td>
+</tr>
+<tr>
+<td><code>min</code>, <code>max</code></td>
+<td>For <code>int</code>/<code>float</code></td>
+</tr>
+<tr>
+<td><code>choices</code></td>
+<td>For <code>choice</code>/<code>size</code> (also allowed for <code>string</code>)</td>
+</tr>
+<tr>
+<td><code>allow_empty</code>, <code>max_length</code>, <code>schemes</code>, <code>forbidden_chars</code></td>
+<td>For <code>string</code>: allow <code>""</code> (default no), maximum length (default 500), allowed URL schemes (e.g. <code>["rtsp", "http"]</code>), characters to reject</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>Shown next to the input in the web page</td>
+</tr>
+<tr>
+<td><code>group</code></td>
+<td>Heading in the web page; settings are grouped in declaration order</td>
+</tr>
+<tr>
+<td><code>live</code></td>
+<td><code>true</code> if the setting only affects descriptions/display. It's applied without restarting the pipeline, and <code>outputs(output_queues, params)</code> receives the new value</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Values are validated before anything is touched. A bad value returns <code>400</code> with the reason.</li>
+<li>A setting that changes how the device is built (size, fps, modes) must <strong>not</strong> be <code>live</code>. The server restarts the pipeline for those, and rolls back if the new settings fail to start.</li>
+<li>Profiles are partial: they set only the settings they list, and the others keep their defaults (or, with <code>/pipeline/params</code>, their current values).</li>
+<li>The web page builds its settings panel from this declaration, with a profile dropdown, inputs per type, and "live" tags.</li>
+</ul>
+<hr />
+<h2 id="4-example-synchronised-stereo-pair">4. Example: synchronised stereo pair<a class="headerlink" href="#4-example-synchronised-stereo-pair" title="Permanent link">&para;</a></h2>
+<p>The two stereo cameras as separate streams, captured at the same moment. This is useful for your own stereo processing, or to check the stereo cameras' focus and exposure.</p>
+<p><code>custom_pipelines/stereo_pair.py</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">timedelta</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">depthai</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dai</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">camera.pipeline_definition</span><span class="w"> </span><span class="kn">import</span> <span class="n">PipelineDefinition</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">camera.pipelines.sensor_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">fit_to_sensor</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">build_stereo_pair</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">device</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">640</span><span class="p">,</span> <span class="mi">400</span><span class="p">),</span> <span class="n">fps</span><span class="o">=</span><span class="mi">15</span><span class="p">):</span>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a>    <span class="c1"># Sync pairs messages whose timestamps are within half a frame of each other</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a>    <span class="n">sync</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">node</span><span class="o">.</span><span class="n">Sync</span><span class="p">)</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>    <span class="n">sync</span><span class="o">.</span><span class="n">setSyncThreshold</span><span class="p">(</span><span class="n">timedelta</span><span class="p">(</span><span class="n">seconds</span><span class="o">=</span><span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">fps</span><span class="p">)))</span>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">socket</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"left"</span><span class="p">,</span> <span class="n">dai</span><span class="o">.</span><span class="n">CameraBoardSocket</span><span class="o">.</span><span class="n">CAM_B</span><span class="p">),</span>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a>                         <span class="p">(</span><span class="s2">"right"</span><span class="p">,</span> <span class="n">dai</span><span class="o">.</span><span class="n">CameraBoardSocket</span><span class="o">.</span><span class="n">CAM_C</span><span class="p">)):</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a>        <span class="n">cam</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">node</span><span class="o">.</span><span class="n">Camera</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">socket</span><span class="p">)</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a>        <span class="n">out_size</span> <span class="o">=</span> <span class="n">fit_to_sensor</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">socket</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a>        <span class="n">cam</span><span class="o">.</span><span class="n">requestOutput</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="n">out_size</span><span class="p">,</span> <span class="n">fps</span><span class="o">=</span><span class="n">fps</span><span class="p">)</span><span class="o">.</span><span class="n">link</span><span class="p">(</span><span class="n">sync</span><span class="o">.</span><span class="n">inputs</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a>
+<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a>    <span class="c1"># return everything the transform needs; the pipeline is started by the server</span>
+<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"sync"</span><span class="p">:</span> <span class="n">sync</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">createOutputQueue</span><span class="p">()}</span>
+<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a>
+<a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a>
+<a id="__codelineno-11-24" name="__codelineno-11-24" href="#__codelineno-11-24"></a><span class="k">def</span><span class="w"> </span><span class="nf">stereo_pair_transform</span><span class="p">(</span><span class="n">output_queues</span><span class="p">):</span>
+<a id="__codelineno-11-25" name="__codelineno-11-25" href="#__codelineno-11-25"></a>    <span class="n">group</span> <span class="o">=</span> <span class="n">output_queues</span><span class="p">[</span><span class="s2">"sync"</span><span class="p">]</span><span class="o">.</span><span class="n">tryGet</span><span class="p">()</span>      <span class="c1"># never block: return None if nothing new</span>
+<a id="__codelineno-11-26" name="__codelineno-11-26" href="#__codelineno-11-26"></a>    <span class="k">if</span> <span class="n">group</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-11-27" name="__codelineno-11-27" href="#__codelineno-11-27"></a>        <span class="k">return</span> <span class="kc">None</span>
+<a id="__codelineno-11-28" name="__codelineno-11-28" href="#__codelineno-11-28"></a>    <span class="n">left</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"left"</span><span class="p">],</span> <span class="n">group</span><span class="p">[</span><span class="s2">"right"</span><span class="p">]</span>
+<a id="__codelineno-11-29" name="__codelineno-11-29" href="#__codelineno-11-29"></a>    <span class="k">return</span> <span class="p">{</span>
+<a id="__codelineno-11-30" name="__codelineno-11-30" href="#__codelineno-11-30"></a>        <span class="s2">"img_out"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"left"</span><span class="p">:</span> <span class="n">left</span><span class="o">.</span><span class="n">getCvFrame</span><span class="p">(),</span> <span class="s2">"right"</span><span class="p">:</span> <span class="n">right</span><span class="o">.</span><span class="n">getCvFrame</span><span class="p">()},</span>
+<a id="__codelineno-11-31" name="__codelineno-11-31" href="#__codelineno-11-31"></a>        <span class="s2">"timestamps"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"left"</span><span class="p">:</span> <span class="n">left</span><span class="o">.</span><span class="n">getTimestamp</span><span class="p">()</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">(),</span>
+<a id="__codelineno-11-32" name="__codelineno-11-32" href="#__codelineno-11-32"></a>                       <span class="s2">"right"</span><span class="p">:</span> <span class="n">right</span><span class="o">.</span><span class="n">getTimestamp</span><span class="p">()</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()},</span>
+<a id="__codelineno-11-33" name="__codelineno-11-33" href="#__codelineno-11-33"></a>    <span class="p">}</span>
+<a id="__codelineno-11-34" name="__codelineno-11-34" href="#__codelineno-11-34"></a>
+<a id="__codelineno-11-35" name="__codelineno-11-35" href="#__codelineno-11-35"></a>
+<a id="__codelineno-11-36" name="__codelineno-11-36" href="#__codelineno-11-36"></a><span class="n">STEREO_PAIR_PIPELINE</span> <span class="o">=</span> <span class="n">PipelineDefinition</span><span class="p">(</span>
+<a id="__codelineno-11-37" name="__codelineno-11-37" href="#__codelineno-11-37"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">"stereo pair"</span><span class="p">,</span>
+<a id="__codelineno-11-38" name="__codelineno-11-38" href="#__codelineno-11-38"></a>    <span class="n">description</span><span class="o">=</span><span class="s2">"left + right stereo cameras, synchronised"</span><span class="p">,</span>
+<a id="__codelineno-11-39" name="__codelineno-11-39" href="#__codelineno-11-39"></a>    <span class="n">build_fn</span><span class="o">=</span><span class="n">build_stereo_pair</span><span class="p">,</span>
+<a id="__codelineno-11-40" name="__codelineno-11-40" href="#__codelineno-11-40"></a>    <span class="n">runtime_transform_fn</span><span class="o">=</span><span class="n">stereo_pair_transform</span><span class="p">,</span>
+<a id="__codelineno-11-41" name="__codelineno-11-41" href="#__codelineno-11-41"></a>    <span class="n">outputs</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-11-42" name="__codelineno-11-42" href="#__codelineno-11-42"></a>        <span class="s2">"left"</span><span class="p">:</span>  <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"mono"</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"uint8"</span><span class="p">,</span> <span class="s2">"calibration"</span><span class="p">:</span> <span class="s2">"CAM_B"</span><span class="p">},</span>
+<a id="__codelineno-11-43" name="__codelineno-11-43" href="#__codelineno-11-43"></a>        <span class="s2">"right"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"mono"</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"uint8"</span><span class="p">,</span> <span class="s2">"calibration"</span><span class="p">:</span> <span class="s2">"CAM_C"</span><span class="p">},</span>
+<a id="__codelineno-11-44" name="__codelineno-11-44" href="#__codelineno-11-44"></a>    <span class="p">},</span>
+<a id="__codelineno-11-45" name="__codelineno-11-45" href="#__codelineno-11-45"></a>    <span class="n">sync_groups</span><span class="o">=</span><span class="p">{</span><span class="s2">"pair"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"left"</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">]},</span>
+<a id="__codelineno-11-46" name="__codelineno-11-46" href="#__codelineno-11-46"></a>    <span class="n">params</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-11-47" name="__codelineno-11-47" href="#__codelineno-11-47"></a>        <span class="s2">"size"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"size"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"choices"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"1280x800"</span><span class="p">],</span>
+<a id="__codelineno-11-48" name="__codelineno-11-48" href="#__codelineno-11-48"></a>                 <span class="s2">"description"</span><span class="p">:</span> <span class="s2">"output size of each camera"</span><span class="p">},</span>
+<a id="__codelineno-11-49" name="__codelineno-11-49" href="#__codelineno-11-49"></a>        <span class="s2">"fps"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mi">15</span><span class="p">,</span> <span class="s2">"min"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mi">60</span><span class="p">,</span> <span class="s2">"description"</span><span class="p">:</span> <span class="s2">"frames per second"</span><span class="p">},</span>
+<a id="__codelineno-11-50" name="__codelineno-11-50" href="#__codelineno-11-50"></a>    <span class="p">},</span>
+<a id="__codelineno-11-51" name="__codelineno-11-51" href="#__codelineno-11-51"></a><span class="p">)</span>
+</code></pre></div>
+<p>Register it as <code>"STEREO_PAIR": "custom_pipelines.stereo_pair.STEREO_PAIR_PIPELINE"</code>. Then:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>curl<span class="w"> </span>-o<span class="w"> </span>pair.npz<span class="w"> </span><span class="s2">"http://campi.local:5000/capture"</span><span class="w">                 </span><span class="c1"># left + right, same moment</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>curl<span class="w"> </span><span class="s2">"http://campi.local:5000/calibration"</span><span class="w">                         </span><span class="c1"># intrinsics for CAM_B and CAM_C</span>
+</code></pre></div>
+<hr />
+<h2 id="5-example-data-output-and-settings-in-the-transform">5. Example: data output and settings in the transform<a class="headerlink" href="#5-example-data-output-and-settings-in-the-transform" title="Permanent link">&para;</a></h2>
+<p>A colour stream plus a measurement (mean brightness) as data. It also shows how a <strong>setting reaches the transform</strong>: settings are passed to <code>build_fn</code>, so put the values the transform needs in the returned dict.</p>
+<p><code>custom_pipelines/brightness_monitor.py</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">depthai</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dai</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">camera.pipeline_definition</span><span class="w"> </span><span class="kn">import</span> <span class="n">PipelineDefinition</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">camera.pipelines.sensor_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">fit_to_sensor</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">build_brightness</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">device</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">1280</span><span class="p">,</span> <span class="mi">800</span><span class="p">),</span> <span class="n">fps</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">dark_threshold</span><span class="o">=</span><span class="mi">40</span><span class="p">):</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>    <span class="n">cam</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">node</span><span class="o">.</span><span class="n">Camera</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">dai</span><span class="o">.</span><span class="n">CameraBoardSocket</span><span class="o">.</span><span class="n">CAM_A</span><span class="p">)</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>    <span class="n">size</span> <span class="o">=</span> <span class="n">fit_to_sensor</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">dai</span><span class="o">.</span><span class="n">CameraBoardSocket</span><span class="o">.</span><span class="n">CAM_A</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"rgb"</span><span class="p">)</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a>    <span class="k">return</span> <span class="p">{</span>
+<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a>        <span class="s2">"rgb"</span><span class="p">:</span> <span class="n">cam</span><span class="o">.</span><span class="n">requestOutput</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">fps</span><span class="o">=</span><span class="n">fps</span><span class="p">)</span><span class="o">.</span><span class="n">createOutputQueue</span><span class="p">(),</span>
+<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a>        <span class="c1"># settings the transform / outputs need travel in the same dict (not a queue)</span>
+<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a>        <span class="s2">"_settings"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"size"</span><span class="p">:</span> <span class="n">size</span><span class="p">,</span> <span class="s2">"dark_threshold"</span><span class="p">:</span> <span class="n">dark_threshold</span><span class="p">},</span>
+<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a>    <span class="p">}</span>
+<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a>
+<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a>
+<a id="__codelineno-13-17" name="__codelineno-13-17" href="#__codelineno-13-17"></a><span class="k">def</span><span class="w"> </span><span class="nf">brightness_transform</span><span class="p">(</span><span class="n">output_queues</span><span class="p">):</span>
+<a id="__codelineno-13-18" name="__codelineno-13-18" href="#__codelineno-13-18"></a>    <span class="n">msg</span> <span class="o">=</span> <span class="n">output_queues</span><span class="p">[</span><span class="s2">"rgb"</span><span class="p">]</span><span class="o">.</span><span class="n">tryGet</span><span class="p">()</span>
+<a id="__codelineno-13-19" name="__codelineno-13-19" href="#__codelineno-13-19"></a>    <span class="k">if</span> <span class="n">msg</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a>        <span class="k">return</span> <span class="kc">None</span>
+<a id="__codelineno-13-21" name="__codelineno-13-21" href="#__codelineno-13-21"></a>    <span class="n">frame</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">getCvFrame</span><span class="p">()</span>
+<a id="__codelineno-13-22" name="__codelineno-13-22" href="#__codelineno-13-22"></a>    <span class="n">mean</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>                    <span class="c1"># keep host-side work cheap: this runs per frame</span>
+<a id="__codelineno-13-23" name="__codelineno-13-23" href="#__codelineno-13-23"></a>    <span class="n">threshold</span> <span class="o">=</span> <span class="n">output_queues</span><span class="p">[</span><span class="s2">"_settings"</span><span class="p">][</span><span class="s2">"dark_threshold"</span><span class="p">]</span>
+<a id="__codelineno-13-24" name="__codelineno-13-24" href="#__codelineno-13-24"></a>    <span class="k">return</span> <span class="p">{</span>
+<a id="__codelineno-13-25" name="__codelineno-13-25" href="#__codelineno-13-25"></a>        <span class="s2">"img_out"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"rgb"</span><span class="p">:</span> <span class="n">frame</span><span class="p">},</span>
+<a id="__codelineno-13-26" name="__codelineno-13-26" href="#__codelineno-13-26"></a>        <span class="s2">"data"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"brightness"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="s2">"is_dark"</span><span class="p">:</span> <span class="n">mean</span> <span class="o">&lt;</span> <span class="n">threshold</span><span class="p">},</span>
+<a id="__codelineno-13-27" name="__codelineno-13-27" href="#__codelineno-13-27"></a>    <span class="p">}</span>
+<a id="__codelineno-13-28" name="__codelineno-13-28" href="#__codelineno-13-28"></a>
+<a id="__codelineno-13-29" name="__codelineno-13-29" href="#__codelineno-13-29"></a>
+<a id="__codelineno-13-30" name="__codelineno-13-30" href="#__codelineno-13-30"></a><span class="k">def</span><span class="w"> </span><span class="nf">brightness_outputs</span><span class="p">(</span><span class="n">output_queues</span><span class="p">,</span> <span class="n">params</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<a id="__codelineno-13-31" name="__codelineno-13-31" href="#__codelineno-13-31"></a>    <span class="n">w</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="n">output_queues</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_settings"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"size"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1280</span><span class="p">,</span> <span class="mi">800</span><span class="p">))</span>
+<a id="__codelineno-13-32" name="__codelineno-13-32" href="#__codelineno-13-32"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"rgb"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"color"</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"uint8"</span><span class="p">,</span> <span class="s2">"channels"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="n">w</span><span class="p">,</span> <span class="s2">"height"</span><span class="p">:</span> <span class="n">h</span><span class="p">,</span>
+<a id="__codelineno-13-33" name="__codelineno-13-33" href="#__codelineno-13-33"></a>                    <span class="s2">"calibration"</span><span class="p">:</span> <span class="s2">"CAM_A"</span><span class="p">}}</span>
+<a id="__codelineno-13-34" name="__codelineno-13-34" href="#__codelineno-13-34"></a>
+<a id="__codelineno-13-35" name="__codelineno-13-35" href="#__codelineno-13-35"></a>
+<a id="__codelineno-13-36" name="__codelineno-13-36" href="#__codelineno-13-36"></a><span class="n">BRIGHTNESS_PIPELINE</span> <span class="o">=</span> <span class="n">PipelineDefinition</span><span class="p">(</span>
+<a id="__codelineno-13-37" name="__codelineno-13-37" href="#__codelineno-13-37"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">"brightness monitor"</span><span class="p">,</span>
+<a id="__codelineno-13-38" name="__codelineno-13-38" href="#__codelineno-13-38"></a>    <span class="n">description</span><span class="o">=</span><span class="s2">"colour stream plus its mean brightness as data"</span><span class="p">,</span>
+<a id="__codelineno-13-39" name="__codelineno-13-39" href="#__codelineno-13-39"></a>    <span class="n">build_fn</span><span class="o">=</span><span class="n">build_brightness</span><span class="p">,</span>
+<a id="__codelineno-13-40" name="__codelineno-13-40" href="#__codelineno-13-40"></a>    <span class="n">runtime_transform_fn</span><span class="o">=</span><span class="n">brightness_transform</span><span class="p">,</span>
+<a id="__codelineno-13-41" name="__codelineno-13-41" href="#__codelineno-13-41"></a>    <span class="n">outputs</span><span class="o">=</span><span class="n">brightness_outputs</span><span class="p">,</span>
+<a id="__codelineno-13-42" name="__codelineno-13-42" href="#__codelineno-13-42"></a>    <span class="n">params</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-13-43" name="__codelineno-13-43" href="#__codelineno-13-43"></a>        <span class="s2">"size"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"size"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="s2">"1280x800"</span><span class="p">,</span> <span class="s2">"choices"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"1280x800"</span><span class="p">,</span> <span class="s2">"1920x1080"</span><span class="p">]},</span>
+<a id="__codelineno-13-44" name="__codelineno-13-44" href="#__codelineno-13-44"></a>        <span class="s2">"fps"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"min"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mi">30</span><span class="p">},</span>
+<a id="__codelineno-13-45" name="__codelineno-13-45" href="#__codelineno-13-45"></a>        <span class="s2">"dark_threshold"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span> <span class="s2">"default"</span><span class="p">:</span> <span class="mi">40</span><span class="p">,</span> <span class="s2">"min"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mi">255</span><span class="p">,</span>
+<a id="__codelineno-13-46" name="__codelineno-13-46" href="#__codelineno-13-46"></a>                           <span class="s2">"description"</span><span class="p">:</span> <span class="s2">"mean brightness below which is_dark is true"</span><span class="p">},</span>
+<a id="__codelineno-13-47" name="__codelineno-13-47" href="#__codelineno-13-47"></a>    <span class="p">},</span>
+<a id="__codelineno-13-48" name="__codelineno-13-48" href="#__codelineno-13-48"></a>    <span class="n">profiles</span><span class="o">=</span><span class="p">{</span><span class="s2">"low power"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"size"</span><span class="p">:</span> <span class="s2">"640x400"</span><span class="p">,</span> <span class="s2">"fps"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}},</span>
+<a id="__codelineno-13-49" name="__codelineno-13-49" href="#__codelineno-13-49"></a><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>curl<span class="w"> </span>http://campi.local:5000/data
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="c1"># {"brightness": {"time": 1796683000.1, "value": 87.4}, "is_dark": {"time": 1796683000.1, "value": false}}</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://campi.local:5000/pipeline/params<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"profile": "low power"}'</span>
+</code></pre></div>
+<p>Note how <code>outputs</code> is a function here: it reports the size the pipeline <em>actually</em> used, which may be smaller than requested if the sensor couldn't produce it.</p>
+<p>For a detector whose results must stay matched to their frames, read <code>camera/pipelines/yolo.py</code>. It pairs the network's passthrough frames with its detections by sequence number, returns <code>"detections": []</code> when nothing is found, and declares <code>sync_groups={"det": ["rgb", "detections"]}</code>.</p>
+<p>For a complete, larger example, read <code>camera/pipelines/rgbd.py</code>. It aligns depth to colour, syncs both, branches on RVC2/RVC4, uses profiles, and has a live display range that <code>outputs(output_queues, params)</code> picks up.</p>
+<hr />
+<h2 id="6-testing-a-pipeline">6. Testing a pipeline<a class="headerlink" href="#6-testing-a-pipeline" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Does it load?</strong> Restart the server and look for <code>Pipeline loaded: &lt;name&gt;</code>, then <code>curl http://campi.local:5000/pipelines/&lt;name&gt;</code>. That shows your settings exactly as the web page will use them.</li>
+<li><strong>Does it build?</strong> <code>curl http://campi.local:5000/devices</code>. Your pipeline should appear under the OAK with its stream names. An empty list means <code>build_fn</code> failed during discovery; the log has a <code>Could not inspect pipeline</code> line with the reason.</li>
+<li><strong>Does it run?</strong> Configure it (web page or <code>/configure</code>), then:</li>
+<li><code>curl http://campi.local:5000/current_config</code>: <code>health.status</code> should become <code>ok</code> within a few seconds;</li>
+<li>open <code>/streams/&lt;name&gt;/video</code> in a browser;</li>
+<li><code>curl -o f.png http://campi.local:5000/streams/&lt;name&gt;/frame</code>.</li>
+<li><strong>Captures and data:</strong></li>
+<li><code>python test/capture_client.py --server http://campi.local:5000</code> prints the streams and sync groups, captures, and saves PNGs and metadata;</li>
+<li><code>curl http://campi.local:5000/data</code>.</li>
+<li><strong>Settings:</strong> change each setting in the web page. Live settings should say <em>applied instantly</em>, others <em>pipeline restarted</em>. A setting the device can't handle should say <em>previous settings restored</em>, never leave the camera off.</li>
+<li><strong>Failure handling:</strong> unplug the camera while it runs. The log should show <code>camera failure #1 …</code>, and after plugging back in, <code>camera recovered …</code>.</li>
+</ol>
+<p>If <code>build_fn</code> raises during Configure, the error is returned to the web page or API, and the previous camera is restored. If the transform raises while running, the log shows <code>pipeline error: …</code> and the camera reconnects. A transform that raises <em>every time</em> will reconnect forever, so check the log.</p>
+<hr />
+<h2 id="7-rules-and-pitfalls">7. Rules and pitfalls<a class="headerlink" href="#7-rules-and-pitfalls" title="Permanent link">&para;</a></h2>
+<p><strong>Rules:</strong></p>
+<ul>
+<li><strong>Never block in the transform.</strong> Use <code>tryGet()</code>, not <code>get()</code>, and no <code>sleep</code>, network calls or disk writes. Heavy per-frame work on the Pi slows every stream; do it on the device (depthai nodes) or in a client.</li>
+<li><strong>Return <code>None</code> when nothing is new.</strong> Returning the same frame again makes streams send duplicates.</li>
+<li><strong>Raise only for real device failures.</strong> Any exception from the transform triggers a reconnect.</li>
+<li><strong>Fit sizes to the sensor</strong> with <code>fit_to_sensor</code>. A size one sensor can't produce stops the whole pipeline.</li>
+<li><strong>Don't start the pipeline</strong> in <code>build_fn</code>, and <strong>don't keep state in module globals</strong>. <code>build_fn</code> runs again on every restart and reconnect; carry state in the returned dict.</li>
+<li><strong>Declare every stream in <code>outputs</code></strong> with the same name as in <code>img_out</code>.</li>
+<li><strong>Synchronised streams must be returned in one transform call</strong>, from one <code>Sync</code> message group.</li>
+<li><strong>Give every <code>build_fn</code> argument a default</strong>, and make declared <code>params</code> names match the argument names.</li>
+<li><strong>Keep non-queue entries (like <code>_settings</code>) only in pipelines with their own transform.</strong> The built-in <code>allCam</code> transform treats every entry of the dict as a queue.</li>
+</ul>
+<p><strong>Pitfalls:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Failed to load pipeline</code> at startup</td>
+<td>Import error in your module, or wrong path in <code>custom_pipelines.json</code></td>
+</tr>
+<tr>
+<td>Built-in pipelines disappeared</td>
+<td>Your <code>config/custom_pipelines.json</code> doesn't list them; it replaces the default list</td>
+</tr>
+<tr>
+<td>Pipeline listed with no streams in <code>/devices</code></td>
+<td><code>build_fn</code> failed at discovery; check the <code>Could not inspect pipeline</code> log line</td>
+</tr>
+<tr>
+<td><code>No available sensor config available for requested output configurations</code></td>
+<td>An output size or fps the sensor can't produce; use <code>fit_to_sensor</code> and check <code>fps</code> limits</td>
+</tr>
+<tr>
+<td><code>/capture</code> says <code>"synchronized": false</code></td>
+<td>The group's members came from different transform calls; use a <code>Sync</code> node</td>
+</tr>
+<tr>
+<td>Live group stream stalls when nothing is detected</td>
+<td>The data key is missing on those calls; return it empty (<code>[]</code>)</td>
+</tr>
+<tr>
+<td>Camera reconnects in a loop</td>
+<td>The transform raises every call; check the <code>pipeline error</code> lines in the log</td>
+</tr>
+<tr>
+<td><code>400 unknown parameter</code></td>
+<td>The setting isn't declared in <code>params</code>, or the name is misspelled</td>
+</tr>
+<tr>
+<td>A setting change does nothing</td>
+<td>It's in <code>params</code>, but <code>build_fn</code> doesn't use the argument (or it's marked <code>live</code> but only <code>outputs</code> reads it)</td>
+</tr>
+<tr>
+<td>Depth/mono previews flicker</td>
+<td>No <code>range</code> in the stream's <code>outputs</code>, so each frame is scaled to itself</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Reference files:</strong>
+- <code>camera/pipeline_definition.py</code>: the <code>PipelineDefinition</code> class, parameter types and validation.
+- <code>camera/pipelines/allCam.py</code>: one stream per camera module, with a dynamic <code>outputs</code> function.
+- <code>camera/pipelines/rgbd.py</code>: RGB + aligned depth, sync, profiles, live settings.
+- <code>camera/pipelines/yolo.py</code>: on-camera detection network; frames paired with their detections (a data member of a sync group), <code>data_outputs</code>, <code>[]</code> when nothing is found.
+- <code>camera/pipelines/sensor_utils.py</code>: <code>fit_to_sensor</code>.
+- <code>test/capture_client.py</code>: capture client example.
+- <code>test/live_client.py</code>: live sync-group client example (frames with their own data).</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../API/" class="md-footer__link md-footer__link--prev" aria-label="Previous: HTTP API">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                HTTP API
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../developers/contributing/" class="md-footer__link md-footer__link--next" aria-label="Next: Contributing">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Contributing
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      campi · GPL v3 with a plugin exception · Mohamed Debbagh and contributors
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/mohas95/campi_server" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://youtu.be/qfro373zMkI" target="_blank" rel="noopener" title="campi demo video" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "navigation.instant", "toc.follow", "search.highlight", "search.suggest", "content.code.copy", "content.action.edit"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

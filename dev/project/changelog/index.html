@@ -1,0 +1,4137 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A reliable, scriptable camera server for the Raspberry Pi, for USB webcams and Luxonis OAK cameras">
+      
+      
+      
+        <link rel="canonical" href="https://mohas95.github.io/campi_server/dev/project/changelog/">
+      
+      
+        <link rel="prev" href="../../developers/releasing/">
+      
+      
+        <link rel="next" href="../security/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Changelog - campi</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/campi.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#changes" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="campi" class="md-header__button md-logo" aria-label="campi" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            campi
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Changelog
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mohas95/campi_server" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    campi_server
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/hardware/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../CAMERAS/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../plugins/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Plugins
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../developers/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Developers
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="campi" class="md-nav__button md-logo" aria-label="campi" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    campi
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mohas95/campi_server" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    campi_server
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What you need
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../INSTALL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install and run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First steps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/updating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CAMERAS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cameras and pipelines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../STREAMING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../PLUGINS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using and writing plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../plugins/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publishing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/timelapse/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Timelapse
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/monitor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Monitor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../developers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developers
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Developers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../PIPELINES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing a pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developers/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developers/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#v103--2026-12-16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.3 — 2026-12-16
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.3 — 2026-12-16">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v102--2026-12-09" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.2 — 2026-12-09
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.2 — 2026-12-09">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#licence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v101--2026-12-08" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.1 — 2026-12-08
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.1 — 2026-12-08">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v100--2026-12-08" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.0 — 2026-12-08
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-24--plugin-order-folding-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (24) — plugin order, folding panels
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (24) — plugin order, folding panels">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-23--monitor-plugin-restart-the-pi-wi-fi-power-saving-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-22--music-as-the-streams-sound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (22) — music as the stream's sound
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (22) — music as the stream&#39;s sound">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-21--stream-to-several-platforms-youtube-twitch-facebook-kick-custom" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-20--install-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (20) — install script
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (20) — install script">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-19--restart-campi-from-the-settings-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (19) — restart campi from the Settings page
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (19) — restart campi from the Settings page">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-18--settings-page-plugin-management-and-wi-fi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (18) — Settings page: plugin management and Wi-Fi
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (18) — Settings page: plugin management and Wi-Fi">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-17--plugins-publishing-becomes-a-plugin-timelapse-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-16--publishing-panel-shows-whats-installed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (16) — publishing panel shows what's installed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (16) — publishing panel shows what&#39;s installed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-15--streaming-to-obs-vlc-browsers-and-youtube" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-14--readme-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (14) — README overview
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (14) — README overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-13--absolute-config-paths-campi_config_dir" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-12--docs-repository-name-service-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (12) — docs: repository name, service setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (12) — docs: repository name, service setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-11--yolo-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (11) — YOLO pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (11) — YOLO pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-10--data-in-sync-groups-live-matched-sets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (10) — data in sync groups, live matched sets
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (10) — data in sync groups, live matched sets">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-9--pipeline-guide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (9) — pipeline guide
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (9) — pipeline guide">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-8--sensor-size-fitting-rollback-on-failed-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (8) — sensor-size fitting, rollback on failed changes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (8) — sensor-size fitting, rollback on failed changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-7--pipeline-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (7) — pipeline settings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (7) — pipeline settings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-6--data-api-and-rgb--depth-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (6) — data API and RGB + depth pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (6) — data API and RGB + depth pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-5--h264-webcams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (5) — H.264 webcams
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (5) — H.264 webcams">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-4--fix-crash-on-oak-unplug-restore-saved-camera-at-startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-3--requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (3) — requirements
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (3) — requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-2--automatic-reconnect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (2) — automatic reconnect
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (2) — automatic reconnect">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_18" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-1--bug-fixes-and-stream-performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (1) — bug fixes and stream performance
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (1) — bug fixes and stream performance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#001" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.0.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#v103--2026-12-16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.3 — 2026-12-16
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.3 — 2026-12-16">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v102--2026-12-09" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.2 — 2026-12-09
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.2 — 2026-12-09">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#licence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v101--2026-12-08" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.1 — 2026-12-08
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.1 — 2026-12-08">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v100--2026-12-08" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.0 — 2026-12-08
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-24--plugin-order-folding-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (24) — plugin order, folding panels
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (24) — plugin order, folding panels">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-23--monitor-plugin-restart-the-pi-wi-fi-power-saving-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-22--music-as-the-streams-sound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (22) — music as the stream's sound
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (22) — music as the stream&#39;s sound">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-21--stream-to-several-platforms-youtube-twitch-facebook-kick-custom" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-20--install-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (20) — install script
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (20) — install script">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-08-19--restart-campi-from-the-settings-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-08 (19) — restart campi from the Settings page
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-08 (19) — restart campi from the Settings page">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-18--settings-page-plugin-management-and-wi-fi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (18) — Settings page: plugin management and Wi-Fi
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (18) — Settings page: plugin management and Wi-Fi">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-17--plugins-publishing-becomes-a-plugin-timelapse-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-16--publishing-panel-shows-whats-installed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (16) — publishing panel shows what's installed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (16) — publishing panel shows what&#39;s installed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-15--streaming-to-obs-vlc-browsers-and-youtube" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-14--readme-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (14) — README overview
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (14) — README overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-13--absolute-config-paths-campi_config_dir" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-12--docs-repository-name-service-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (12) — docs: repository name, service setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (12) — docs: repository name, service setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-11--yolo-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (11) — YOLO pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (11) — YOLO pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-10--data-in-sync-groups-live-matched-sets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (10) — data in sync groups, live matched sets
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (10) — data in sync groups, live matched sets">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-9--pipeline-guide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (9) — pipeline guide
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (9) — pipeline guide">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-8--sensor-size-fitting-rollback-on-failed-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (8) — sensor-size fitting, rollback on failed changes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (8) — sensor-size fitting, rollback on failed changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-7--pipeline-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (7) — pipeline settings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (7) — pipeline settings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-6--data-api-and-rgb--depth-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (6) — data API and RGB + depth pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (6) — data API and RGB + depth pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-5--h264-webcams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (5) — H.264 webcams
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (5) — H.264 webcams">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-4--fix-crash-on-oak-unplug-restore-saved-camera-at-startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#added_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-3--requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (3) — requirements
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (3) — requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-2--automatic-reconnect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (2) — automatic reconnect
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (2) — automatic reconnect">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#added_18" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-07-1--bug-fixes-and-stream-performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-07 (1) — bug fixes and stream performance
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2026-12-07 (1) — bug fixes and stream performance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changed_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#001" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.0.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/mohas95/campi_server/edit/main/docs/project/changelog.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="changes">Changes<a class="headerlink" href="#changes" title="Permanent link">&para;</a></h1>
+<p>All notable changes to this project are recorded here, newest first.</p>
+<h2 id="v103--2026-12-16">v1.0.3 — 2026-12-16<a class="headerlink" href="#v103--2026-12-16" title="Permanent link">&para;</a></h2>
+<p><strong>Automatic tests, releases and a documentation site.</strong> Every change is now tested automatically, including the installer on fresh ARM and x86 machines; releases are published by pushing a tag; and the documentation is a website with one version per release. Two fixes to the monitor plugin. Nothing to do when upgrading: no new settings or dependencies. Upgrade: <code>git pull &amp;&amp; sudo bash scripts/install.sh</code>.</p>
+<h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Automatic tests</strong> (<code>tests/</code>, run with <code>python -m pytest tests</code>): the web pages and the HTTP API with no camera and with a <strong>fake webcam</strong> (<code>tests/fake_camera.py</code>), so no hardware is needed: configuring a camera, PNG and raw frames, <code>/capture</code> as npz and zip, keeping the running camera when a change is rejected, the built-in plugins and their settings, and the timelapse plugin saving files. They also check that <code>campi_version.py</code> and <code>CITATION.cff</code> agree.</li>
+<li><strong>GitHub workflows</strong> (<code>.github/workflows/</code>, explained in <a href="https://github.com/mohas95/campi_server/blob/main/RELEASING.md">RELEASING.md</a>):</li>
+<li><code>tests.yml</code>, on every push and pull request: lint (ruff, shellcheck, the plugin panels' JavaScript), the tests on Python 3.10 and 3.13 on 64-bit ARM and x86, and <code>scripts/install.sh --with-streaming</code> on fresh ARM and x86 machines (the services must run, campi must answer, an update and <code>--uninstall</code> must work);</li>
+<li><code>release.yml</code>: pushing a tag <code>vX.Y.Z</code> checks it against <code>campi_version.py</code> and <code>CITATION.cff</code>, runs all the tests, and publishes the GitHub release with this file's section as its notes;</li>
+<li><code>docs.yml</code>: builds the documentation site and publishes it.</li>
+<li><strong>Documentation site</strong> at <a href="https://mohas95.github.io/campi_server/">mohas95.github.io/campi_server</a>, built from <code>docs/</code> with Material for MkDocs, with one version per release (<code>latest</code> = the newest, <code>dev</code> = <code>main</code>). New pages: what you need (supported Pis, OS, cameras), first steps, updating, a plugins overview, and one page per plugin listing every setting, generated from the plugin's code (<code>scripts/gen_plugin_docs.py</code>). Screenshots in the guides.</li>
+<li><a href="https://github.com/mohas95/campi_server/blob/main/RELEASING.md">RELEASING.md</a> for maintainers: versions, the automatic tests, releasing, the documentation site.</li>
+</ul>
+<h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Monitor:</strong> stopping it while it was taking a sample (switching it off, restarting campi or the Pi) waited 15 s for nothing: the stop request was lost and it waited for the next sample.</li>
+<li><strong>Monitor:</strong> <code>ping_target</code> couldn't be left empty, although its description says empty turns the ping test off.</li>
+</ul>
+<h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>plugins/publish/install.sh</code> uses <code>GITHUB_TOKEN</code>, if set, to look up MediaMTX on the GitHub API (it allows few anonymous requests from shared addresses, such as CI machines).</li>
+<li>Links in <code>CHANGES.md</code>, <code>CONTRIBUTING.md</code>, <code>SECURITY.md</code>, <code>CLA.md</code> and <code>PLUGIN-EXCEPTION.md</code> are full GitHub addresses, so they also work on the release pages and the documentation site.</li>
+<li>Three tiny code-quality fixes found by the new lint (an unused-import marker, two needless f-strings); no change in behaviour.</li>
+</ul>
+<h3 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h3>
+<ul>
+<li>PLUGINS.md said two plugins ship with campi, and listed three; publish's line still said YouTube only.</li>
+<li>README: a <strong>demo video</strong> (<a href="https://youtu.be/qfro373zMkI">YouTube</a>): a small thumbnail that opens the video, at the end of "Why campi?", and a "▶ Demo video" link in the navigation row. It replaces the commented-out placeholder for a screenshot.</li>
+</ul>
+<h2 id="v102--2026-12-09">v1.0.2 — 2026-12-09<a class="headerlink" href="#v102--2026-12-09" title="Permanent link">&para;</a></h2>
+<p><strong>Licence and documentation.</strong> campi stays GPL v3, now with a <strong>plugin exception</strong>: plugins and pipelines that use campi only through its APIs may use any licence, including closed and commercial ones. Contributions now come with a Contributor License Agreement. The README is a new front page, and the reference material moved into guides. Nothing changed in how campi runs: no new settings, no new dependencies, nothing to do when upgrading.</p>
+<h3 id="licence">Licence<a class="headerlink" href="#licence" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>campi Plugin Exception</strong> (<a href="https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md">PLUGIN-EXCEPTION.md</a>): campi stays under the GNU GPL v3 (now stated as "or later"), with an additional permission. Plugins and pipelines that use campi only through its plugin and pipeline APIs (<code>campi_plugin.py</code>, <code>camera/pipeline_definition.py</code>, <code>panel.js</code> with <code>window.campi</code>, the <code>campi.plugins</code> entry point, the HTTP API) may be distributed under <strong>any licence</strong>, including closed and commercial ones. campi itself, and any modified version of it, stays GPL. <code>LICENSE</code> is unchanged, so GitHub still detects GPL-3.0.</li>
+<li>The <strong>examples in the docs</strong> (the example plugin and pipelines) are also under MIT-0, so they can be copied into a plugin under any licence.</li>
+<li><strong><a href="https://github.com/mohas95/campi_server/blob/main/CLA.md">Contributor License Agreement</a></strong> for contributions to this repository: contributors keep their copyright and give the maintainer a licence to use their work under any terms, with a commitment that it always stays available under campi's open-source licence. Agreed to with a checkbox in the pull request template. CONTRIBUTING.md explains it in plain words.</li>
+<li><code>campi_plugin.py</code> and <code>camera/pipeline_definition.py</code> start with a short licence notice.</li>
+<li><strong><a href="https://github.com/mohas95/campi_server/blob/main/CITATION.cff">CITATION.cff</a></strong>: GitHub shows a "Cite this repository" button with a ready-made citation.</li>
+<li>README: the licence badge and section describe the exception.</li>
+</ul>
+<h3 id="documentation_1">Documentation<a class="headerlink" href="#documentation_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>A new README</strong> that works as the project's front page: what campi is and who it's for, badges, a quick start, the features at a glance, a diagram of how it fits together, code examples, the plugins, a guide index, the roadmap, and how to contribute.</li>
+<li>The reference material from the old README moved, unchanged, into three new guides:</li>
+<li><a href="https://github.com/mohas95/campi_server/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>: the installer, manual install, passwordless sudo, configuration files, running the server and the service, restarting from the web page;</li>
+<li><a href="https://github.com/mohas95/campi_server/blob/main/docs/API.md">docs/API.md</a>: every endpoint, the data API, the server and plugin endpoints, the example clients;</li>
+<li><a href="https://github.com/mohas95/campi_server/blob/main/docs/CAMERAS.md">docs/CAMERAS.md</a>: supported webcam formats, the <code>rgbd</code> and <code>yolo coco</code> pipelines, pipeline settings, health and reconnect.</li>
+<li>Links in PLUGINS.md and PIPELINES.md now point to these guides. Old links to sections of the README (e.g. <code>README.md#configuration-files</code>) no longer jump to the section.</li>
+<li><strong><a href="https://github.com/mohas95/campi_server/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>:</strong> ways to help, reporting bugs, getting set up, the project layout, what matters when changing campi, pull requests.</li>
+<li><strong><a href="https://github.com/mohas95/campi_server/blob/main/SECURITY.md">SECURITY.md</a>:</strong> what campi protects and what it doesn't (there's no login yet), how to keep a Pi safe, and how to report a vulnerability privately.</li>
+<li><strong>GitHub forms</strong> in <code>.github/</code>: bug report and feature request forms, links to the docs and to private security reports, and a pull request template.</li>
+</ul>
+<h2 id="v101--2026-12-08">v1.0.1 — 2026-12-08<a class="headerlink" href="#v101--2026-12-08" title="Permanent link">&para;</a></h2>
+<p><strong>Microphone sound for publishing.</strong> The stream's sound can now be live from a USB microphone (or a webcam's), alone or with the music playlist underneath. Upgrade: <code>git pull &amp;&amp; sudo bash scripts/install.sh</code> (the installer adds campi's user to the <code>audio</code> group, which microphones need).</p>
+<h4 id="added_1">Added<a class="headerlink" href="#added_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Microphone</strong> as the stream's sound (publish plugin 1.1, <code>plugins/publish/mic.py</code>). <code>audio</code> has two new choices: <code>microphone</code>, and <code>microphone + music</code> (the playlist mixed underneath).</li>
+<li>Works with USB microphones, USB sound cards and webcams with a built-in microphone (ALSA capture devices, found in <code>/proc/asound</code>; no extra packages).</li>
+<li>They're named <code>plughw:CARD=&lt;id&gt;,DEV=&lt;n&gt;</code>, which stays the same across USB ports and restarts and accepts any format the device delivers. <code>mic_device</code> = <code>auto</code> picks the first one; any other ALSA name is used as is.</li>
+<li>New settings under <strong>Sound</strong>:<ul>
+<li><code>mic_device</code>;</li>
+<li><code>mic_volume</code> (0-400 %);</li>
+<li><code>mic_delay_ms</code> (0-2000, to line the sound up with the picture);</li>
+<li><code>mic_noise_reduction</code> (<code>highpass</code> 80 Hz + <code>afftdn</code>).</li>
+</ul>
+</li>
+<li>The panel has a <strong>Microphone</strong> box. It lists the microphones found, with <strong>Test</strong> (records 2 s and gives the peak level with <code>mic_volume</code> applied, plus a verdict) and <strong>Use this one</strong>. While publishing it shows a <strong>live level meter</strong>, and the state line shows <code>🎤 -20 dB</code>.</li>
+<li><strong>Unplugging doesn't stop the stream.</strong> It goes on with music or silence (<code>🎤 missing</code>), checks every 5 s, and switches back once the microphone is there again. With <code>auto</code>, it moves to the next microphone. None of this counts as a failure, so there's no backoff.</li>
+<li>A <strong>Microphone</strong> requirement (optional) shows in the panel's heads-up box when the microphone is missing, or when campi's user isn't in the <code>audio</code> group (with the command to fix it).</li>
+<li>New endpoints: <code>GET /plugins/publish/mics</code> and <code>POST /plugins/publish/mic/test</code> (<code>409</code> busy or not allowed, <code>404</code> not plugged in). <code>status.audio</code> gains <code>mic</code> (device, name, <code>level_db</code>) and <code>mic_problem</code>.</li>
+<li><code>scripts/install.sh</code> adds the service user to the <code>audio</code> group (as well as <code>video</code>).</li>
+</ul>
+<h4 id="changed_1">Changed<a class="headerlink" href="#changed_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><code>music_to_media_server</code> now covers all sound (music and/or microphone).</li>
+<li>ffmpeg's log is read with level tags (<code>-loglevel level+warning</code>, or <code>level+info</code> when the microphone's level meter needs it). Only warnings and errors are kept as error text, so failure messages are unchanged.</li>
+</ul>
+<h2 id="v100--2026-12-08">v1.0.0 — 2026-12-08<a class="headerlink" href="#v100--2026-12-08" title="Permanent link">&para;</a></h2>
+<p>The first stable release. Everything below this section, from 0.0.1 through the numbered entries (1) to (24) of 2026-12-07 and 2026-12-08, is part of 1.0.0. From now on, changes are recorded under version numbers (<a href="https://semver.org">semantic versioning</a>; see <a href="https://github.com/mohas95/campi_server/blob/main/README.md#-versioning">README → Versioning</a>).</p>
+<p><strong>Highlights</strong>
+- <strong>Cameras:</strong> USB (V4L2) webcams and Luxonis OAK (DepthAI v3) cameras. Automatic reconnect, no stale frames, and the camera is restored after a reboot.
+- <strong>Pipelines</strong> on OAK cameras: RGB + depth in millimetres, YOLO detection, and your own (<a href="https://github.com/mohas95/campi_server/blob/main/docs/PIPELINES.md">docs/PIPELINES.md</a>). Settings are generated in the web page, with profiles and live settings.
+- <strong>Data API:</strong> live MJPEG, lossless PNG, raw arrays, synchronised captures and live groups of matched frames and data.
+- <strong>Plugins</strong> (<a href="https://github.com/mohas95/campi_server/blob/main/docs/PLUGINS.md">docs/PLUGINS.md</a>): a versioned API (<code>API_VERSION = 1</code>), loaded from <code>plugins/</code>, <code>custom_plugins/</code> or pip. A Settings page activates and orders them, checks requirements and runs install scripts. Panels on the main page fold away.
+  - <strong>publish:</strong> H.264 to MediaMTX (OBS / VLC / browsers) and YouTube, Twitch, Facebook, Kick or any RTMP / SRT server, several at once from one encode, with a looping music playlist (<a href="https://github.com/mohas95/campi_server/blob/main/docs/STREAMING.md">docs/STREAMING.md</a>).
+  - <strong>timelapse:</strong> scheduled captures with clean-up by age, size and free space.
+  - <strong>monitor:</strong> frame rate, network, Wi-Fi, Pi health and campi's resources every minute, with charts, daily CSV logs, warnings, and Wi-Fi restart and recovery.
+- <strong>Install and run:</strong> <code>scripts/install.sh</code> sets up the dependencies, the camera permissions, a systemd service, and turns Wi-Fi power saving off. Settings has Wi-Fi setup and buttons to restart campi or the Pi.
+- The version is shown on Settings → Server and in <code>GET /server</code> (<code>campi_version.py</code>).</p>
+<p><strong>Known limitations</strong>
+- <strong>No login yet.</strong> Anyone who can reach port 5000 can view the cameras and use every setting, including Wi-Fi, reboot and running plugin install scripts as root (when passwordless sudo is on). Run campi only on a network you trust. Authentication is planned.
+- MediaMTX (OBS / VLC / browser viewing) has no password by default.
+- H.264 encoding is done in software on the Pi; hardware encoding on OAK cameras is planned.</p>
+<h2 id="2026-12-08-24--plugin-order-folding-panels">2026-12-08 (24) — plugin order, folding panels<a class="headerlink" href="#2026-12-08-24--plugin-order-folding-panels" title="Permanent link">&para;</a></h2>
+<h3 id="added_2">Added<a class="headerlink" href="#added_2" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Plugin order.</strong> Settings → Plugins has ▲ ▼ on each card. The main page shows the plugin panels in that order.</li>
+<li>Saved on the Pi in <code>plugins.json</code> (<code>"order"</code>, next to <code>"active"</code>), so every browser sees the same order. Plugins not in the list (new ones) go at the end, in the order they were found. A plugin that's missing for a while (e.g. uninstalled) keeps its place for when it comes back.</li>
+<li><code>POST /plugins/&lt;name&gt;/move {"position": n}</code> (0 = first, clamped to the list; <code>400</code> if not a number), which returns the reordered list. <code>GET /plugins</code>, <code>POST /plugins/rescan</code> and the <code>plugins</code> summary in <code>/current_config</code> use this order.</li>
+<li><strong>Folding panels</strong> on the main page: click a panel's title to fold it to one line, and again to unfold. Works for every plugin panel and the pipeline settings panel.</li>
+<li>A folded plugin panel still shows its state and summary on the title line (e.g. <code>running · big-ping loss 0%</code>), or "not set up yet". The pipeline panel shows whether it's running.</li>
+<li>Remembered per browser (local storage key <code>campi.collapsed</code>), so a phone and a laptop can differ. A broken stored value is ignored.</li>
+<li>Folding only hides the panel: the plugin keeps running and the panel keeps updating.</li>
+</ul>
+<h3 id="changed_2">Changed<a class="headerlink" href="#changed_2" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>move</code> is now a reserved first path part for plugin endpoints (a plugin can't define <code>/plugins/&lt;name&gt;/move</code>). No built-in plugin used it.</li>
+</ul>
+<h2 id="2026-12-08-23--monitor-plugin-restart-the-pi-wi-fi-power-saving-off">2026-12-08 (23) — monitor plugin, restart the Pi, Wi-Fi power saving off<a class="headerlink" href="#2026-12-08-23--monitor-plugin-restart-the-pi-wi-fi-power-saving-off" title="Permanent link">&para;</a></h2>
+<p>Background: after about 17 hours, every stream became very slow for other machines (about 1 Mbit/s, even for a single download), while on the Pi itself everything stayed fast. Restarting campi didn't help; rebooting the Pi did. The cause is below campi (the Pi's networking), so this release adds a way to see such problems as they build up, and to recover without walking to the Pi.</p>
+<h3 id="added_3">Added<a class="headerlink" href="#added_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Monitor plugin</strong> (<code>plugins/monitor/</code>), built in and on by default. Every minute (<code>interval_s</code>) it records:</li>
+<li>camera: the frame rate actually delivered by the selected stream (from frame counters), status, reconnects;</li>
+<li>network: sent/received Mbit/s, loss and round trip of five 1400-byte pings to the router (catches links that pass small packets but lose large ones), Wi-Fi signal, link speed, retried and failed packets, power saving;</li>
+<li>Pi: temperature, <code>vcgencmd get_throttled</code> flags, CPU clock, load, free memory and disk;</li>
+<li>campi: threads, memory, open files, established connections.</li>
+</ul>
+<p>Around the recording:
+  - <strong>Logs:</strong> a daily CSV in <code>data/monitor/</code>, kept <code>keep_days</code> (14). The last 48 h are reloaded at start, so charts survive restarts.
+  - <strong>Panel:</strong> current values; charts over 1, 6, 24 or 48 h; events; and warnings for throttling, heat (80 °C or more), large-ping loss (20 % or more), a weak signal, power saving on, a frame rate below 60 % of its usual value, and low disk or memory.
+  - <strong>Restart Wi-Fi now:</strong> <code>nmcli radio wifi off/on</code>, answered first and then done in the background.
+  - <strong>Optional automatic Wi-Fi recovery</strong> (off by default): after <code>recover_after</code> samples with at least <code>recover_loss_pct</code> % loss, with a cooldown.
+  - <strong>Endpoints:</strong> <code>GET /plugins/monitor/history</code>, <code>GET /plugins/monitor/logs</code>, <code>GET /plugins/monitor/logs/&lt;day&gt;.csv</code>, <code>POST /plugins/monitor/restart-wifi</code>.
+- Settings → Server → <strong>Restart the Pi</strong> (<code>POST /server/reboot</code>: <code>systemctl reboot</code>, with <code>sudo -n</code> unless root). It asks to confirm, then waits up to 5 minutes for campi to answer again and reloads. It's disabled, with the reason, without passwordless sudo. The tab also shows the Pi's uptime.
+- <code>scripts/install.sh</code> turns <strong>Wi-Fi power saving off</strong> permanently (<code>/etc/NetworkManager/conf.d/campi-wifi-powersave.conf</code>, <code>wifi.powersave = 2</code>) and right away on every wireless interface. <code>--uninstall</code> removes it. It also installs <code>iw</code> and <code>iputils-ping</code>.
+- Plugin API (still version 1, additions only):
+  - <code>PluginDefinition.default_enabled</code>;
+  - <code>ctx.camera_info()</code> now includes <code>frame_counts</code> (frames per stream so far) and <code>instance</code>.
+- <code>GET /server</code> includes <code>reboot</code> (allowed, reason) and <code>system_uptime_s</code>.</p>
+<h2 id="2026-12-08-22--music-as-the-streams-sound">2026-12-08 (22) — music as the stream's sound<a class="headerlink" href="#2026-12-08-22--music-as-the-streams-sound" title="Permanent link">&para;</a></h2>
+<h3 id="added_4">Added<a class="headerlink" href="#added_4" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Music playlist</strong> for the publish plugin (<code>plugins/publish/music.py</code>), played as the stream's sound instead of silence.</li>
+<li>Upload from the Publishing panel's new <strong>Music</strong> section (MP3, M4A/AAC, FLAC, WAV, OGG, Opus; several at once; up to 300 MB each).</li>
+<li>Each file is converted once to FLAC 48 kHz stereo in <code>data/publish/music/</code>. Unreadable files are refused at upload with the reason.</li>
+<li>The panel lists tracks with their lengths, with ▲ ▼ to reorder, ✕ (confirm) to delete, ▶ to listen in the browser, and the total length.</li>
+<li><strong>Loops forever:</strong> after the last track it starts again from the first, with no gap (ffmpeg concat demuxer + <code>-stream_loop -1</code>, read in real time).</li>
+<li>Settings under <strong>Sound</strong>: <code>audio</code> (<code>silent</code> / <code>music</code>), <code>music_order</code> (<code>in order</code> / <code>shuffle</code>, a new shuffle each start), <code>music_volume</code> (0-100 %), <code>music_to_media_server</code> (also send the sound to OBS / VLC / HLS; off by default).</li>
+<li>Changing the playlist while publishing restarts the encoder at once. This doesn't count as a failure and has no backoff.</li>
+<li><code>status.audio</code> gives the mode, track count, total length and <code>now_playing</code> (name, position, track number). The summary shows ♪ and the track name, and the panel highlights the playing track.</li>
+<li>With <code>audio</code> = <code>music</code> but no tracks, it falls back to silence and the panel warns.</li>
+<li>Endpoints: <code>GET/POST /plugins/publish/music</code>, <code>DELETE /plugins/publish/music/&lt;id&gt;</code>, <code>POST /plugins/publish/music/&lt;id&gt;/move</code>, <code>GET /plugins/publish/music/&lt;id&gt;/audio</code>.</li>
+<li>docs/STREAMING.md "Music" section (how to, looping, who hears it, copyright, API). README feature line.</li>
+</ul>
+<h2 id="2026-12-08-21--stream-to-several-platforms-youtube-twitch-facebook-kick-custom">2026-12-08 (21) — stream to several platforms: YouTube, Twitch, Facebook, Kick, custom<a class="headerlink" href="#2026-12-08-21--stream-to-several-platforms-youtube-twitch-facebook-kick-custom" title="Permanent link">&para;</a></h2>
+<h3 id="added_5">Added<a class="headerlink" href="#added_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Publishing to several streaming platforms at once</strong>, from one encode, so there's no extra CPU per platform.</li>
+<li>Sections for <strong>YouTube, Twitch, Facebook, Kick</strong> and <strong>Custom RTMP / SRT</strong>, each with <code>&lt;platform&gt;_enabled</code>, <code>&lt;platform&gt;_url</code> (the platform's default ingest server) and a secret <code>&lt;platform&gt;_key</code>.</li>
+<li>Default servers:<ul>
+<li>Twitch: <code>rtmp://ingest.global-contribute.live-video.net/app</code> (global ingest);</li>
+<li>Facebook: <code>rtmps://live-api-s.facebook.com:443/rtmp/</code>;</li>
+<li>Kick: <code>rtmps://fa723fc1b171.global-contribute.live-video.net/app</code>.</li>
+</ul>
+</li>
+<li>Custom accepts <code>rtmp://</code>, <code>rtmps://</code> or <code>srt://</code>, with an optional key appended as <code>/&lt;key&gt;</code>. SRT is sent as MPEG-TS.</li>
+<li>Each destination has its own state in the panel, and a failing one is retried without interrupting the others (as before for local / YouTube).</li>
+<li>A missing key gives an error naming the platform and where to find the key.</li>
+<li><code>status.warnings</code> in the publish plugin: a bitrate above a platform's limit (Twitch 6000 kbps, Kick 8000 kbps), and the total upload needed when several platforms are on.</li>
+<li>Plugin settings panel (all plugins):</li>
+<li><code>"group_switch": True</code> on a bool setting makes it its group's on/off switch: the rest of the group, secrets included, is hidden while it's off;</li>
+<li>a plugin's <code>status.warnings</code> is shown in the heads-up box.</li>
+</ul>
+<h3 id="changed_3">Changed<a class="headerlink" href="#changed_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Silent audio is now AAC at <strong>48 kHz</strong> (was 44.1 kHz), which Twitch's guidelines ask for and the other platforms accept.</li>
+<li>Stream keys are hidden in status URLs for every platform. <code>mask_url</code> now parses the URL: it hides the last path part, the query string, and a password.</li>
+<li>Plugin panels: each secret is shown at the end of its own group instead of all secrets after the settings.</li>
+<li>Publish panel: destination states are hidden while stopped (they were stale).</li>
+<li>Existing YouTube settings and key keep their names (<code>youtube_enabled</code>, <code>youtube_url</code>, <code>youtube_key</code>), so nothing needs to be re-entered.</li>
+<li>docs/STREAMING.md: platform table (default servers, where the keys are, limits), settings for all platforms, upload bandwidth. README and docs/PLUGINS.md (<code>group_switch</code>, <code>warnings</code>) updated.</li>
+</ul>
+<h2 id="2026-12-08-20--install-script">2026-12-08 (20) — install script<a class="headerlink" href="#2026-12-08-20--install-script" title="Permanent link">&para;</a></h2>
+<h3 id="added_6">Added<a class="headerlink" href="#added_6" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>scripts/install.sh</code></strong>: one command to install campi and run it as a service. Safe to run again: later runs update everything and restart campi (<code>git pull &amp;&amp; sudo bash scripts/install.sh</code>).</li>
+<li>apt: <code>python3-venv</code>, <code>v4l-utils</code>, <code>git</code>, <code>curl</code>, and OpenCV's libraries: <code>libgl1</code>, plus <code>libglib2.0-0t64</code> on Debian 13 or <code>libglib2.0-0</code> on Debian 12.</li>
+<li><code>venv/</code> created as the service user, <code>pip install --upgrade -r requirements.txt</code>, then an import check that stops with the real error if something is missing.</li>
+<li>The OAK udev rule (<code>/etc/udev/rules.d/80-movidius.rules</code>), so a normal user can open OAK cameras, and the <code>video</code> group for webcams.</li>
+<li><code>/etc/systemd/system/campi.service</code>, generated for the actual folder, user and port.<ul>
+<li><code>Environment=</code> lines from an existing one are kept, and an existing port is kept unless <code>--port</code> is given.</li>
+<li>An enabled <code>campi_systemlvl.service</code> is disabled.</li>
+<li>The service is enabled and restarted.</li>
+</ul>
+</li>
+<li>Checks: whether the user has passwordless sudo (needed by Wi-Fi, restart and plugin installs from the page), and that the server answers.</li>
+<li>Options: <code>--with-streaming</code> (runs <code>plugins/publish/install.sh</code>), <code>--port</code>, <code>--user</code>, <code>--no-service</code>, <code>--uninstall</code> (removes the service and udev rule, keeps code, venv, config and data).</li>
+</ul>
+<h3 id="changed_4">Changed<a class="headerlink" href="#changed_4" title="Permanent link">&para;</a></h3>
+<ul>
+<li>README: new "Quick install" section (clone, run the script, open the page). The manual steps are kept under "Manual install", now with the OAK udev rule.</li>
+<li><strong>Removed <code>campi.service</code> and <code>campi_systemlvl.service</code> from the repository.</strong> The install script generates the service file, so they were redundant and hard-coded <code>User=pi</code> and <code>/home/pi/campi_server</code>. The system-wide apt setup is dropped: <code>depthai</code> needs pip anyway. The README "Run as a service" section now shows the service file inline for manual setups and explains upgrading from the old files.</li>
+<li>README: a "Quick start" right under the introduction (clone, run the script, open the page, how to update), and the installer listed under Features → Reliability.</li>
+<li>"Passwordless sudo" explained in the README: Raspberry Pi OS 6.2 (April 2026) turned it off by default on new installations; how to turn it on (raspi-config / Control Centre, or a sudoers file).</li>
+</ul>
+<h2 id="2026-12-08-19--restart-campi-from-the-settings-page">2026-12-08 (19) — restart campi from the Settings page<a class="headerlink" href="#2026-12-08-19--restart-campi-from-the-settings-page" title="Permanent link">&para;</a></h2>
+<h3 id="added_7">Added<a class="headerlink" href="#added_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Settings → <strong>Server</strong> tab: when the server started (uptime), its systemd service and user, and a <strong>Restart campi</strong> button.</li>
+<li>Confirm first, then the page shows "Restarting… N s", waits until a new server process answers, and reloads.</li>
+<li>Use it after updating a plugin's code or Python packages. A shortcut link is on the Plugins tab.</li>
+<li><code>system.py</code>: the current user, passwordless-sudo check (shared with plugin installs), which systemd service the server is, and the restart itself.</li>
+<li>The service is read from <code>/proc/self/cgroup</code>, so it works for <code>campi.service</code> and <code>campi_systemlvl.service</code> alike.</li>
+<li>The restart runs <code>systemctl restart --no-block &lt;unit&gt;</code> (with <code>sudo -n</code> unless root) about a second after the response is sent. systemd then stops the server normally (camera and plugins shut down) and starts it again.</li>
+<li><code>GET /server</code>: <code>started</code> (changes on every restart), <code>uptime_s</code>, <code>pid</code>, <code>user</code>, <code>unit</code>, <code>restart</code> (allowed, reason).</li>
+<li><code>POST /server/restart</code>: <code>202</code>, or <code>409</code> with the reason when the server isn't a systemd service or can't use sudo without a password.</li>
+</ul>
+<h3 id="changed_5">Changed<a class="headerlink" href="#changed_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li>docs/PLUGINS.md: how pip plugins are installed (site-packages, not <code>custom_plugins/</code>), updated, removed and developed (<code>pip install -e</code>); restart from Settings. README: "Restarting from the web page".</li>
+</ul>
+<h2 id="2026-12-07-18--settings-page-plugin-management-and-wi-fi">2026-12-07 (18) — Settings page: plugin management and Wi-Fi<a class="headerlink" href="#2026-12-07-18--settings-page-plugin-management-and-wi-fi" title="Permanent link">&para;</a></h2>
+<h3 id="fixed_1">Fixed<a class="headerlink" href="#fixed_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>plugins/publish/install.sh</code> stopped with "this ffmpeg has no libx264 encoder" even though ffmpeg had it.</strong> <code>ffmpeg -encoders | grep -q libx264</code>: <code>grep -q</code> stops reading at the first match, ffmpeg then gets SIGPIPE (exit 141), and <code>set -o pipefail</code> turned that into a failure. The script now captures ffmpeg's output first and checks it afterwards (same for the version line). The server's own ffmpeg check was not affected.</li>
+</ul>
+<h3 id="added_8">Added<a class="headerlink" href="#added_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Settings page</strong> (<code>/settings</code>, ⚙ link on the main page) with two tabs.</li>
+<li><strong>Plugins:</strong> a card per plugin with its version, source, active/running state, requirements (✓ / ✗ with the fix) and load errors.<ul>
+<li><strong>Activate / Deactivate:</strong> show or hide the plugin on the main page, immediately and without a restart.</li>
+<li><strong>Install buttons</strong> for the plugin's install script, with a confirmation step and the script's output shown live.</li>
+<li><strong>Look for new plugins.</strong></li>
+</ul>
+</li>
+<li><strong>Wi-Fi:</strong> the existing Wi-Fi setup, moved from the main page and laid out as a form; messages (e.g. "SSID is required") are now shown.</li>
+<li><strong>Active / inactive plugins</strong> (separate from on/off).</li>
+<li>Inactive plugins are only read (name, requirements, install script): never created, started or given endpoints, and hidden from the main page; their settings are kept. Deactivating a running plugin stops it.</li>
+<li>Built-in plugins start active. Plugins you add (<code>custom_plugins/</code>, pip) start inactive.</li>
+<li>Stored in <code>config/plugins.json</code>.</li>
+<li>Endpoints <code>POST /plugins/&lt;name&gt;/activate|deactivate</code>. Using an inactive plugin gives <code>409</code>.</li>
+<li><strong>Install scripts from the web page.</strong></li>
+<li><code>PluginDefinition.install_script</code> (a bash script inside the plugin's folder) and <code>install_actions</code> (button label → arguments). The publish plugin offers <em>Install / update</em>, <em>Install ffmpeg only</em> and <em>Remove MediaMTX</em>.</li>
+<li><code>POST /plugins/&lt;name&gt;/install {"action": ...}</code> → <code>202</code> and a job. <code>GET /plugins/&lt;name&gt;/install</code> returns its state, exit code and output (colour codes removed, last 3000 lines).</li>
+<li>Scripts run as root with <code>sudo -n</code> (or directly when the server is root); one at a time, 30-minute limit. Requirements are re-checked when one finishes.</li>
+<li><code>GET /plugins</code> → <code>web_install</code> says whether installing from the page works here, and why not. <code>CAMPI_WEB_INSTALL=0</code> turns it off.</li>
+<li><strong>Rescan:</strong> <code>POST /plugins/rescan</code> finds plugin folders and pip packages added since the server started, and retries plugins that failed to load.</li>
+</ul>
+<h3 id="changed_6">Changed<a class="headerlink" href="#changed_6" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Plugin endpoints are dispatched by the server (<code>/plugins/&lt;name&gt;/&lt;path&gt;</code>), so they appear and disappear with activation. For plugins, <code>register_routes(bp)</code> keeps the same <code>@bp.route(rule, methods=[...])</code> usage. Reserved first path parts: <code>start</code>, <code>stop</code>, <code>install</code>, <code>activate</code>, <code>deactivate</code>, <code>panel.js</code>.</li>
+<li>Main page: panels only for active plugins, a note with a link to Settings when none are active, and the "not set up" box links to the install buttons in Settings. Wi-Fi moved to Settings.</li>
+<li><code>/configure_wifi</code> returns to <code>/settings#wifi</code> instead of the main page.</li>
+<li><code>plugins/publish/install.sh</code> sets <code>DEBIAN_FRONTEND=noninteractive</code>.</li>
+<li><code>.gitignore</code>: <code>config/plugins.json</code>.</li>
+<li>docs/PLUGINS.md (Settings page, install scripts, sudo, activation), docs/STREAMING.md (installing from the page) and README updated.</li>
+</ul>
+<h2 id="2026-12-07-17--plugins-publishing-becomes-a-plugin-timelapse-plugin">2026-12-07 (17) — plugins; publishing becomes a plugin; timelapse plugin<a class="headerlink" href="#2026-12-07-17--plugins-publishing-becomes-a-plugin-timelapse-plugin" title="Permanent link">&para;</a></h2>
+<h3 id="added_9">Added<a class="headerlink" href="#added_9" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Plugin system</strong>, so features built on the camera's output can be added without changing the server, and shared.</li>
+<li><code>campi_plugin.py</code>: the public, versioned plugin API (<code>API_VERSION = 1</code>).<ul>
+<li><code>PluginDefinition</code> and the <code>Plugin</code> base class (<code>start</code>, <code>stop</code>, <code>status</code>, <code>settings_changed</code>, <code>register_routes</code>).</li>
+<li><code>Frame</code> / <code>Capture</code> (camera data), <code>Unavailable</code>.</li>
+<li>Requirement checks: <code>Binary</code>, <code>PythonPackage</code>, <code>TCPService</code>, or your own <code>Requirement</code>.</li>
+</ul>
+</li>
+<li><code>plugin_manager.py</code>:<ul>
+<li>Discovery in <code>plugins/</code> (built in), <code>custom_plugins/</code> (yours, git-ignored), and pip packages with an entry point in <code>campi.plugins</code>. The first plugin with a name wins.</li>
+<li>Load errors (import failure, duplicate name, newer API, bad definition) are listed per plugin and don't affect the rest.</li>
+<li>Settings are validated with the pipeline-param rules. <code>"live"</code> settings apply without a restart; other changes restart the plugin.</li>
+<li>Secrets are stored mode 600 and never returned. An <code>"env"</code> variable can override a secret.</li>
+<li>Requirements are checked (cached 3 s): a missing required one blocks switching on (<code>409</code>); an optional one gives a warning.</li>
+<li>On/off is remembered and restored at boot, and plugins are stopped cleanly at shutdown.</li>
+</ul>
+</li>
+<li>Each plugin gets a context (<code>ctx</code>): <code>settings</code>, <code>secrets</code>, <code>config_dir</code>, <code>data_dir</code>, <code>log()</code>, <code>requirements()</code>, <code>camera_info()</code>, <code>latest_frame()</code>, <code>capture()</code>. Plugins never touch the camera object, so camera changes don't break them.</li>
+<li>Endpoints: <code>GET /plugins</code>, <code>GET/POST /plugins/&lt;name&gt;</code>, <code>POST /plugins/&lt;name&gt;/start|stop</code>, <code>GET /plugins/&lt;name&gt;/panel.js</code>, plus each plugin's own routes under <code>/plugins/&lt;name&gt;/</code>.</li>
+<li>Web page: one generic panel per plugin, built from its settings spec. It has a setup box (what's missing, the install command) or a heads-up for optional requirements, the state and summary, the settings (secrets as password fields, stream-name suggestions), and Save / Start / Stop. A plugin can add a <code>panel.js</code> (<code>campi.registerPanel(name, {render(el, info)})</code>) for its own status. Plugins that failed to load show their error.</li>
+<li><code>paths.py</code>: <code>DATA_DIR</code> (<code>data/</code>, or <code>CAMPI_DATA_DIR</code>) for files plugins produce, <code>BUILTIN_PLUGINS_DIR</code>, <code>CUSTOM_PLUGINS_DIR</code>.</li>
+<li><code>docs/PLUGINS.md</code>: using plugins, the timelapse plugin, writing a plugin (complete tested example), API reference, sharing with pip, safety.</li>
+<li><strong>Timelapse plugin</strong> (<code>plugins/timelapse/</code>):</li>
+<li>Saves a capture every <code>interval_s</code>: the chosen streams (PNG, depth stays 16-bit; or JPEG), data outputs and metadata with calibration, in <code>data/timelapse/&lt;day&gt;/</code>.</li>
+<li>Clean-up by <code>keep_days</code> and <code>max_size_gb</code>; it only deletes its own files.</li>
+<li>Pauses when free disk space is below <code>min_free_gb</code>, and skips captures while the camera reconnects.</li>
+<li>All settings apply without a restart.</li>
+<li>Endpoints <code>latest</code> (JPEG preview), <code>sets</code> (recent captures), <code>files/&lt;day&gt;/&lt;file&gt;</code> (download). Its panel shows the latest images and disk use.</li>
+<li><code>/capture</code>'s logic split into <code>capture_request()</code> / <code>capture_metadata()</code>, shared with plugins (<code>ctx.capture()</code>).</li>
+</ul>
+<h3 id="changed_7">Changed<a class="headerlink" href="#changed_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Publishing is now the built-in <code>publish</code> plugin</strong> (<code>plugins/publish/</code>); <code>publisher.py</code> moved to <code>plugins/publish/publisher.py</code>. Behaviour is unchanged.</li>
+<li>The install script and service moved: <code>scripts/install_streaming.sh</code> → <code>plugins/publish/install.sh</code>, <code>scripts/mediamtx.service</code> → <code>plugins/publish/mediamtx.service</code>.</li>
+<li>Its requirements (ffmpeg with libx264; MediaMTX installed / running) are now plugin requirements.</li>
+<li>Endpoints are <code>/plugins/publish...</code>. <code>/publish</code>, <code>/publish/start</code> and <code>/publish/stop</code> still work, with the status fields also at the top level as before.</li>
+<li>Settings moved to <code>config/plugins/publish/</code> (<code>settings.json</code>, <code>secrets.json</code>). Existing <code>config/publish.json</code> and <code>config/secrets.json</code> are moved there automatically on first start.</li>
+<li><code>/current_config</code>: the <code>publish</code> summary is replaced by <code>plugins</code> (<code>{name: {enabled, running, state}}</code>).</li>
+<li><code>.gitignore</code>: <code>config/plugins/</code>, <code>data/</code>; <code>custom_plugins/</code> has its own <code>.gitignore</code> like <code>custom_pipelines/</code>.</li>
+<li>README and docs/STREAMING.md updated for the plugin layout.</li>
+</ul>
+<h2 id="2026-12-07-16--publishing-panel-shows-whats-installed">2026-12-07 (16) — publishing panel shows what's installed<a class="headerlink" href="#2026-12-07-16--publishing-panel-shows-whats-installed" title="Permanent link">&para;</a></h2>
+<h3 id="changed_8">Changed<a class="headerlink" href="#changed_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The Publishing panel no longer pretends streaming works when it isn't installed.</strong> Before, with no ffmpeg, it showed all settings, an enabled Start button and viewer links, and only failed after you pressed Start.</li>
+<li>Nothing installed: a setup box lists what's missing (ffmpeg, MediaMTX) with the command to run. Settings are hidden behind "show the settings anyway", and Start is disabled.</li>
+<li>ffmpeg installed, MediaMTX not installed or not running: a heads-up with the install or <code>systemctl start</code> command. Viewer links are hidden until the media server is reachable. YouTube-only still works.</li>
+<li>The panel updates by itself within a few seconds of installing; campi doesn't need a restart.</li>
+<li>The server checks the requirements: <code>ffmpeg</code> on the PATH with the libx264 encoder, and the media server (MediaMTX installed; a TCP connection to <code>local_url</code>). Results are cached for 3 s.</li>
+<li><code>GET /publish</code> includes <code>requirements</code> (<code>ffmpeg</code>, <code>media_server</code>, <code>ready</code>, <code>problems</code>, <code>warnings</code>, <code>install</code>).</li>
+<li><code>POST /publish/start</code> (or <code>/publish</code> with <code>"enabled": true</code>) returns <code>409</code> with what's missing when ffmpeg isn't installed, and publishing stays off. Before, it switched on and sat in an error state.</li>
+<li>Installer and docs: no <code>systemctl restart campi</code> step after installing; commands shown as <code>sudo bash scripts/install_streaming.sh</code> (works even if the file lost its executable bit).</li>
+</ul>
+<h2 id="2026-12-07-15--streaming-to-obs-vlc-browsers-and-youtube">2026-12-07 (15) — streaming to OBS, VLC, browsers and YouTube<a class="headerlink" href="#2026-12-07-15--streaming-to-obs-vlc-browsers-and-youtube" title="Permanent link">&para;</a></h2>
+<h3 id="added_10">Added<a class="headerlink" href="#added_10" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Publisher</strong> (<code>publisher.py</code>): sends one camera stream as H.264 video to a media server (MediaMTX) and/or YouTube Live.</li>
+<li>A background thread takes the latest frame of the chosen stream (<code>source_stream</code>, default: the camera's selected stream), scales it to the output size with black bars if needed, and feeds ffmpeg at a constant frame rate.</li>
+<li>ffmpeg encodes once (libx264 <code>ultrafast</code>/<code>zerolatency</code>, keyframe every 2 s, CBR) and sends to every destination through its <code>tee</code> output. YouTube also gets the silent AAC track it requires.</li>
+<li>Placeholder picture while the camera is missing, reconnecting or being reconfigured; the broadcast is not interrupted.</li>
+<li>ffmpeg restarted with backoff (2 s to 60 s). A failed destination (MediaMTX down, wrong key) is reported on its own while the others continue, and retried after 30 s.</li>
+<li>Settings in <code>publish.json</code>; on/off state remembered, so publishing resumes after a reboot.</li>
+<li><strong>YouTube stream key handling</strong>: stored in <code>secrets.json</code> (mode 600, git-ignored), never returned by the API or page, masked in status (<code>.../live2/********</code>), sent over RTMPS. <code>CAMPI_YOUTUBE_KEY</code> environment variable overrides it.</li>
+<li>Endpoints <code>GET/POST /publish</code>, <code>POST /publish/start</code>, <code>POST /publish/stop</code>. Viewer URLs (RTSP / WebRTC / HLS) are included for the default MediaMTX setup. <code>/current_config</code> has a short <code>publish</code> summary.</li>
+<li>Web page <strong>Publishing</strong> panel: settings generated from the spec (stream suggestions from the current pipeline), password field for the key, Save / Start / Stop, live state of each destination, viewer links.</li>
+<li><code>scripts/install_streaming.sh</code>: installs ffmpeg (apt) and the latest MediaMTX for the Pi's CPU (checksum verified), as the <code>mediamtx</code> systemd service (<code>scripts/mediamtx.service</code>; unprivileged, restarts on failure, starts on boot). Never overwrites an existing MediaMTX config. Options <code>--ffmpeg-only</code>, <code>--uninstall</code>, <code>MEDIAMTX_VERSION=</code>.</li>
+<li><code>docs/STREAMING.md</code>: how it works, install, OBS / VLC / browser / YouTube steps, CPU cost, failure behaviour, security notes, troubleshooting.</li>
+<li>Pipeline/settings spec: new <code>string</code> setting type (text field in the web page; with <code>allow_empty</code>, <code>max_length</code>, <code>schemes</code> for URLs, <code>forbidden_chars</code>).</li>
+</ul>
+<h3 id="changed_9">Changed<a class="headerlink" href="#changed_9" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>.gitignore</code>: <code>config/publish.json</code>, <code>config/secrets.json</code>.</li>
+<li>README: streaming feature, install step, endpoints section, config files; roadmap item "RTSP / H.264" replaced by "hardware H.264 on OAK cameras".</li>
+</ul>
+<h2 id="2026-12-07-14--readme-overview">2026-12-07 (14) — README overview<a class="headerlink" href="#2026-12-07-14--readme-overview" title="Permanent link">&para;</a></h2>
+<h3 id="changed_10">Changed<a class="headerlink" href="#changed_10" title="Permanent link">&para;</a></h3>
+<ul>
+<li>README introduction rewritten to describe the server as it is now: webcams and OAK cameras, pipelines, the data API, and reliability for unattended rigs.</li>
+<li>"In the project pipeline" updated. Computer-vision outputs are done (pipelines, <code>rgbd</code>, <code>yolo coco</code>); the open items are authentication, lighter per-viewer video, live camera controls, and RTSP / H.264.</li>
+<li>Features list reorganised (cameras, images and data, pipelines and settings, reliability, web page, clients), with links to the detailed sections. Added a contents line.</li>
+<li>Requirements list updated (DepthAI v3, <code>v4l-utils</code>, internet on first YOLO start).</li>
+</ul>
+<h2 id="2026-12-07-13--absolute-config-paths-campi_config_dir">2026-12-07 (13) — absolute config paths, CAMPI_CONFIG_DIR<a class="headerlink" href="#2026-12-07-13--absolute-config-paths-campi_config_dir" title="Permanent link">&para;</a></h2>
+<h3 id="fixed_2">Fixed<a class="headerlink" href="#fixed_2" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The server only worked when started from the repository folder.</strong> <code>app.py</code> and <code>camera/pipelines/__init__.py</code> looked for <code>config/</code> in the current directory. Started anywhere else (e.g. <code>python3 ~/campi_server/app.py</code> from the home folder), it crashed at startup with <code>FileNotFoundError: config/custom_pipelines.default.json</code>, and a camera configured from such a run could be saved in the wrong place. All paths are now absolute.</li>
+</ul>
+<h3 id="added_11">Added<a class="headerlink" href="#added_11" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>paths.py</code>: one place for the server's paths. <code>BASE_DIR</code> is the repository folder; <code>CONFIG_DIR</code>, <code>CAMERA_CONFIG_PATH</code>, <code>CUSTOM_PIPELINES_CONFIG</code> and <code>DEFAULT_PIPELINES_CONFIG</code> are derived from it.</li>
+<li><code>CAMPI_CONFIG_DIR</code> environment variable: keep <code>last_camera_config.json</code> and <code>custom_pipelines.json</code> in another folder (created if missing; <code>~</code> allowed). The built-in pipeline list is always read from the repository. Both service files have it as a commented-out <code>Environment=</code> line.</li>
+<li>The pipeline loader puts the repository folder on Python's import path, so pipelines in <code>custom_pipelines/</code> import from any working directory.</li>
+<li>Startup log line <code>Configuration folder: …</code>.</li>
+<li>README "Configuration files" section; <code>docs/PIPELINES.md</code> notes where <code>custom_pipelines.json</code> lives.</li>
+</ul>
+<h3 id="removed">Removed<a class="headerlink" href="#removed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Unused <code>CUSTOM_PIPELINE_DIR</code> in <code>camera/pipelines/__init__.py</code>.</li>
+</ul>
+<h2 id="2026-12-07-12--docs-repository-name-service-setup">2026-12-07 (12) — docs: repository name, service setup<a class="headerlink" href="#2026-12-07-12--docs-repository-name-service-setup" title="Permanent link">&para;</a></h2>
+<h3 id="changed_11">Changed<a class="headerlink" href="#changed_11" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The repository is now <code>campi_server</code>. The README clone command (<code>https://github.com/mohas95/campi_server.git</code>) and the paths in <code>campi.service</code> and <code>campi_systemlvl.service</code> (<code>/home/pi/campi_server</code>) are updated.</li>
+<li>README "Running the Server" rewritten:</li>
+<li>development and Gunicorn commands use the venv;</li>
+<li>the stale inline service example is replaced by instructions for installing the repository's own service files, with a table of which one to use;</li>
+<li>adds <code>journalctl</code> / <code>systemctl</code> commands.</li>
+<li>README "Installation" now starts with cloning the repository.</li>
+</ul>
+<h3 id="removed_1">Removed<a class="headerlink" href="#removed_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>camera/pipelines/SpatialDepth.py</code> (never loaded; superseded by <code>rgbd</code>), <code>test/client_video_feed.py</code> (duplicate of <code>test/client.py</code>), <code>assets/Plan.xopp</code>.</li>
+<li>Unused code: <code>allCam.all_cam_output_meta</code>, unused imports in <code>app.py</code>, commented-out blocks in <code>camera/pipelines/__init__.py</code> and <code>allCam.py</code>.</li>
+</ul>
+<h2 id="2026-12-07-11--yolo-pipeline">2026-12-07 (11) — YOLO pipeline<a class="headerlink" href="#2026-12-07-11--yolo-pipeline" title="Permanent link">&para;</a></h2>
+<h3 id="added_12">Added<a class="headerlink" href="#added_12" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>yolo coco</code> pipeline</strong> (<code>camera/pipelines/yolo.py</code>): COCO object detection running on the OAK. It follows Luxonis' DepthAI v3 detection-network example (<code>DetectionNetwork.build(camera, NNModelDescription("yolov6-nano"), fps)</code>, <code>passthrough</code> and <code>out</code> queues, <code>getClasses()</code>).</li>
+<li>Streams <code>rgb</code> (the exact frame analysed) and <code>annotated</code> (boxes drawn).</li>
+<li>Data <code>detections</code> (label, label_id, confidence, normalised box; <code>[]</code> when nothing is found).</li>
+<li>Sync group <code>det</code> = rgb + detections, paired by sequence number.</li>
+<li>Settings <code>model</code>, <code>fps</code>, <code>confidence_threshold</code>.</li>
+<li>Listed in <code>config/custom_pipelines.default.json</code>.</li>
+<li>The model is downloaded from the Luxonis model zoo on first start (internet needed once).</li>
+</ul>
+<h3 id="changed_12">Changed<a class="headerlink" href="#changed_12" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Discovery (<code>/devices</code>) no longer builds pipelines whose <code>outputs</code> is a fixed dict: their stream names are known without opening the device. This avoids slow builds (e.g. a model download) when the web page loads.</li>
+</ul>
+<h2 id="2026-12-07-10--data-in-sync-groups-live-matched-sets">2026-12-07 (10) — data in sync groups, live matched sets<a class="headerlink" href="#2026-12-07-10--data-in-sync-groups-live-matched-sets" title="Permanent link">&para;</a></h2>
+<h3 id="added_13">Added<a class="headerlink" href="#added_13" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Sync groups can include data outputs</strong>, e.g. <code>sync_groups={"det": ["rgb", "detections"]}</code>. Members returned in the same transform call form one <em>matched set</em>: a frame together with the data computed from that frame.</li>
+<li><strong><code>/capture</code> accepts data names</strong> (<code>?streams=rgb,detections</code>). Data values from the same moment go in <code>metadata["data"]</code>, and images in the file as before. A data-only capture is just the metadata.</li>
+<li><strong><code>GET /groups</code></strong>: each group's members (images / data), measured rate and set count.</li>
+<li><strong><code>GET /groups/&lt;group&gt;/live</code></strong>: live <code>multipart/mixed</code> stream of matched sets. Per set:</li>
+<li>a JSON part with <code>seq</code>, times and data;</li>
+<li>then one part per image (<code>?format=jpg|png|raw</code>, <code>?range=</code> for depth).</li>
+</ul>
+<p>Every part carries a <code>Content-Length</code>. Encodes are shared between viewers, and the stream survives reconnects (status parts, then sets resume on the same connection).
+- <code>PipelineDefinition.data_outputs</code>: optional description of non-image outputs, shown in <code>/streams</code> and <code>/pipelines</code>.
+- <code>test/live_client.py</code>: reads the live stream, prints each set, and <code>--show</code> displays it with detections drawn (lists of <code>{box, label, confidence}</code> with normalised boxes).
+- <code>docs/PIPELINES.md</code>: data members in sync groups, <code>data_outputs</code>, and the "return the data key even when empty" rule.</p>
+<h3 id="unchanged">Unchanged<a class="headerlink" href="#unchanged" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Image-only sync groups, <code>/data</code>, video, webcams (no groups: <code>/groups</code> is <code>{}</code>), and all existing pipelines.</li>
+</ul>
+<h2 id="2026-12-07-9--pipeline-guide">2026-12-07 (9) — pipeline guide<a class="headerlink" href="#2026-12-07-9--pipeline-guide" title="Permanent link">&para;</a></h2>
+<h3 id="added_14">Added<a class="headerlink" href="#added_14" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>docs/PIPELINES.md</code>: how to write DepthAI pipelines. It covers:</li>
+<li>a quick start (file in <code>custom_pipelines/</code>, registration in <code>config/custom_pipelines.json</code>);</li>
+<li>how the server calls <code>build_fn</code> and the transform (discovery, start, loop, reconnect);</li>
+<li>the contracts for <code>build_fn</code>, the transform return value, <code>outputs</code>, <code>sync_groups</code>, <code>params</code> and <code>profiles</code>;</li>
+<li>two complete examples (a synchronised stereo pair; a brightness monitor with a data output and a setting used in the transform);</li>
+<li>testing steps, and rules and pitfalls.</li>
+</ul>
+<p>All code in the guide was run against the server: loaded from the config, configured through the API, frames, <code>/capture</code>, <code>/data</code> and profiles.
+- README links to the guide.</p>
+<h2 id="2026-12-07-8--sensor-size-fitting-rollback-on-failed-changes">2026-12-07 (8) — sensor-size fitting, rollback on failed changes<a class="headerlink" href="#2026-12-07-8--sensor-size-fitting-rollback-on-failed-changes" title="Permanent link">&para;</a></h2>
+<h3 id="fixed_3">Fixed<a class="headerlink" href="#fixed_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>allCam</code> with size 1920x1080 failed to start on an OAK-D Pro</strong> ("No available sensor config available for requested output configurations"). The size applies to every camera module, and the 1280×800 stereo cameras can't produce 1920×1080. Each module's output size is now fitted to its sensor (new <code>camera/pipelines/sensor_utils.py</code>, using <code>device.getConnectedCameraFeatures()</code>): scaled down with the aspect ratio kept and logged. For example, 1920×1080 gives 1920×1080 on the colour camera and 1280×720 on the stereo cameras. <code>rgbd</code> does the same for <code>rgb_size</code>, for OAK models with a 1280×800 colour sensor.</li>
+<li><strong>A configuration or settings change that failed on the device left no camera running.</strong> The old camera was already stopped. <code>/configure</code> and <code>POST /pipeline/params</code> now restart the previous configuration when the new one fails to start, and return <code>"rolled_back": true</code>. The web page reports "previous settings restored" (Apply settings) or "The previous camera configuration was restored" (Configure).</li>
+</ul>
+<h2 id="2026-12-07-7--pipeline-settings">2026-12-07 (7) — pipeline settings<a class="headerlink" href="#2026-12-07-7--pipeline-settings" title="Permanent link">&para;</a></h2>
+<h3 id="added_15">Added<a class="headerlink" href="#added_15" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Pipeline settings.</strong> A <code>PipelineDefinition</code> can declare <code>params</code>, <code>profiles</code> and <code>default_profile</code>. Each param declares:</li>
+<li>type (<code>int</code>, <code>float</code>, <code>bool</code>, <code>choice</code>, <code>size</code>), default, limits/choices, description and group;</li>
+<li><code>live</code> if it applies without a restart.</li>
+</ul>
+<p>Values are validated and type-converted, and passed to <code>build_fn</code>; sizes arrive as <code>(w, h)</code> tuples.
+- <code>GET /pipelines</code>, <code>GET /pipelines/&lt;name&gt;</code>: every pipeline's settings, profiles and sync groups (with <code>param_order</code>, since Flask sorts JSON keys).
+- <code>/configure</code> accepts <code>params</code> and <code>profile</code> for DepthAI cameras. They are validated <em>before</em> the running camera is stopped, so a bad value no longer leaves you with no camera.
+- <code>GET</code>/<code>POST /pipeline/params</code>: read or change the running pipeline's settings. Unspecified settings keep their current value. Changes to <code>live</code> settings apply instantly; anything else restarts the pipeline with the same device and stream.
+- <code>/current_config</code> shows <code>params</code> and the matching <code>profile</code> (<code>null</code> = custom). The effective values are saved with the camera configuration and restored after a restart or crash.
+- <strong>Web page settings panel</strong>, generated from the declarations:
+  - grouped inputs with descriptions and ranges;
+  - a profile dropdown (shows <em>(custom)</em> once edited) and "Reset to profile";
+  - "Apply settings" for the running pipeline (reports <em>applied instantly</em> or <em>pipeline restarted</em>);
+  - the settings are also sent with Configure.
+- <code>rgbd</code> settings and profiles:
+  - <code>near</code> (default; 400p + extended disparity, ~20 cm minimum, display 150–1000 mm) and <code>far</code> (800p + subpixel, ~70 cm minimum, display 500–6000 mm);
+  - new <code>subpixel</code> and <code>mono_resolution</code> settings;
+  - the display range (<code>depth_display_min_mm</code> / <code>depth_display_max_mm</code>) is live.
+- <code>allCam</code> settings: <code>size</code>, <code>fps</code>.
+- <code>?range=min,max</code> or <code>?range=auto</code> on <code>jpg</code> frames and on <code>/streams/&lt;name&gt;/video</code> and <code>/video_feed</code>: per-request depth colour scale.</p>
+<h3 id="fixed_4">Fixed<a class="headerlink" href="#fixed_4" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The <code>rgbd</code> depth preview looked like it couldn't see past 1 m: its colour scale stopped at 1000 mm, so everything further was the same dark blue. The real values were never clamped. The scale is now adjustable (live setting, <code>far</code> profile, <code>?range=</code>), and the <code>far</code> profile also improves depth at range.</li>
+</ul>
+<h3 id="changed_13">Changed<a class="headerlink" href="#changed_13" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>PipelineDefinition.build(pipeline, device, params)</code> takes the resolved settings; <code>default_build_params</code> still works for pipelines without declared settings.</li>
+<li>A saved configuration with invalid settings is reported once at startup ("saved configuration is invalid: …") instead of being retried forever.</li>
+</ul>
+<h2 id="2026-12-07-6--data-api-and-rgb--depth-pipeline">2026-12-07 (6) — data API and RGB + depth pipeline<a class="headerlink" href="#2026-12-07-6--data-api-and-rgb--depth-pipeline" title="Permanent link">&para;</a></h2>
+<h3 id="added_16">Added<a class="headerlink" href="#added_16" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>General data API.</strong> The endpoints describe the shape of the data; use cases live in pipelines.</li>
+<li><code>GET /streams</code>: streams with metadata, sync groups, default stream, health.</li>
+<li><code>GET /streams/&lt;name&gt;/frame?format=png|raw|jpg|npy</code> and <code>GET /streams/&lt;name&gt;/video</code>.</li>
+<li><code>GET /capture?streams=…&amp;format=npz|zip</code>: several streams from the same moment plus metadata (timestamps, device timestamps, camera, calibration) in one file.</li>
+<li><code>GET /calibration</code>: per-stream intrinsics at the stream's resolution, distortion and stereo baseline (DepthAI); <code>404</code> for webcams.</li>
+<li><code>GET /data</code>, <code>GET /data/&lt;name&gt;</code>: a pipeline's non-image outputs. Pipelines could always return <code>data</code>, but the server never exposed it before.</li>
+<li><code>default</code> works as a stream name for every camera.</li>
+<li><strong><code>rgbd</code> pipeline</strong> (<code>camera/pipelines/rgbd.py</code>): colour 1280×960 plus depth in mm (uint16), aligned pixel-for-pixel and synchronised, following Luxonis' DepthAI v3 depth-align example (extended disparity, <code>inputAlignTo</code> on RVC2, <code>ImageAlign</code> on RVC4). It is in <code>config/custom_pipelines.default.json</code>. Minimum distance is about 20 cm.</li>
+<li><code>PipelineDefinition</code> gains <code>outputs</code> (per-stream metadata: kind, dtype, units, range, aligned_to, calibration, …) and <code>sync_groups</code>. The transform can also return device <code>timestamps</code>. Existing pipelines keep working: <code>get_output_meta</code> is derived from <code>outputs</code>, and <code>output_meta_fn</code> remains as a fallback.</li>
+<li><code>camera/display.py</code>: shared conversion of any frame to a viewable image. Depth is colour-coded on the stream's <em>fixed</em> range (no flicker), and 0 = black. Used for <code>jpg</code> and MJPEG, including <code>/video_feed</code> on a depth stream.</li>
+<li><code>test/capture_client.py</code>: example client (streams, capture with retries on <code>503</code>, saves PNG and metadata, prints depth and intrinsics).</li>
+</ul>
+<h3 id="changed_14">Changed<a class="headerlink" href="#changed_14" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Webcams appear in the data API as one stream, <code>image</code>. Their capture, reconnect and format handling are unchanged.</li>
+<li><code>allCam</code> describes its streams (one colour stream per camera module, with calibration socket).</li>
+<li><code>DepthAICamera</code> reads the device calibration once per open, keeps the latest frames of each sync group together, and clears groups and data on failure, so a crashed camera never returns stale captures.</li>
+<li>The old endpoints are unchanged and accept <code>?stream=default</code>.</li>
+</ul>
+<h2 id="2026-12-07-5--h264-webcams">2026-12-07 (5) — H.264 webcams<a class="headerlink" href="#2026-12-07-5--h264-webcams" title="Permanent link">&para;</a></h2>
+<h3 id="fixed_5">Fixed<a class="headerlink" href="#fixed_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Selecting H.264 on a webcam gave an endless error loop.</strong> OpenCV's V4L2 backend can't decode compressed video streams. Every read failed with <code>reshape: The total number of matrix elements is not divisible...</code>, logged about 20 times a second, and the camera reconnected with the same setting forever.</li>
+<li><code>/devices</code> no longer offers H.264, H.265/HEVC, VP8/VP9 or MPEG. They are listed separately under <code>unsupported_formats</code>.</li>
+<li><code>/configure</code> rejects them with a <code>400</code> that suggests MJPG.</li>
+<li>A saved configuration using one of them is not restored at startup; the server asks for manual configuration.</li>
+<li><code>V4l2Camera</code> reads a few frames before <code>/configure</code> succeeds, so any other undecodable format also fails with a <code>400</code> immediately.</li>
+<li>If frames have <em>never</em> decoded since the device was opened, the camera stops with the new <code>health.status = "error"</code> instead of reconnecting forever. Decode errors on a camera that was already working are still treated as a temporary failure, which reconnects.</li>
+<li>A read error is logged once per streak instead of on every read.</li>
+<li><code>/video_feed</code> ends the stream when the camera is in <code>error</code> (nothing will arrive), instead of showing "reconnecting".</li>
+</ul>
+<h2 id="2026-12-07-4--fix-crash-on-oak-unplug-restore-saved-camera-at-startup">2026-12-07 (4) — fix crash on OAK unplug, restore saved camera at startup<a class="headerlink" href="#2026-12-07-4--fix-crash-on-oak-unplug-restore-saved-camera-at-startup" title="Permanent link">&para;</a></h2>
+<h3 id="fixed_6">Fixed<a class="headerlink" href="#fixed_6" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Unplugging an OAK crashed the whole server</strong> (segmentation fault in <code>dai::DeviceBase::closeImpl</code> → <code>DeviceGate::getState</code>). depthai v3's built-in automatic reconnect ran in its own thread and closed the device at the same moment as our reconnect. <code>camera/__init__.py</code> now sets <code>DEPTHAI_RECONNECT_TIMEOUT=0</code> (depthai's documented switch) before depthai is imported, so our reconnect is the only one. <code>app.py</code> imports <code>camera</code> first to guarantee the order.</li>
+<li><code>DepthAICamera</code> no longer calls <code>close()</code> on a device that depthai's watchdog has already closed (checks <code>isClosed()</code>).</li>
+</ul>
+<h3 id="added_17">Added<a class="headerlink" href="#added_17" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Saved camera restored in the background at startup, with retries.</strong> Before, if the saved camera wasn't connected when the server started (Pi rebooted, OAK still booting, server restarted after a crash), the server printed "Previous camera configuration invalid" and ran with no camera until someone configured it by hand. Now it keeps checking (2 s, slowing to 30 s) and starts the camera when it appears. Frame endpoints return <code>503</code> with <code>"waiting for saved camera &lt;id&gt; to appear"</code> while it waits. A manual <code>/configure</code> cancels the wait. If the device is present but no longer supports the saved settings, the server stops waiting and asks for manual configuration.</li>
+<li><code>RestartSec=5</code> in both service files, so systemd brings the server back 5 s after a crash.</li>
+</ul>
+<h2 id="2026-12-07-3--requirements">2026-12-07 (3) — requirements<a class="headerlink" href="#2026-12-07-3--requirements" title="Permanent link">&para;</a></h2>
+<h3 id="changed_15">Changed<a class="headerlink" href="#changed_15" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>requirements.txt</code> now lists only the packages the code uses directly, without version pins: <code>flask</code>, <code>gunicorn</code>, <code>numpy</code>, <code>opencv-python</code>, <code>depthai</code>, <code>requests</code>. pip pulls in Flask's own dependencies (Werkzeug, Jinja2, click, ...) automatically.</li>
+<li>Removed <code>eventlet</code> (never used) and its dependencies <code>dnspython</code> and <code>greenlet</code>.</li>
+<li>Added <code>requests</code>, which the clients in <code>test/</code> need.</li>
+</ul>
+<h2 id="2026-12-07-2--automatic-reconnect">2026-12-07 (2) — automatic reconnect<a class="headerlink" href="#2026-12-07-2--automatic-reconnect" title="Permanent link">&para;</a></h2>
+<h3 id="added_18">Added<a class="headerlink" href="#added_18" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Automatic reconnect for crashed or stalled cameras</strong> (DepthAI and V4L2). A camera counts as failed if the device raises an error, or sends no frame for 5 s (15 s after opening). It then closes the device and reopens it with the same settings, waiting 1, 2, 4 ... up to 30 s between attempts, until it works again. Before, a crashed camera stayed dead until someone pressed Apply in the web page or restarted the service. Shared logic and timings are in the new <code>camera/health.py</code>.</li>
+<li><strong>Stale frames are never served.</strong> Before, <code>/raw_frame</code> and <code>/lossless_frame</code> kept returning the last frame from before a crash, with a <code>200</code>, indefinitely. A capture client could log the same old image against new poses and sensor readings. Now a failed camera drops its frames, and these endpoints return <code>503</code> with <code>"camera reconnecting (last error: ...)"</code>. A single DepthAI stream that stops while others continue is handled the same way.</li>
+<li><code>X-Timestamp</code> header (capture time, Unix seconds) on <code>/raw_frame</code> and <code>/lossless_frame</code>.</li>
+<li><code>health</code> block in <code>/current_config</code>: <code>status</code>, <code>last_frame_age_s</code>, <code>last_error</code>, <code>last_error_time</code>, <code>reconnect_count</code>, <code>consecutive_failures</code>.</li>
+<li><code>/video_feed</code> stays open while the camera reconnects. It shows a "camera reconnecting..." frame once a second, then resumes real frames on the same connection.</li>
+<li>Web UI shows the camera status (<code>ok</code>, <code>reconnecting: &lt;error&gt;</code>, reconnect count) and refreshes it every 5 s.</li>
+<li>Both camera classes have <code>get_latest(stream)</code> → <code>(frame, capture_time)</code>, plus <code>health()</code> and <code>is_healthy()</code>.</li>
+</ul>
+<h3 id="changed_16">Changed<a class="headerlink" href="#changed_16" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>allCam</code> transform: if <em>every</em> queue fails (the device is gone), it raises so the camera reconnects. Before, it printed an error for every queue about a thousand times a second.</li>
+<li><code>DepthAICamera</code> reads device details (product name, board, camera modules) once per open, so <code>/current_config</code> no longer queries the device and works while it is reconnecting.</li>
+<li>Frame sequence numbers keep increasing across reconnects, so open streams continue correctly.</li>
+<li><code>stop()</code> waits up to 20 s for a DepthAI worker that is in the middle of opening the device, and a worker that finishes opening after a stop closes the device again. A camera that is being reconfigured during a reconnect is never left open.</li>
+<li>The change log file is renamed <code>changes.md</code> → <code>CHANGES.md</code>.</li>
+</ul>
+<h2 id="2026-12-07-1--bug-fixes-and-stream-performance">2026-12-07 (1) — bug fixes and stream performance<a class="headerlink" href="#2026-12-07-1--bug-fixes-and-stream-performance" title="Permanent link">&para;</a></h2>
+<h3 id="fixed_7">Fixed<a class="headerlink" href="#fixed_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>/configure</code> without a valid <code>type</code> returned <code>{"status": "ok"}</code>, did nothing, and overwrote the saved startup configuration. It now returns <code>400</code> and saves nothing. The README example, which had no <code>type</code> field, is corrected.</li>
+<li>A failed <code>/configure</code> (device can't be opened, unknown pipeline) left a stopped camera in place: <code>/video_feed</code> returned nothing forever and the client got an HTML 500 page. Now no camera is left running, the saved configuration is untouched, and the client gets a JSON error (<code>400</code> for a bad request, <code>500</code> if the camera won't start).</li>
+<li>Two <code>/configure</code> requests at the same time could both open the device ("device already in use" or a leaked handle). A dedicated lock now covers the whole reconfigure; a second request gets <code>409</code>.</li>
+<li>DepthAI devices were opened up to three times at startup, and once more on every <code>/devices</code> call, just to list stream names. Stream names are now cached per device after the first look.</li>
+<li><code>get_pipelineinfo</code> built every pipeline into one <code>dai.Pipeline</code>, so two pipelines using the same camera socket could fail together and stop the server from starting. Each pipeline is now built separately; a pipeline that fails is logged and skipped, and so is a device that can't be opened.</li>
+<li><code>DepthAICamera</code> left the device open if building or starting the pipeline failed. It now closes it.</li>
+<li><code>V4l2Camera</code> didn't check that the device opened, so a bad device ran a reader thread that never produced frames. It now raises an error, which <code>/configure</code> reports. <code>stop()</code> no longer waits forever for a stuck reader thread (2 s timeout).</li>
+<li><code>/raw_frame</code> crashed on single-channel frames (e.g. depth) because it assumed 3 channels. It now sends <code>X-Channels: 1</code>, and <code>test/client.py</code> reshapes accordingly.</li>
+<li><code>test/client.py</code>: <code>cv2.destroyAllWindows("video feed")</code> raised an error; it is now <code>cv2.destroyWindow("video feed")</code>.</li>
+<li>README: the minimum Python is 3.10, not 3.9 (<code>Callable | None</code> in <code>pipeline_definition.py</code> fails on 3.9). Fixed the <code>guinicorn</code> typo.</li>
+</ul>
+<h3 id="changed_17">Changed<a class="headerlink" href="#changed_17" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Video streaming is paced to the camera.</strong> <code>/video_feed</code> used to resend the latest frame in a tight loop, re-encoding it every time for DepthAI. With a 20 fps test camera, one viewer got about 1.9 million duplicate frames in 2 s and a CPU core stayed at 100%. Each frame now gets a sequence number, and streams wait (on a <code>threading.Condition</code>) for a new one. Result: 41 frames in 2 s, near-zero idle CPU.</li>
+<li><strong>One JPEG encode per frame, shared by all viewers.</strong> It is done on demand, so <code>V4l2Camera</code> no longer encodes frames nobody is watching. Each DepthAI stream has its own sequence number and cache.</li>
+<li><strong>Streams end when the camera is reconfigured</strong> (the web page already reconnects), and after 10 s without frames. Before, a stream on a dead camera held a server thread forever.</li>
+<li><code>/video_feed?stream=&lt;name&gt;</code> with an unknown DepthAI stream returns <code>404</code> listing the available streams. Before, it hung.</li>
+<li><code>/configure</code> checks that <code>output_stream</code> exists in the chosen pipeline.</li>
+<li>"No camera" responses are now <code>503</code> with <code>{"error": ...}</code>. Before, they were <code>200</code> with <code>{"status": ...}</code>, which clients could mistake for a frame. Clients that check the status code now see the failure.</li>
+<li>Both camera classes share one interface: <code>wait_new_frame()</code>, <code>get_jpg_frame(stream)</code>, <code>get_raw_frame(stream)</code> and <code>stream_names()</code>. <code>app.py</code> no longer branches on camera type for frames.</li>
+<li><code>initialize_cameras()</code> is now the single place that creates cameras (used at startup and by <code>/configure</code>). It validates input and raises <code>ValueError</code> for bad configurations.</li>
+<li>Gunicorn <code>--threads</code> raised from 4 to 16 in both service files and the README. Each MJPEG viewer holds a thread, so 4 viewers used to block every other request.</li>
+<li>Web UI: shows an alert when <code>/configure</code> fails, and shows the error in the "Current" line when no camera is running.</li>
+<li><code>python -m camera.depthai_camera &lt;device_id&gt;</code> takes the device ID as an argument instead of a hard-coded serial number.</li>
+<li>README: documented <code>?stream=</code>, error codes, the DepthAI <code>/configure</code> body, single-channel raw frames, and gunicorn worker/thread sizing. The change log moved here.</li>
+</ul>
+<h2 id="001">0.0.1<a class="headerlink" href="#001" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Start integration with DepthAI cameras.</li>
+<li>Access control to prevent pipeline breaking or conflicting stream access.</li>
+<li>Fixes to initialization protocol.</li>
+<li>Custom pipeline builder integrations for DepthAI cameras.</li>
+<li>Change device identifier to <code>device_id</code> rather than <code>device</code>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../../developers/releasing/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Releasing">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Releasing
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../security/" class="md-footer__link md-footer__link--next" aria-label="Next: Security">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Security
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      campi · GPL v3 with a plugin exception · Mohamed Debbagh and contributors
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/mohas95/campi_server" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://youtu.be/qfro373zMkI" target="_blank" rel="noopener" title="campi demo video" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "navigation.instant", "toc.follow", "search.highlight", "search.suggest", "content.code.copy", "content.action.edit"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
