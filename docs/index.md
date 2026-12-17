@@ -11,7 +11,11 @@ API, stream to OBS, YouTube or Twitch, and extend it with plugins. It is built t
 for weeks: a crashed or unplugged camera reconnects by itself, and after a power cut everything
 comes back on its own.
 
-![campi's main page: the live view of a webcam, with the camera controls under it](assets/screenshots/main-page.png){ .screenshot }
+<div class="video-embed">
+  <iframe src="https://www.youtube-nocookie.com/embed/qfro373zMkI" title="campi demo video"
+          loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen
+          referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</div>
 
 <div class="grid cards" markdown>
 
