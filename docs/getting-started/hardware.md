@@ -3,9 +3,7 @@
 campi runs on a Raspberry Pi next to the camera, as a service that starts on boot. You use it
 from a browser on any computer, tablet or phone on the same network, or from your own scripts.
 
-!!! photo "Photo to add: a campi setup"
-    A Raspberry Pi with a USB webcam, and one with an OAK camera, as they're typically mounted.
-    Save as `docs/assets/photos/setup-webcam.jpg` and `docs/assets/photos/setup-oak.jpg`.
+![A Raspberry Pi with a USB webcam, and one with an OAK camera, as they're typically mounted](../assets/photos/setup-cam.png){ .photo }
 
 ## The computer
 
@@ -28,8 +26,7 @@ campi runs one camera at a time: a USB webcam or an OAK camera.
 | **USB webcams** (V4L2) | Any webcam that offers **MJPG** (most do; recommended) or an uncompressed format such as YUYV | Cameras that only send H.264 or H.265 can't be decoded and aren't offered. [USB webcams](../CAMERAS.md#supported-v4l2-formats) |
 | **Luxonis OAK cameras** (DepthAI v3) | All camera modules, colour and aligned depth in millimetres on models with a stereo pair (OAK-D, OAK-D Pro), and YOLO object detection on the camera | Mostly tested with an **OAK-D Pro**. Other models: [say how it went](https://github.com/mohas95/campi_server/issues). [OAK cameras](../CAMERAS.md#oak-cameras) |
 
-!!! photo "Photo to add: supported cameras"
-    A typical USB webcam and an OAK-D Pro side by side. Save as `docs/assets/photos/cameras.jpg`.
+![A typical USB webcam and an OAK-D Pro side by side.](../assets/photos/cameras.png){ .photo }
 
 Connect an OAK camera to a **USB 3** port (blue on a Raspberry Pi) with a cable that supports
 USB 3: depth and high frame rates need the bandwidth.
