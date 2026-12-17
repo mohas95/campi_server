@@ -1,0 +1,2439 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A reliable, scriptable camera server for the Raspberry Pi, for USB webcams and Luxonis OAK cameras">
+      
+      
+      
+        <link rel="canonical" href="https://mohas95.github.io/campi_server/1.0/STREAMING/">
+      
+      
+        <link rel="prev" href="../CAMERAS/">
+      
+      
+        <link rel="next" href="../PLUGINS/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Streaming - campi</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/campi.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#streaming-obs-vlc-browsers-youtube-twitch-and-more" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="campi" class="md-header__button md-logo" aria-label="campi" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            campi
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Streaming
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mohas95/campi_server" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    campi_server
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../getting-started/hardware/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../CAMERAS/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../plugins/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Plugins
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../developers/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Developers
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../project/changelog/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="campi" class="md-nav__button md-logo" aria-label="campi" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    campi
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mohas95/campi_server" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    campi_server
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What you need
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../INSTALL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install and run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First steps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/updating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CAMERAS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cameras and pipelines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-fits-together" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it fits together
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it fits together">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-h264-and-why-ffmpeg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why H.264 and why ffmpeg
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-happens-when-things-go-wrong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens when things go wrong
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install-once-on-the-pi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install (once, on the Pi)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#using-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using it
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Using it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#web-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Web page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#obs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OBS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vlc--ffplay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VLC / ffplay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#streaming-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Streaming platforms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#music" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Music
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#microphone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Microphone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stream-keys-are-secrets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stream keys are secrets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security-notes-current-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security notes (current state)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#later-options-not-built" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Later options (not built)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PLUGINS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using and writing plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../plugins/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publishing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/timelapse/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Timelapse
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/monitor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Monitor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../developers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developers
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Developers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PIPELINES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing a pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developers/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developers/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../project/license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-fits-together" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it fits together
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How it fits together">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-h264-and-why-ffmpeg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why H.264 and why ffmpeg
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-happens-when-things-go-wrong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens when things go wrong
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install-once-on-the-pi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install (once, on the Pi)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#using-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using it
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Using it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#web-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Web page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#obs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OBS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vlc--ffplay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VLC / ffplay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#streaming-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Streaming platforms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#music" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Music
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#microphone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Microphone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stream-keys-are-secrets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stream keys are secrets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security-notes-current-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security notes (current state)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#later-options-not-built" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Later options (not built)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/mohas95/campi_server/edit/main/docs/STREAMING.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="streaming-obs-vlc-browsers-youtube-twitch-and-more">Streaming: OBS, VLC, browsers, YouTube, Twitch and more<a class="headerlink" href="#streaming-obs-vlc-browsers-youtube-twitch-and-more" title="Permanent link">&para;</a></h1>
+<p>campi can publish one camera stream as a normal H.264 video stream. This is separate from the
+existing <code>/video</code> MJPEG view and from the data API. Those keep working at the same time.</p>
+<p>Publishing is the built-in <strong><code>publish</code> plugin</strong> (<code>plugins/publish/</code>): its panel, endpoints and
+settings work like every plugin's (<a href="../PLUGINS/">PLUGINS.md</a>).</p>
+<table>
+<thead>
+<tr>
+<th>You want to...</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>add the camera as a source in OBS</td>
+<td><code>rtsp://&lt;pi&gt;:8554/campi</code> (Media Source)</td>
+</tr>
+<tr>
+<td>watch it in VLC / ffplay</td>
+<td><code>rtsp://&lt;pi&gt;:8554/campi</code></td>
+</tr>
+<tr>
+<td>watch it in a browser, low latency</td>
+<td><code>http://&lt;pi&gt;:8889/campi</code> (WebRTC)</td>
+</tr>
+<tr>
+<td>watch it in a browser, any device</td>
+<td><code>http://&lt;pi&gt;:8888/campi</code> (HLS, a few s delay)</td>
+</tr>
+<tr>
+<td>go live on YouTube, Twitch, Facebook or Kick straight from the Pi</td>
+<td>that platform's section in the Publishing panel</td>
+</tr>
+<tr>
+<td>stream to several platforms at once</td>
+<td>turn on several sections: one encode feeds them all</td>
+</tr>
+<tr>
+<td>stream to another service or your own server</td>
+<td>the <strong>Custom RTMP / SRT</strong> section</td>
+</tr>
+<tr>
+<td>have music instead of silence</td>
+<td>upload tracks in the panel's <strong>Music</strong> section, set <code>audio</code> to <code>music</code></td>
+</tr>
+<tr>
+<td>talk over the stream (live sound)</td>
+<td>plug in a USB microphone, set <code>audio</code> to <code>microphone</code> or <code>microphone + music</code> (<a href="#microphone">Microphone</a>)</td>
+</tr>
+<tr>
+<td>get frames/data into your own code</td>
+<td>the data API (<code>/streams</code>, <code>/capture</code>, <code>/groups</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="how-it-fits-together">How it fits together<a class="headerlink" href="#how-it-fits-together" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>camera ─▶ campi (latest frame of the chosen stream)
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>             │
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>             ├─▶ /video, /streams, /capture, /groups ...   (unchanged)
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>             │
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>             └─▶ publisher thread ─▶ ffmpeg (libx264, encodes once)
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>                                        ├─▶ MediaMTX  rtsp://127.0.0.1:8554/campi ─▶ OBS, VLC, browsers
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>                                        ├─▶ YouTube   rtmps://a.rtmp.youtube.com/live2/&lt;key&gt;
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                                        ├─▶ Twitch    rtmp://ingest.global-contribute.live-video.net/app/&lt;key&gt;
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>                                        ├─▶ Facebook, Kick ...
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>                                        └─▶ Custom    any rtmp:// rtmps:// srt:// server
+</code></pre></div>
+<ul>
+<li><strong>The publisher</strong> (<code>plugins/publish/publisher.py</code>) is a background thread in the campi server. It reads the
+  latest frame of one stream the same way a <code>/video</code> viewer does, so nothing else is affected. It
+  scales the frame to the output size (adding black bars if the shape differs) and writes raw
+  frames to ffmpeg at a <strong>constant</strong> frame rate. If the camera is slower, it repeats frames.</li>
+<li><strong>ffmpeg</strong> encodes the frames to H.264 <strong>once</strong> and sends the result to every enabled
+  destination (its <code>tee</code> output).</li>
+<li>Streaming platforms also get a sound track (AAC, 48 kHz), because they require one: silence,
+    your music playlist (<a href="#music">Music</a>), a microphone (<a href="#microphone">Microphone</a>), or the
+    microphone with music underneath.</li>
+<li>The media server gets video only.</li>
+<li><strong>MediaMTX</strong> is a small media server. campi publishes to it once, and it serves any number of
+  viewers over RTSP, WebRTC and HLS. Without it, every viewer would need its own encoder on the
+  Pi. With it, 10 OBS machines cost the Pi the same as one.</li>
+<li><strong>Streaming platforms</strong> (YouTube, Twitch, Facebook, Kick, custom) each get their own copy of
+  the same encoded stream, directly from ffmpeg. They don't need MediaMTX. Turning on more
+  platforms costs <strong>no extra CPU</strong>, but each needs its own upload bandwidth (about
+  <code>bitrate_kbps</code> + 128 kbps of audio).</li>
+</ul>
+<h3 id="why-h264-and-why-ffmpeg">Why H.264 and why ffmpeg<a class="headerlink" href="#why-h264-and-why-ffmpeg" title="Permanent link">&para;</a></h3>
+<p>OBS, VLC, browsers and streaming platforms all expect a compressed video stream. MJPEG (what <code>/video</code> serves)
+is just a series of JPEGs: it works in a browser tab but is huge, and most streaming tools don't
+accept it. H.264 is the format everything understands.</p>
+<p>The Raspberry Pi 5 has <strong>no hardware H.264 encoder</strong> (the Pi 4 had one; the Pi 5 dropped it), so
+ffmpeg encodes in software with libx264, using the fastest settings (<code>ultrafast</code>, <code>zerolatency</code>).
+Rough CPU cost on a Pi 5:</p>
+<table>
+<thead>
+<tr>
+<th>Output</th>
+<th>CPU (of 4 cores)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>640x360</td>
+<td>~10-15% of one core</td>
+</tr>
+<tr>
+<td>1280x720</td>
+<td>~30-45% of one core</td>
+</tr>
+<tr>
+<td>1920x1080</td>
+<td>~60-90% of one core</td>
+</tr>
+</tbody>
+</table>
+<p>720p30 at 2500 kbps (the default) is a good balance. Check yours with <code>htop</code> (look for <code>ffmpeg</code>).</p>
+<h3 id="what-happens-when-things-go-wrong">What happens when things go wrong<a class="headerlink" href="#what-happens-when-things-go-wrong" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>What you see</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>camera unplugged / reconnecting</td>
+<td>the stream keeps going with a grey "campi" placeholder, then the camera returns by itself</td>
+</tr>
+<tr>
+<td>you change the camera or pipeline</td>
+<td>placeholder for a few seconds, then the new picture (the stream is not interrupted)</td>
+</tr>
+<tr>
+<td>MediaMTX stopped</td>
+<td><code>local: failed</code>; the platforms keep going; local is retried every 30 s</td>
+</tr>
+<tr>
+<td>wrong key on one platform / no internet</td>
+<td>that platform shows <code>failed</code>; the others keep going; it's retried every 30 s</td>
+</tr>
+<tr>
+<td>ffmpeg crashes</td>
+<td>restarted after 2, 5, 10, 20, 30, 60 s</td>
+</tr>
+<tr>
+<td>Pi reboots</td>
+<td>publishing starts again by itself if it was on (MediaMTX starts on boot too)</td>
+</tr>
+<tr>
+<td>ffmpeg not installed</td>
+<td>the panel shows a setup box with the install command; Start is disabled</td>
+</tr>
+</tbody>
+</table>
+<h2 id="install-once-on-the-pi">Install (once, on the Pi)<a class="headerlink" href="#install-once-on-the-pi" title="Permanent link">&para;</a></h2>
+<p><strong>From the web page:</strong> ⚙ Settings → Plugins → Publishing → <strong>Install / update</strong>. It runs the
+script below as root and shows its output (see <a href="../PLUGINS/#install-scripts-from-the-web-page">PLUGINS.md</a>
+for how, and how to turn it off). <strong>Or in a terminal:</strong></p>
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>/home/pi/campi_server
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudo<span class="w"> </span>bash<span class="w"> </span>plugins/publish/install.sh
+</code></pre></div>
+campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few seconds.</p>
+<p>The script:
+1. installs <strong>ffmpeg</strong> with apt;
+2. downloads the latest <strong>MediaMTX</strong> for the Pi's CPU from its GitHub releases and checks the
+   SHA256 checksum against the one published in the release notes;
+3. installs it to <code>/usr/local/bin/mediamtx</code> with its config at <code>/usr/local/etc/mediamtx.yml</code>.
+   An existing config is never overwritten; the new default goes next to it as <code>.new</code>;
+4. installs and starts the <code>mediamtx</code> systemd service. It starts on boot, restarts if it
+   crashes, and runs as an unprivileged throw-away user;
+5. prints the URLs to use.</p>
+<p>Options:
+- <code>--ffmpeg-only</code> installs only ffmpeg, if you only stream to platforms (no OBS / VLC / browsers);
+- <code>--uninstall</code> removes MediaMTX;
+- <code>MEDIAMTX_VERSION=v1.21.3</code> installs a specific version.</p>
+<p>Run it again any time to upgrade MediaMTX.</p>
+<p>Useful commands:
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>systemctl<span class="w"> </span>status<span class="w"> </span>mediamtx<span class="w">          </span><span class="c1"># is it running?</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>mediamtx<span class="w"> </span>-f<span class="w">          </span><span class="c1"># its log (you'll see campi connect as a publisher, viewers come and go)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>campi<span class="w"> </span>-f<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>publish<span class="w">   </span><span class="c1"># campi's publisher messages</span>
+</code></pre></div></p>
+<h2 id="using-it">Using it<a class="headerlink" href="#using-it" title="Permanent link">&para;</a></h2>
+<h3 id="web-page">Web page<a class="headerlink" href="#web-page" title="Permanent link">&para;</a></h3>
+<p>Open <code>http://&lt;pi&gt;:5000</code>. The <strong>Publishing</strong> panel shows:</p>
+<p><img alt="The Publishing panel: state and viewer links, microphone and music, then the settings" src="../assets/screenshots/publish-panel.png" /></p>
+<ul>
+<li><strong>if streaming isn't installed yet</strong>: only a setup box saying what is missing (ffmpeg,
+  MediaMTX) and the command to run. The settings are hidden (a link shows them, e.g. to enter
+  your stream keys in advance) and Start is disabled. The box disappears by itself once ffmpeg is
+  installed;</li>
+<li>the state (<code>stopped</code>, <code>starting</code>, <code>publishing</code>, <code>restarting</code>, <code>error</code>), each destination's
+  state, and the frame rate actually sent;</li>
+<li>a <strong>heads-up</strong> when the media server is enabled but MediaMTX isn't installed or isn't running
+  (with the command to fix it). Streaming platforms still work in that case;</li>
+<li>the links for viewers, only when MediaMTX is actually reachable;</li>
+<li>all settings. <strong>Save settings</strong> stores them. <strong>Start publishing</strong> saves and starts. <strong>Stop</strong>
+  stops.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source_stream</code></td>
+<td><code>default</code></td>
+<td>which stream to publish; <code>default</code> follows the stream selected for the camera. You can also name one, e.g. <code>rgb</code> or <code>depth</code> (suggestions appear as you type)</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>1280x720</code></td>
+<td>output size (16:9; other shapes get black bars)</td>
+</tr>
+<tr>
+<td><code>fps</code></td>
+<td><code>30</code></td>
+<td>output frame rate</td>
+</tr>
+<tr>
+<td><code>bitrate_kbps</code></td>
+<td><code>2500</code></td>
+<td>video bitrate</td>
+</tr>
+<tr>
+<td><code>preset</code></td>
+<td><code>ultrafast</code></td>
+<td>encoder speed vs quality</td>
+</tr>
+<tr>
+<td><code>local_enabled</code></td>
+<td>on</td>
+<td>publish to MediaMTX</td>
+</tr>
+<tr>
+<td><code>local_url</code></td>
+<td><code>rtsp://127.0.0.1:8554/campi</code></td>
+<td>where; the last part (<code>campi</code>) is the stream name viewers use</td>
+</tr>
+<tr>
+<td><code>&lt;platform&gt;_enabled</code></td>
+<td>off</td>
+<td>stream to that platform: <code>youtube</code>, <code>twitch</code>, <code>facebook</code>, <code>kick</code></td>
+</tr>
+<tr>
+<td><code>&lt;platform&gt;_url</code></td>
+<td>the platform's server (below)</td>
+<td>its ingest server; the default is usually right</td>
+</tr>
+<tr>
+<td><code>&lt;platform&gt;_key</code></td>
+<td>(empty)</td>
+<td>your stream key: a secret, write-only (see below)</td>
+</tr>
+<tr>
+<td><code>custom_enabled</code>, <code>custom_url</code>, <code>custom_key</code></td>
+<td>off, empty</td>
+<td>any other <code>rtmp://</code>, <code>rtmps://</code> or <code>srt://</code> server; the key (optional) is added as <code>/&lt;key&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>| <code>audio</code>           | <code>silent</code>                           | <code>silent</code>, <code>music</code> (the playlist, <a href="#music">Music</a>), <code>microphone</code>, or <code>microphone + music</code> (<a href="#microphone">Microphone</a>) |
+| <code>mic_device</code>      | <code>auto</code>                             | <code>auto</code> (the first microphone found) or one from the Microphone box, e.g. <code>plughw:CARD=C920,DEV=0</code> |
+| <code>mic_volume</code>      | <code>100</code>                              | microphone volume, 0-400 % (above 100 boosts a quiet microphone) |
+| <code>mic_delay_ms</code>    | <code>0</code>                                | delay the microphone (0-2000 ms) if the sound is ahead of the picture |
+| <code>mic_noise_reduction</code> | off                            | reduce steady background noise (fans, hum) and rumble |
+| <code>music_order</code>     | <code>in order</code>                         | or <code>shuffle</code> (a new order each time publishing starts) |
+| <code>music_volume</code>    | <code>80</code>                               | music volume, 0-100 % (under a microphone, 15-30 keeps speech clear) |
+| <code>music_to_media_server</code> | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |</p>
+<p>In the panel, each platform's section shows only its switch until you turn it on.</p>
+<p>Changing settings while publishing restarts ffmpeg (a second or two of interruption).</p>
+<h3 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w">            </span><span class="c1"># settings, requirements, status (state, outputs, view URLs); never the key</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">     </span>-d<span class="w"> </span><span class="s1">'{"settings": {"size": "1920x1080", "bitrate_kbps": 4500}}'</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">     </span>-d<span class="w"> </span><span class="s1">'{"secrets": {"youtube_key": "xxxx-xxxx-xxxx-xxxx-xxxx"}, "settings": {"youtube_enabled": true}, "enabled": true}'</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/start
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/stop
+</code></pre></div>
+Invalid values give <code>400</code> with the reason, and nothing is changed. Turning publishing on while
+ffmpeg is missing gives <code>409</code>, and it stays off. <code>requirements</code> says what's installed (<code>ffmpeg</code>,
+<code>MediaMTX</code>), with <code>ready</code>, <code>problems</code> (blocking) and <code>warnings</code>. The publishing state is in
+<code>status</code>: <code>state</code>, <code>outputs</code> (each destination's state, URL with the key hidden), <code>view</code> (viewer
+URLs), <code>fps_actual</code>, and <code>warnings</code> (e.g. a bitrate above a platform's limit).</p>
+<p>The older <code>/publish</code>, <code>/publish/start</code> and <code>/publish/stop</code> still work (same bodies, with the
+status fields also at the top level of the response). Prefer <code>/plugins/publish</code>.</p>
+<h3 id="obs">OBS<a class="headerlink" href="#obs" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Sources, <strong>+</strong>, <strong>Media Source</strong>, give it a name.</li>
+<li>Untick <strong>Local File</strong>.</li>
+<li><strong>Input</strong>: <code>rtsp://&lt;pi&gt;:8554/campi</code>.</li>
+<li>Optional: lower <strong>Network Buffering</strong> to 0-1 MB for less delay. Tick <strong>Restart playback when
+   source becomes active</strong>.</li>
+</ol>
+<p>Delay is typically 0.5-1 s. If you prefer, a <strong>Browser Source</strong> with
+<code>http://&lt;pi&gt;:8889/campi</code> (WebRTC) also works and is often lower latency.</p>
+<h3 id="vlc--ffplay">VLC / ffplay<a class="headerlink" href="#vlc--ffplay" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>vlc<span class="w"> </span>rtsp://&lt;pi&gt;:8554/campi
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>ffplay<span class="w"> </span>-rtsp_transport<span class="w"> </span>tcp<span class="w"> </span>-fflags<span class="w"> </span>nobuffer<span class="w"> </span>rtsp://&lt;pi&gt;:8554/campi
+</code></pre></div>
+<h3 id="browser">Browser<a class="headerlink" href="#browser" title="Permanent link">&para;</a></h3>
+<p><code>http://&lt;pi&gt;:8889/campi</code> opens MediaMTX's WebRTC player (sub-second delay). <code>http://&lt;pi&gt;:8888/campi</code>
+is HLS, which works everywhere, including old phones, but lags a few seconds.</p>
+<h2 id="streaming-platforms">Streaming platforms<a class="headerlink" href="#streaming-platforms" title="Permanent link">&para;</a></h2>
+<p>For each platform: copy your <strong>stream key</strong> from its dashboard, paste it into that platform's
+<code>&lt;platform&gt;_key</code> in the Publishing panel, tick <code>&lt;platform&gt;_enabled</code>, and press <strong>Start</strong>. You
+can turn on several at once.</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Default server (<code>&lt;platform&gt;_url</code>)</th>
+<th>Where the key is</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>YouTube</td>
+<td><code>rtmps://a.rtmp.youtube.com/live2</code></td>
+<td>YouTube Studio → Create → Go live → Stream</td>
+<td>after 10-20 s the preview shows in YouTube Studio; press <strong>Go live</strong> there (or turn on auto-start). A new channel can take up to 24 h to be enabled for live streaming</td>
+</tr>
+<tr>
+<td>Twitch</td>
+<td><code>rtmp://ingest.global-contribute.live-video.net/app</code> (Twitch's global ingest)</td>
+<td>Creator Dashboard → Settings → Stream → Primary Stream key</td>
+<td><strong>at most 6000 kbps</strong>: the panel warns above that. You can pick a nearby server from Twitch's ingest list instead</td>
+</tr>
+<tr>
+<td>Facebook</td>
+<td><code>rtmps://live-api-s.facebook.com:443/rtmp/</code></td>
+<td>Live Producer → Streaming software</td>
+<td>if Live Producer shows a different server URL, paste that one</td>
+</tr>
+<tr>
+<td>Kick</td>
+<td><code>rtmps://fa723fc1b171.global-contribute.live-video.net/app</code></td>
+<td>Creator Dashboard → Channel → Stream URL and Key</td>
+<td>if your dashboard shows a different Stream URL, paste that one. At most 8000 kbps</td>
+</tr>
+<tr>
+<td>Custom</td>
+<td>(none)</td>
+<td>your service</td>
+<td>Restream, your own RTMP server, an SRT receiver...</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Settings that suit every platform:</strong>
+- <strong>What campi sends:</strong> H.264, a keyframe every 2 s, constant bitrate, AAC audio at 48 kHz
+  (silence, music, or the microphone).
+  This matches what YouTube, Twitch, Facebook and Kick ask for.
+- <strong>Bitrate:</strong> 720p30 at 2500-4000 kbps is a safe choice. For 1080p30, use 4500-6000 kbps, and
+  stay at 6000 or below if Twitch is on. Mind the CPU table above.
+- <strong>Upload speed:</strong> it must comfortably exceed bitrate × number of platforms. The panel shows
+  the total when more than one is on.</p>
+<h2 id="music">Music<a class="headerlink" href="#music" title="Permanent link">&para;</a></h2>
+<p>Instead of silence, the stream can carry a music playlist.</p>
+<ol>
+<li>In the Publishing panel's <strong>Music</strong> section, choose one or more audio files and press
+   <strong>Upload</strong>. MP3, M4A/AAC, FLAC, WAV, OGG and Opus all work.</li>
+<li>Each file is converted once to FLAC, 48 kHz stereo (lossless, about 5-6 MB per minute) and
+     stored in <code>data/publish/music/</code>.</li>
+<li>A file that can't be read as audio is refused right away, with the reason.</li>
+<li>Up to 300 MB per file.</li>
+<li>Arrange the playlist: ▲ ▼ to reorder, ✕ (twice) to delete, ▶ to listen in the browser.</li>
+<li>Under <strong>Sound</strong>, set <code>audio</code> to <code>music</code>. Optionally set <code>music_order</code> to <code>shuffle</code> and adjust
+   <code>music_volume</code>.</li>
+<li>Start (or keep) publishing. The panel shows <strong>♪ the track that's playing</strong> and highlights it
+   in the list.</li>
+</ol>
+<p><strong>The playlist loops.</strong> After the last track it starts again from the first, forever, with no
+gap between tracks or loops. With <code>shuffle</code>, the order is shuffled each time publishing starts,
+and that order then repeats.</p>
+<p>Uploading, deleting or reordering tracks while publishing with music restarts the encoder at
+once, so the stream drops for a second or two, then plays the new playlist from its start. If
+every track is deleted, the stream falls back to silence and the panel says so.</p>
+<p><strong>Who hears it:</strong> the streaming platforms. The media server (OBS, VLC, HLS) gets video only,
+unless you turn on <code>music_to_media_server</code>. Browsers using the WebRTC link won't play this sound
+(WebRTC uses a different audio codec), but the HLS link and VLC will.</p>
+<p><strong>Copyright.</strong> YouTube and Twitch detect copyrighted music automatically. Depending on the
+platform, that can mute the stream or its recording, add a copyright claim, or give your channel
+a strike. Use music you have the rights to stream: royalty-free libraries, YouTube's Audio
+Library, or Creative Commons tracks whose licence allows it.</p>
+<p>API (for scripts):
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music<span class="w">                                   </span><span class="c1"># the playlist</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>curl<span class="w"> </span>-F<span class="w"> </span><span class="nv">file</span><span class="o">=</span>@song1.mp3<span class="w"> </span>-F<span class="w"> </span><span class="nv">file</span><span class="o">=</span>@song2.flac<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music<span class="w">   </span><span class="c1"># upload</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music/&lt;id&gt;/move<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{"position": 0}'</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music/&lt;id&gt;
+</code></pre></div>
+<code>GET /plugins/publish</code> → <code>status.audio</code> has the mode, the number of tracks, the total length and
+<code>now_playing</code> (name, position, track number).</p>
+<h2 id="microphone">Microphone<a class="headerlink" href="#microphone" title="Permanent link">&para;</a></h2>
+<p>The stream's sound can be live from a microphone: a USB microphone, a USB sound card with a
+microphone plugged in, or a webcam with a built-in microphone (most have one).</p>
+<ol>
+<li>Plug it into the Pi. The Publishing panel's <strong>Microphone</strong> box lists the microphones it finds
+   (press <strong>look again</strong> after plugging one in). 🎤 marks the one in use.</li>
+<li>Press <strong>Test</strong> next to one and speak: it records 2 seconds and shows how loud it is with the
+   current <code>mic_volume</code> (<em>good</em>, <em>very quiet</em>, <em>too loud</em>...). If you have several, press <strong>Use
+   this one</strong> on the right one (this sets <code>mic_device</code>). With one microphone, <code>auto</code> is fine.</li>
+<li>Under <strong>Sound</strong>, set <code>audio</code> to <code>microphone</code>, or to <code>microphone + music</code> to have the playlist
+   playing underneath (set <code>music_volume</code> to about 15-30 so speech stays clear).</li>
+<li>Start (or keep) publishing. While publishing, the box shows the microphone's <strong>live level</strong>,
+   and the state line shows <code>🎤 -20 dB</code>. Speech should peak around -20 to -6 dB: raise
+   <code>mic_volume</code> if it stays below -35, lower it if the bar turns red.</li>
+</ol>
+<p><strong>If the microphone is unplugged</strong> while publishing, the stream goes on without it (music or
+silence) and the panel says <code>🎤 missing</code>. When it's plugged back in, it's picked up again within
+about 5 seconds. Each switch drops the stream for a second or two. This doesn't count as a
+failure, so there's no waiting between retries.</p>
+<p><strong>Sound ahead of the picture?</strong> The camera's picture arrives a little late (processing and
+encoding), while the microphone is almost instant. If lips move after you hear the words, set
+<code>mic_delay_ms</code> to about 100-300 and adjust by watching the stream.</p>
+<p><strong>Background noise</strong> (fans, a pump, mains hum): turn on <code>mic_noise_reduction</code>. It removes steady
+noise and rumble below 80 Hz, and uses a little more CPU.</p>
+<p><strong>Who hears it:</strong> like music, the streaming platforms. The media server gets it too if
+<code>music_to_media_server</code> is on (the name is older than the microphone; it covers all sound).</p>
+<p><strong>Notes</strong>
+- A microphone can be used by one program at a time. While publishing uses it, <strong>Test</strong> for
+  that microphone says so; the live level in the panel replaces it.
+- campi's user must be in the <code>audio</code> group to use microphones. <code>scripts/install.sh</code> does that;
+  otherwise the panel shows the command (<code>sudo usermod -aG audio &lt;user&gt;</code>, then restart campi).
+- Microphones are named by their card id (<code>plughw:CARD=&lt;id&gt;,DEV=0</code>), which stays the same when
+  you use another USB port or the Pi restarts. Any other ALSA device name also works in
+  <code>mic_device</code> (e.g. <code>hw:2,0</code>), used as is.
+- To list microphones on the Pi yourself: <code>arecord -l</code>.</p>
+<p>API:
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/mics<span class="w">                       </span><span class="c1"># microphones found, and the one selected</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/mic/test<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{}'</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">     </span><span class="c1"># 2-second level test of the selected microphone (or {"device": "plughw:CARD=C920,DEV=0"});</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">     </span><span class="c1"># 409 if it's in use or not allowed, 404 if it isn't plugged in</span>
+</code></pre></div>
+<code>GET /plugins/publish</code> → <code>status.audio</code> has <code>mode</code>, and while publishing <code>mic</code> (device, name,
+<code>level_db</code>: the peak over the last 0.25 s) or <code>mic_problem</code> (why it's not used).</p>
+<h2 id="stream-keys-are-secrets">Stream keys are secrets<a class="headerlink" href="#stream-keys-are-secrets" title="Permanent link">&para;</a></h2>
+<p>Anyone with one can broadcast on your channel. campi:
+- stores them in <code>config/plugins/publish/secrets.json</code>, readable only by the user campi runs as
+  (mode 600), and separate from the other settings. It is in <code>.gitignore</code>, so it is never
+  committed. Settings from before publishing became a plugin (<code>config/publish.json</code>,
+  <code>config/secrets.json</code>) are moved there automatically;
+- <strong>never returns them</strong>: the API and page only say whether one is set. Status shows the URLs
+  with the key hidden (<code>.../live2/********</code>);
+- sends them encrypted to services that use <strong>RTMPS</strong> (YouTube, Facebook, Kick by default).
+  Twitch's default server is plain RTMP, like OBS uses; if you want encryption there, try
+  <code>rtmps://</code> with Twitch's server.</p>
+<p>The YouTube key can also come from the environment variable <code>CAMPI_YOUTUBE_KEY</code> in the service.
+It takes precedence over the file. To remove a saved key, save it empty through the API, e.g.
+<code>curl -X POST http://&lt;pi&gt;:5000/plugins/publish -H 'Content-Type: application/json' -d '{"secrets": {"twitch_key": ""}}'</code>.</p>
+<h2 id="security-notes-current-state">Security notes (current state)<a class="headerlink" href="#security-notes-current-state" title="Permanent link">&para;</a></h2>
+<ul>
+<li>campi's own page and API have <strong>no login yet</strong>. Anyone who can reach port 5000 can start/stop
+  publishing and replace the stream keys, but cannot read them. This is on the to-do list with the
+  other security work.</li>
+<li>MediaMTX by default lets anyone on the network <strong>watch</strong> and also <strong>publish</strong> to any path.
+  On a trusted home/lab network that's fine. Otherwise, add users in
+  <code>/usr/local/etc/mediamtx.yml</code> (<code>authInternalUsers</code>) and restart with
+  <code>sudo systemctl restart mediamtx</code>. If you add a publish password, put it in <code>local_url</code>
+  (<code>rtsp://user:pass@127.0.0.1:8554/campi</code>).</li>
+<li>Don't forward ports 8554/8889/8888/5000 to the internet.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>panel says "Streaming isn't set up"</td>
+<td>Settings → Plugins → Publishing → Install / update (or <code>sudo bash plugins/publish/install.sh</code>); the panel updates within a few seconds</td>
+</tr>
+<tr>
+<td>the install button failed</td>
+<td>read its output on the Settings page; common causes: no internet, GitHub unreachable, apt locked by an update in progress (try again in a few minutes)</td>
+</tr>
+<tr>
+<td>"MediaMTX is installed but not running"</td>
+<td><code>sudo systemctl start mediamtx</code>; if it stops again, <code>journalctl -u mediamtx -n 50</code></td>
+</tr>
+<tr>
+<td><code>local: failed</code> (Connection refused)</td>
+<td>MediaMTX isn't running: <code>systemctl status mediamtx</code>, <code>journalctl -u mediamtx -n 50</code></td>
+</tr>
+<tr>
+<td><code>youtube: failed</code> / <code>twitch: failed</code> ...</td>
+<td>wrong/expired key, wrong server URL, or no internet. The error text in the panel is ffmpeg's message. Retried every 30 s; the other destinations keep going</td>
+</tr>
+<tr>
+<td>Twitch disconnects or the panel warns about bitrate</td>
+<td>Twitch accepts at most 6000 kbps: lower <code>bitrate_kbps</code></td>
+</tr>
+<tr>
+<td>YouTube Studio says "no data"</td>
+<td>the key belongs to a different stream; or the channel isn't enabled for live yet</td>
+</tr>
+<tr>
+<td>OBS/VLC show nothing</td>
+<td>is the state <code>publishing</code> and <code>local: ok</code>? Open <code>http://&lt;pi&gt;:8889/campi</code> to rule out OBS settings</td>
+</tr>
+<tr>
+<td><code>fps_actual</code> below the setting / choppy</td>
+<td>the Pi can't keep up: lower <code>size</code>, keep <code>preset=ultrafast</code>, check <code>htop</code></td>
+</tr>
+<tr>
+<td>picture is grey "campi"</td>
+<td>the camera is reconnecting, or <code>source_stream</code> names a stream the current pipeline doesn't have (the placeholder says which)</td>
+</tr>
+<tr>
+<td>picture blocky</td>
+<td>raise <code>bitrate_kbps</code> (and check your upload speed: it must cover every platform that's on)</td>
+</tr>
+<tr>
+<td>no microphone in the list</td>
+<td><code>arecord -l</code> on the Pi: if it's missing there too, try another USB port or cable. Then <strong>look again</strong> in the panel</td>
+</tr>
+<tr>
+<td>microphone test: "no permission"</td>
+<td><code>sudo usermod -aG audio &lt;user&gt;</code>, then Settings → Server → Restart campi (or re-run <code>scripts/install.sh</code>)</td>
+</tr>
+<tr>
+<td>microphone test: "silent"</td>
+<td>wrong microphone (try <strong>Test</strong> on the others), or it's muted: <code>alsamixer</code> on the Pi, F4 for capture, pick the card with F6</td>
+</tr>
+<tr>
+<td>the panel says <code>🎤 missing</code> while publishing</td>
+<td>the microphone was unplugged or failed; it's picked up again when it's back</td>
+</tr>
+</tbody>
+</table>
+<h2 id="later-options-not-built">Later options (not built)<a class="headerlink" href="#later-options-not-built" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Hardware encoding on the OAK camera</strong> (its VideoEncoder node). This would bring near-zero Pi
+  CPU, but it only works for the colour camera stream and needs pipeline changes.</li>
+<li>Several published streams at once (e.g. <code>campi_rgb</code> and <code>campi_depth</code>).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../CAMERAS/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Cameras and pipelines">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Cameras and pipelines
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../PLUGINS/" class="md-footer__link md-footer__link--next" aria-label="Next: Using and writing plugins">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Using and writing plugins
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      campi · GPL v3 with a plugin exception · Mohamed Debbagh and contributors
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/mohas95/campi_server" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://youtu.be/qfro373zMkI" target="_blank" rel="noopener" title="campi demo video" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "navigation.instant", "toc.follow", "search.highlight", "search.suggest", "content.code.copy", "content.action.edit"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
