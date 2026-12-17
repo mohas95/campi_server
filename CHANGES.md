@@ -20,6 +20,7 @@ All notable changes to this project are recorded here, newest first.
 - **Monitor:** `ping_target` couldn't be left empty, although its description says empty turns the ping test off.
 
 ### Changed
+- **A new icon** (the leaf in braces) in the browser tab, for the web page and the documentation site. campi had none before. Files: `static/favicon.ico` (16, 32 and 48 px), `static/icon-192.png`, `static/apple-touch-icon.png` (for a phone's home screen).
 - `plugins/publish/install.sh` uses `GITHUB_TOKEN`, if set, to look up MediaMTX on the GitHub API (it allows few anonymous requests from shared addresses, such as CI machines).
 - Links in `CHANGES.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CLA.md` and `PLUGIN-EXCEPTION.md` are full GitHub addresses, so they also work on the release pages and the documentation site.
 - Three tiny code-quality fixes found by the new lint (an unused-import marker, two needless f-strings); no change in behaviour.

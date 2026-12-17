@@ -24,7 +24,7 @@ exclude_docs: |
 theme:
   name: material
   logo: assets/logo.svg
-  favicon: assets/favicon.svg
+  favicon: assets/favicon.ico
   font: false                       # the system's own fonts: nothing loaded from Google
   palette:
     - media: "(prefers-color-scheme: light)"

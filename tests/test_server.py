@@ -35,6 +35,14 @@ def test_pages_load(client):
         assert b"<html" in r.data.lower()
 
 
+def test_the_icon_is_served(client):
+    for name in ("favicon.ico", "icon-192.png", "apple-touch-icon.png"):
+        r = client.get(f"/static/{name}")
+        assert r.status_code == 200 and len(r.data) > 1000, name
+    assert b"/static/favicon.ico" in client.get("/").data
+    assert b"/static/favicon.ico" in client.get("/settings").data
+
+
 def test_server_info_shows_the_version(client):
     from campi_version import __version__
     info = client.get("/server").get_json()
