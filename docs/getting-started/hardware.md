@@ -33,9 +33,20 @@ USB 3: depth and high frame rates need the bandwidth.
 
 ## For streaming (optional)
 
-- **Encoding is done by the Pi's processor.** The Pi 5 has no hardware H.264 encoder, so 720p at
-  30 fps takes about a third of one core, and 1080p most of one
-  ([why](../STREAMING.md#why-h264-and-why-ffmpeg)).
+- **Video encoding** (H.264) is done by the Pi's hardware encoder where there is one, otherwise
+  by its processor. The publish plugin picks it by itself (`encoder=auto`)
+  ([details](../STREAMING.md#why-h264-and-why-ffmpeg)):
+
+    | Computer | H.264 encoding | Notes |
+    |---|---|---|
+    | **Raspberry Pi 5** | processor (libx264) | No hardware encoder. 720p at 30 fps takes about a third of one core, 1080p most of one. |
+    | **Raspberry Pi 4**, Pi 400, Compute Module 4 | **hardware** (`h264_v4l2m2m`) | Up to 1080p at 30 fps and about 6 Mbit/s, with almost no processor load. Software encoding is much heavier on a Pi 4's slower processor. |
+    | Raspberry Pi 3, Zero 2 W | hardware | Has the encoder too, but campi needs a 64-bit OS and hasn't been tried on these. |
+    | other computers | processor (libx264) | The hardware encoders of other computers (Intel, NVIDIA, ...) aren't used. |
+
+    The panel shows the encoder in use. To check a Pi by hand:
+    `grep -l bcm2835-codec-encode /sys/class/video4linux/*/name` names the encoder's device
+    if there is one.
 - **Upload bandwidth** for each streaming platform you send to: 2.5 to 6 Mbit/s each.
 - **Sound** (optional): a USB microphone, a USB sound card, or a webcam's built-in microphone.
 
