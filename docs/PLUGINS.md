@@ -188,7 +188,7 @@ line on a chart instead of a guess. It's on by default.
 | Camera | **frame rate actually delivered** by the selected stream (average since the last sample), status, reconnects |
 | Network | **sending / receiving** (Mbit/s), **large-ping loss and time** to your router, Wi-Fi signal, link speed, **retried / failed packets**, power saving |
 | Pi | temperature, **throttling flags** (power supply / heat), CPU clock, load, free memory and disk |
-| campi | threads, memory, open files, open connections |
+| campi | threads, memory, open files, open connections, and the memory of the stream's **ffmpeg** and of **MediaMTX** |
 
 **The large-ping test** sends five 1400-byte pings to your router each sample. A link that passes
 small packets but loses large ones (fast `ping`, slow downloads) shows up here as loss, even
@@ -227,6 +227,13 @@ Each restart is listed under events and in the log.
 - **Camera frame rate normal, viewers stutter, and sending, large-ping loss or retried packets
   get worse:** it's the network.
 - **Something in campi keeps growing** (threads, memory, connections): tell me, it's a campi bug.
+- **ffmpeg's or MediaMTX's memory keeps growing:** the publish plugin's watchdog restarts ffmpeg
+  past `watchdog_memory_mb`; for MediaMTX, `sudo systemctl restart mediamtx`, and tell me.
+- **Free memory falls while campi, ffmpeg and MediaMTX stay flat:** something outside campi
+  (`ps -eo pid,rss,cmd --sort=-rss | head`).
+
+Logs from an older version get the new columns the first time they're written to; their old
+rows stay as they were, with those columns empty.
 
 ---
 ## Writing a plugin

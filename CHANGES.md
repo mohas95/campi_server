@@ -2,6 +2,20 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.0.4 — 2026-12-28
+
+**24/7 streams that stay watchable.** A YouTube stream running for a day or more could get stuck on the buffering wheel while Studio said "Excellent connection" and campi said everything was fine. The cause: after each short upload stall (a Wi-Fi reconnect or band switch), the video lost the stalled seconds while the music and microphone did not, so the sound drifted further ahead of the picture with every stall. Fixed, plus a watchdog and an optional daily reconnect. Nothing to do when upgrading: the new settings have safe defaults and there are no new dependencies. Upgrade: `git pull && sudo systemctl restart campi`.
+
+### Fixed
+- **Publishing: picture and sound no longer drift apart after upload stalls.** Frames held up by a stall now go out as soon as the upload moves again, instead of being skipped, so the video never loses time against the sound.
+
+### Added
+- **Publishing: watchdog** (`watchdog`, on by default). Restarts the broadcast (a 2-3 s gap) when the stream falls more than 5 s behind real time, when ffmpeg takes no frames for 20 s, or when ffmpeg's memory grows past `watchdog_memory_mb` (800 MB). The first restart is immediate; repeated ones soon after starting back off like a crash. The panel shows how far behind real time the stream is, ffmpeg's memory, and the watchdog restarts with their reason.
+- **Publishing: daily reconnect** (`daily_restart`, off by default): reconnect once a day at a chosen hour, as a safety net for streams that run for days.
+- **Monitor: memory of the stream's ffmpeg and of MediaMTX** (new columns `ffmpeg_rss_mb`, `mediamtx_rss_mb`, and two charts). Logs from older versions get the new columns the first time they're written to.
+- [Streaming → 24/7 streams](https://github.com/mohas95/campi_server/blob/main/docs/STREAMING.md#247-streams): what can go wrong on long streams, YouTube's Auto-stop, Wi-Fi band switching and heat. A troubleshooting entry for "buffering while Studio says Excellent".
+- Tests: `tests/test_stream_reliability.py`.
+
 ## v1.0.3 — 2026-12-16
 
 **Automatic tests, releases and a documentation site.** Every change is now tested automatically, including the installer on fresh ARM and x86 machines; releases are published by pushing a tag; and the documentation is a website with one version per release. Two fixes to the monitor plugin. Nothing to do when upgrading: no new settings or dependencies. Upgrade: `git pull && sudo bash scripts/install.sh`.

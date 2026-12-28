@@ -77,6 +77,8 @@ Rough CPU cost on a Pi 5:
 | MediaMTX stopped                        | `local: failed`; the platforms keep going; local is retried every 30 s      |
 | wrong key on one platform / no internet | that platform shows `failed`; the others keep going; it's retried every 30 s |
 | ffmpeg crashes                          | restarted after 2, 5, 10, 20, 30, 60 s                                       |
+| upload stalls briefly (Wi-Fi hiccup)    | the frames held up go out at once afterwards, so picture and sound stay in step |
+| the stream falls > 5 s behind, ffmpeg hangs, or its memory grows too large | the **watchdog** restarts the broadcast (a 2-3 s gap); see [24/7 streams](#247-streams) |
 | Pi reboots                              | publishing starts again by itself if it was on (MediaMTX starts on boot too) |
 | ffmpeg not installed                    | the panel shows a setup box with the install command; Start is disabled    |
 
@@ -157,6 +159,9 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 | `music_order`     | `in order`                         | or `shuffle` (a new order each time publishing starts) |
 | `music_volume`    | `80`                               | music volume, 0-100 % (under a microphone, 15-30 keeps speech clear) |
 | `music_to_media_server` | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |
+| `watchdog`        | on                                 | restart the broadcast if it falls > 5 s behind, hangs, or ffmpeg's memory grows ([24/7 streams](#247-streams)) |
+| `watchdog_memory_mb` | `800`                           | ffmpeg memory limit for the watchdog |
+| `daily_restart`   | `off`                              | reconnect once a day at this hour, e.g. `04:00` |
 
 In the panel, each platform's section shows only its switch until you turn it on.
 
@@ -345,6 +350,43 @@ It takes precedence over the file. To remove a saved key, save it empty through 
   (`rtsp://user:pass@127.0.0.1:8554/campi`).
 - Don't forward ports 8554/8889/8888/5000 to the internet.
 
+## 24/7 streams
+A stream that runs for days meets problems a one-hour stream never does: Wi-Fi reconnects,
+roaming between the 2.4 and 5 GHz bands, the router's daily lease renewal, a slow leak in a
+driver. Each one stalls the upload for a few seconds.
+
+**Picture and sound stay in step.** The video is timed by counting frames, while the music and
+the microphone run on the Pi's clock. Before v1.0.4, after a stall campi skipped ahead and lost those
+seconds from the video only, so the sound drifted a little further ahead of the picture with
+every stall. After a day of stalls YouTube could no longer play the stream: viewers saw the
+buffering wheel while Studio still said "Excellent connection", because the data kept arriving.
+Now the frames held up by a stall are sent as soon as the upload moves again, so the video
+never loses time.
+
+**The watchdog** (Settings: `watchdog`, on by default) restarts the broadcast, with a gap of
+2-3 s, when:
+- the stream is more than 5 s behind real time (a long stall that can't be caught up);
+- ffmpeg takes no frames for 20 s (a hung upload);
+- ffmpeg's memory grows past `watchdog_memory_mb` (800 MB; it normally uses 100-300).
+
+A first restart is immediate. If it keeps firing soon after starting, it backs off like a crash
+(2, 5, 10 ... 60 s). The panel shows how far behind real time the stream is, ffmpeg's memory, and
+the watchdog restarts with their reason; the log has each one.
+
+**Daily reconnect** (`daily_restart`, off by default): reconnects once a day at the hour you
+pick, in the Pi's time, e.g. `04:00` when nobody watches. It's a safety net if the stream still
+gets stuck after a day or more.
+
+**On YouTube:** in the stream's settings in Studio, turn off **Auto-stop** (or "Enable
+auto-stop"), so YouTube keeps the same broadcast open across a short reconnect instead of
+ending it. YouTube cuts a single broadcast into a new video after 12 hours of archive, but the
+live stream itself keeps going.
+
+**On the Pi:** the monitor plugin's log shows Wi-Fi band switches, upload dips, heat and memory
+over time. If the Wi-Fi changes band often, connect the Pi to a single band (a 2.4 GHz-only
+SSID, or Ethernet). If the Pi throttles from heat during the day, add a heatsink or fan, or
+lower `fps` or `size`.
+
 ## Troubleshooting
 | Problem | Check |
 |---------|-------|
@@ -354,6 +396,7 @@ It takes precedence over the file. To remove a saved key, save it empty through 
 | `local: failed` (Connection refused) | MediaMTX isn't running: `systemctl status mediamtx`, `journalctl -u mediamtx -n 50` |
 | `youtube: failed` / `twitch: failed` ... | wrong/expired key, wrong server URL, or no internet. The error text in the panel is ffmpeg's message. Retried every 30 s; the other destinations keep going |
 | Twitch disconnects or the panel warns about bitrate | Twitch accepts at most 6000 kbps: lower `bitrate_kbps` |
+| YouTube shows buffering after a day or so, Studio says "Excellent" | update campi (sound drifted ahead of the picture after Wi-Fi stalls, fixed in v1.0.4); keep `watchdog` on; turn off Auto-stop in Studio; see [24/7 streams](#247-streams) |
 | YouTube Studio says "no data" | the key belongs to a different stream; or the channel isn't enabled for live yet |
 | OBS/VLC show nothing | is the state `publishing` and `local: ok`? Open `http://<pi>:8889/campi` to rule out OBS settings |
 | `fps_actual` below the setting / choppy | the Pi can't keep up: lower `size`, keep `preset=ultrafast`, check `htop` |

@@ -194,3 +194,32 @@ def process_stats():
                 connections += 1
     return {"threads": int(th.group(1)) if th else None, "rss_mb": round(int(rss.group(1)) / 1024) if rss else None,
             "fds": len(fds), "connections": connections}
+
+
+# ------------------------------------------------------------------ helper processes
+def helper_memory():
+    """{ffmpeg_mb, mediamtx_mb}: resident memory of the ffmpeg processes this server started (the
+    stream encoder) and of MediaMTX, in MB. None when not running. Both run for days when
+    streaming, so a slow leak in either shows up here long before it causes trouble."""
+    me = os.getpid()
+    ffmpeg = mediamtx = None
+    try:
+        pids = [p for p in os.listdir("/proc") if p.isdigit()]
+    except OSError:
+        return {"ffmpeg_mb": None, "mediamtx_mb": None}
+    for pid in pids:
+        status = _read(f"/proc/{pid}/status")
+        if not status:
+            continue
+        name = re.search(r"^Name:\s+(\S+)", status, re.MULTILINE)
+        ppid = re.search(r"^PPid:\s+(\d+)", status, re.MULTILINE)
+        rss = re.search(r"^VmRSS:\s+(\d+) kB", status, re.MULTILINE)
+        if not (name and rss):
+            continue
+        mb = int(rss.group(1)) / 1024
+        if name.group(1) == "ffmpeg" and ppid and int(ppid.group(1)) == me:
+            ffmpeg = (ffmpeg or 0) + mb
+        elif name.group(1) == "mediamtx":
+            mediamtx = (mediamtx or 0) + mb
+    return {"ffmpeg_mb": None if ffmpeg is None else round(ffmpeg),
+            "mediamtx_mb": None if mediamtx is None else round(mediamtx)}

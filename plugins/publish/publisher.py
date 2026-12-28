@@ -17,6 +17,13 @@ How it works
       broadcast stays up and resumes by itself.
     - If ffmpeg exits, or a destination fails (e.g. MediaMTX not running, wrong stream key), it
       is restarted with backoff. The other destinations keep running in the meantime.
+    - The video never loses time: after a stall (the upload blocked for a moment, e.g. while the
+      Wi-Fi reconnects), frames are repeated to catch up, so it stays in step with the sound,
+      which runs on real time (music, microphone). Losing those seconds instead used to push
+      picture and sound further apart with each stall, until YouTube stopped playing the stream.
+    - A watchdog restarts the broadcast (a gap of 2-3 s) if it falls more than a few seconds
+      behind real time anyway, or if ffmpeg's memory grows past a limit; and, if asked, once a
+      day at a set hour.
 """
 
 import math
@@ -72,6 +79,15 @@ SPEC = {
     "music_to_media_server": {"type": "bool", "default": False, "group": "Sound",
                               "description": "also send the sound (music and/or microphone) to the media server "
                                              "(OBS / VLC / HLS); otherwise only the streaming platforms get it"},
+    "watchdog": {"type": "bool", "default": True, "group": "Reliability",
+                 "description": "restart the broadcast (a gap of 2-3 s) if it falls more than 5 s behind real time, "
+                                "if ffmpeg stops taking frames for 20 s, or if its memory grows past watchdog_memory_mb"},
+    "watchdog_memory_mb": {"type": "int", "default": 800, "min": 100, "max": 8000, "group": "Reliability",
+                           "description": "ffmpeg memory limit for the watchdog, in MB (it normally uses 100-300)"},
+    "daily_restart": {"type": "choice", "default": "off", "group": "Reliability",
+                      "choices": ["off"] + [f"{h:02d}:00" for h in range(24)],
+                      "description": "also reconnect once a day at this hour (the Pi's time): a safety net "
+                                     "for streams that run for days"},
     "local_enabled": {"type": "bool", "default": True, "group": "Media server",
                       "description": "publish to the local media server (MediaMTX) for OBS, VLC and browsers"},
     "local_url": {"type": "string", "default": "rtsp://127.0.0.1:8554/campi", "group": "Media server",
@@ -127,6 +143,10 @@ MIC_RECHECK = 5.0                              # s between looks for a microphon
 MIC_LEVEL_MAX_AGE = 3.0                        # s a level reading counts as current
 STARTUP_GRACE = 3.0                            # s an ffmpeg run must survive to count as "publishing"
 FAILED_OUTPUT_RETRY = 30.0                     # s the other destinations keep going before a failed one is retried
+MAX_LAG = 5.0                                  # s behind real time before the watchdog restarts the broadcast
+STUCK_AFTER = 20.0                             # s ffmpeg may refuse frames (hung upload) before it is killed
+WATCHDOG_EVERY = 30.0                          # s between memory checks of ffmpeg
+DAILY_RESTART_MIN_RUN = 120.0                  # s a run must last before the daily restart applies (no loops)
 
 
 def scheme(url):
@@ -175,12 +195,17 @@ class Publisher(Plugin):
         self._last_key = None                     # frame key + size -> reuse the conversion
         self._last_img = None
         self.music = MusicLibrary(ctx.data_dir / "music", ctx.log)
-        self._reload = threading.Event()        # restart ffmpeg now (playlist changed), no backoff
+        self._reload = threading.Event()        # restart ffmpeg now (playlist changed, watchdog), no backoff
+        self._reload_reason = "the sound changed"
+        self._by_watchdog = False
+        self._last_daily = None                  # date of the last daily restart
         self._audio = {"mode": "silent", "tracks": [], "started": None, "mic": None, "mic_problem": None,
                        "wants_mic": False}
         self._mic_level = None                    # (peak dB, time) from the running ffmpeg
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
-                        "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {}}
+                        "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {},
+                        "lag_s": None, "ffmpeg_mem_mb": None,
+                        "watchdog": {"restarts": 0, "last_reason": None, "last_time": None}}
 
     # ------------------------------------------------------------------ plugin API
     def start(self):
@@ -188,7 +213,8 @@ class Publisher(Plugin):
         self._stop.clear()
         self._reload.clear()
         with self.lock:
-            self._status.update(last_error=None, outputs={}, fps_actual=None, showing=None)
+            self._status.update(last_error=None, outputs={}, fps_actual=None, showing=None, lag_s=None,
+                                ffmpeg_mem_mb=None)
         self._thread = threading.Thread(target=self._run, daemon=True, name="publisher")
         self._thread.start()
 
@@ -209,6 +235,8 @@ class Publisher(Plugin):
             st["view"] = viewing_urls(s["local_url"], host)
         if st["state"] == "publishing":
             st["summary"] = f"{st['fps_actual'] or '?'} fps, {st['showing'] or ''}"
+            if (st.get("lag_s") or 0) >= 1:
+                st["summary"] += f", {st['lag_s']:.0f} s behind"
         # things that will probably go wrong with the current settings
         warnings = []
         online = [n for n in PLATFORMS if s[f"{n}_enabled"]] + (["custom"] if s["custom_enabled"] else [])
@@ -447,11 +475,46 @@ class Publisher(Plugin):
             now = None
         return now != (a["mic"]["device"] if a.get("mic") else None)
 
-    def reload(self):
+    def reload(self, reason="the sound changed"):
         """Restart ffmpeg now (e.g. the playlist changed), if publishing."""
         if self._thread and self._thread.is_alive() and not self._stop.is_set():
+            self._reload_reason = reason
             self._reload.set()
             self._kill_ffmpeg()
+
+    def _ffmpeg_memory_mb(self):
+        """Resident memory of the running ffmpeg, in MB (None if not running or unknown)."""
+        proc = self._proc
+        if proc is None:
+            return None
+        try:
+            with open(f"/proc/{proc.pid}/status") as f:
+                m = re.search(r"VmRSS:\s+(\d+) kB", f.read())
+            return round(int(m.group(1)) / 1024) if m else None
+        except OSError:
+            return None
+
+    def _watchdog_restart(self, reason):
+        """A planned restart: logged, counted, and immediate (no backoff unless it keeps happening)."""
+        self.ctx.log(f"watchdog: {reason}: restarting the broadcast")
+        self._by_watchdog = True
+        with self.lock:
+            w = self._status["watchdog"]
+            w.update(restarts=w["restarts"] + 1, last_reason=reason, last_time=time.time())
+        self._reload_reason = reason
+        self._reload.set()
+
+    def _daily_restart_due(self, ran_for):
+        """True once a day, at the daily_restart hour (the Pi's local time)."""
+        at = self.ctx.settings["daily_restart"]
+        if at == "off" or ran_for < DAILY_RESTART_MIN_RUN:
+            return False
+        now = time.localtime()
+        today = time.strftime("%Y-%m-%d", now)
+        if now.tm_hour == int(at[:2]) and now.tm_min < 5 and self._last_daily != today:
+            self._last_daily = today
+            return True
+        return False
 
     # ------------------------------------------------------------------ endpoints
     def _uses_music(self):
@@ -584,12 +647,24 @@ class Publisher(Plugin):
                 self._stop.wait(5)
                 continue
 
+            run_start = time.monotonic()
             ok = self._run_once(dests, cmd)
             if self._stop.is_set():
                 break
-            if self._reload.is_set():                 # playlist or microphone changed: start again right away
+            if self._reload.is_set():                 # sound changed, or a watchdog restart: right away
                 self._reload.clear()
-                self.ctx.log("restarting ffmpeg for the new sound")
+                self.ctx.log(f"restarting ffmpeg ({self._reload_reason})")
+                self._reload_reason = "the sound changed"
+                if self._by_watchdog and time.monotonic() - run_start < 60:
+                    # The first watchdog restart is immediate. If it keeps firing soon after
+                    # starting, back off like a failure instead of restarting in a tight loop.
+                    failures += 1
+                    if failures > 1:
+                        self._set_state("retrying")
+                        self._stop.wait(RESTART_BACKOFF[min(failures, len(RESTART_BACKOFF) - 1)])
+                elif self._by_watchdog:
+                    failures = 0
+                self._by_watchdog = False
                 continue
             failures = 0 if ok else failures + 1
             delay = RESTART_BACKOFF[min(failures, len(RESTART_BACKOFF) - 1)]
@@ -645,6 +720,25 @@ class Publisher(Plugin):
 
         started = time.monotonic()
         next_mic_check = started + MIC_RECHECK
+        next_watch = started + WATCHDOG_EVERY
+        last_write = [started]
+        up = [False]                  # ffmpeg took frames for STARTUP_GRACE s: its outputs are connected
+
+        def guard(proc):
+            """If the upload hangs completely, writing a frame blocks for good and the loop below
+            never gets to check anything: kill ffmpeg so the broadcast restarts."""
+            while proc.poll() is None and not self._stop.is_set():
+                if self._stop.wait(1.0):
+                    return
+                stuck = time.monotonic() - last_write[0]
+                if up[0] and stuck > STUCK_AFTER and self.ctx.settings["watchdog"] and proc.poll() is None:
+                    self._watchdog_restart(f"ffmpeg took no frames for {stuck:.0f} s")
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+                    return
+        threading.Thread(target=guard, args=(self._proc,), daemon=True, name="publisher-guard").start()
         period = 1.0 / fps
         next_t = started
         sent, window = 0, deque(maxlen=fps * 2)
@@ -658,6 +752,7 @@ class Publisher(Plugin):
                 proc.stdin.write(img.tobytes())
             except (BrokenPipeError, ValueError, OSError):
                 break
+            last_write[0] = time.monotonic()
             sent += 1
             now = time.monotonic()
             window.append(now)
@@ -667,7 +762,7 @@ class Publisher(Plugin):
                         self._status["outputs"][n].update(state="failed", error=err)
             elapsed = now - started
             if not healthy and elapsed > STARTUP_GRACE:
-                healthy = True
+                healthy = up[0] = True
                 with self.lock:
                     for n in names:
                         if n not in failed:
@@ -687,14 +782,36 @@ class Publisher(Plugin):
                 next_mic_check = now + MIC_RECHECK
                 if self._mic_changed():
                     self.ctx.log("the microphone was plugged in or unplugged: restarting with the new sound")
+                    self._reload_reason = "the microphone changed"
                     self._reload.set()
                     break
+            # watchdog: ffmpeg's memory, and the daily reconnect
+            if now >= next_watch:
+                next_watch = now + WATCHDOG_EVERY
+                mem = self._ffmpeg_memory_mb()
+                with self.lock:
+                    self._status["ffmpeg_mem_mb"] = mem
+                if s["watchdog"] and mem is not None and mem > s["watchdog_memory_mb"]:
+                    self._watchdog_restart(f"ffmpeg uses {mem} MB (limit {s['watchdog_memory_mb']} MB)")
+                    break
+                if self._daily_restart_due(elapsed):
+                    self._watchdog_restart(f"daily reconnect at {s['daily_restart']}")
+                    break
+            # Keep the video in step with real time. If writing was held up (the upload stalled,
+            # e.g. while the Wi-Fi reconnected), don't skip ahead: the next frames go out at once,
+            # repeated, until the video has caught up. Skipping would lose those seconds from the
+            # video only, while the sound (music, microphone) runs on, so picture and sound would
+            # drift apart a little more with every stall.
             next_t += period
-            delay = next_t - time.monotonic()
-            if delay > 0:
-                self._stop.wait(delay)
-            elif delay < -1.0:
-                next_t = time.monotonic()                  # fell behind: don't try to catch up
+            lag = time.monotonic() - next_t
+            if sent % fps == 0:
+                with self.lock:
+                    self._status["lag_s"] = round(max(0.0, lag), 1)
+            if lag < 0:
+                self._stop.wait(-lag)
+            elif lag > MAX_LAG and s["watchdog"] and healthy:
+                self._watchdog_restart(f"the stream fell {lag:.0f} s behind real time")
+                break
 
         ran_for = time.monotonic() - started
         self._kill_ffmpeg()
@@ -703,6 +820,7 @@ class Publisher(Plugin):
         if not self._stop.is_set() and not self._reload.is_set() and self._mic_changed():
             # ffmpeg stopped because the microphone was unplugged: go on without it, no backoff
             self.ctx.log("the microphone was unplugged: going on without it")
+            self._reload_reason = "the microphone was unplugged"
             self._reload.set()
         with self.lock:
             self._audio["started"] = None

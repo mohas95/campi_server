@@ -50,7 +50,8 @@ FIELDS = ["time", "camera_status", "camera_fps", "camera_reconnects",
           "wifi_signal_dbm", "wifi_link_mbit", "wifi_tx_retries", "wifi_tx_failed", "wifi_power_save",
           "net_tx_mbit", "net_rx_mbit", "ping_loss_pct", "ping_ms",
           "pi_temp_c", "pi_throttled", "pi_cpu_mhz", "pi_load", "pi_mem_avail_mb", "pi_disk_free_gb",
-          "campi_threads", "campi_rss_mb", "campi_fds", "campi_connections", "event"]
+          "campi_threads", "campi_rss_mb", "campi_fds", "campi_connections",
+          "ffmpeg_rss_mb", "mediamtx_rss_mb", "event"]
 NUMERIC = [f for f in FIELDS if f not in ("time", "camera_status", "wifi_power_save", "pi_throttled", "event")]
 HISTORY_HOURS = 48              # kept in memory for charts (and reloaded from the logs at start)
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -64,6 +65,7 @@ class Monitor(Plugin):
         self._stop = threading.Event()
         self._wake = threading.Event()
         self.history = deque(maxlen=20000)
+        self._checked_logs = set()          # logs whose columns are known to be current
         self._prev = None                  # counters at the previous sample, for rates
         self._bad = 0                      # bad samples in a row (for recovery)
         self._last_recovery = 0.0
@@ -196,6 +198,8 @@ class Monitor(Plugin):
         # this server
         p = S.process_stats()
         row["campi_threads"], row["campi_rss_mb"] = p["threads"], p["rss_mb"]
+        h = S.helper_memory()
+        row["ffmpeg_rss_mb"], row["mediamtx_rss_mb"] = h["ffmpeg_mb"], h["mediamtx_mb"]
         row["campi_fds"], row["campi_connections"] = p["fds"], p["connections"]
 
         # rates since the previous sample
@@ -229,6 +233,8 @@ class Monitor(Plugin):
         path = self._log_path(row["time"])
         path.parent.mkdir(parents=True, exist_ok=True)
         new = not path.exists()
+        if not new:
+            self._upgrade_log(path)
         with open(path, "a", newline="") as f:
             w = csv.writer(f)
             if new:
@@ -236,6 +242,29 @@ class Monitor(Plugin):
             w.writerow(["" if row[k] is None else row[k] for k in FIELDS])
         if new:                                    # a new day: clean up old logs
             self._cleanup()
+
+    def _upgrade_log(self, path):
+        """A log written by an older version (fewer columns) is rewritten once with today's columns,
+        so its old and new rows stay readable together."""
+        if path in self._checked_logs:
+            return
+        self._checked_logs.add(path)
+        try:
+            with open(path, newline="") as f:
+                header = next(csv.reader(f), None)
+                if header == FIELDS:
+                    return
+                f.seek(0)
+                rows = list(csv.DictReader(f))
+            tmp = path.with_suffix(".tmp")
+            with open(tmp, "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(FIELDS)
+                for rec in rows:
+                    w.writerow([rec.get(k) or "" for k in FIELDS])
+            os.replace(tmp, path)
+        except (OSError, csv.Error) as e:
+            self.ctx.log(f"couldn't update the columns of {path.name}: {e}")
 
     def _cleanup(self):
         cutoff = (datetime.now() - timedelta(days=self.ctx.settings["keep_days"])).strftime("%Y-%m-%d")

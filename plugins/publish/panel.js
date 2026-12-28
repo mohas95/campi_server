@@ -232,6 +232,18 @@
                 html += `<div class="plugin-state">&nbsp;&nbsp;♪ ${esc(p.name)} (${fmt(p.position_s)} / ${fmt(p.duration)}, ` +
                         `track ${p.index + 1} of ${audio.tracks})</div>`;
             }
+            // timing and the watchdog
+            if (st.state !== "stopped") {
+                const lag = st.lag_s, mem = st.ffmpeg_mem_mb, wd = st.watchdog || {};
+                const lagTxt = lag === null || lag === undefined ? "…"
+                    : (lag < 1 ? `<span class="ok">in step with real time</span>` : `<span class="wait">${lag.toFixed(0)} s behind real time</span>`);
+                html += `<div class="plugin-state">&nbsp;&nbsp;timing: ${lagTxt}` +
+                        (mem ? ` · ffmpeg ${mem} MB` : "") + `</div>`;
+                if (wd.restarts) {
+                    const when = wd.last_time ? new Date(wd.last_time * 1000).toLocaleString() : "";
+                    html += `<div class="plugin-state">&nbsp;&nbsp;watchdog restarts: ${wd.restarts} (last ${esc(when)}: ${esc(wd.last_reason || "")})</div>`;
+                }
+            }
             // viewer links only when the media server is there to serve them
             const server = (info.requirements.items || []).find(i => i.name === "MediaMTX");
             if (st.view && (!server || server.ok !== false)) {

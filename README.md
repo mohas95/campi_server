@@ -27,7 +27,7 @@ You have a Pi and a camera, and you want to **see it, record from it and use its
 
 - **A web page** to pick the camera, the format and the pipeline, watch it live and change settings.
 - **An HTTP API** that hands your scripts exactly what they need: a PNG, a raw NumPy array, 16-bit depth in millimetres, or a synchronised set of frames with their metadata.
-- **Reliability for unattended rigs.** A crashed or unplugged camera reconnects by itself, stale frames are never served, and after a power cut everything comes back on its own.
+- **Reliability for unattended rigs.** A crashed or unplugged camera reconnects by itself, stale frames are never served, a 24/7 livestream keeps picture and sound in step and restarts itself if it gets stuck, and after a power cut everything comes back on its own.
 - **Plugins** for everything else: streaming, timelapses, health monitoring, or whatever you write.
 
 It's made for lab and field setups (plant and animal experiments, timelapses, a livestream of a garden or a hive), and it's just as happy on a desk.
@@ -48,7 +48,7 @@ sudo bash scripts/install.sh            # add --with-streaming for OBS / YouTube
 Open **`http://<pi-address>:5000`**, pick your camera and press **Configure**. That's it: campi now starts on boot.
 
 - **Update:** `git pull && sudo bash scripts/install.sh`
-- **A specific release:** add `--branch v1.0.3` to `git clone`
+- **A specific release:** add `--branch v1.0.4` to `git clone`
 - **Everything the installer does, manual install, running without the service:** [docs/INSTALL.md](docs/INSTALL.md)
 
 ## 💻 Supported platforms

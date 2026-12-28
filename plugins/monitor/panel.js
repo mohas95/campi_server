@@ -13,13 +13,15 @@
         ["Pi", [["pi_temp_c", "temperature", "°C"], ["pi_throttled", "throttled flags", ""], ["pi_cpu_mhz", "CPU clock", "MHz"],
                 ["pi_load", "load", ""], ["pi_mem_avail_mb", "free memory", "MB"], ["pi_disk_free_gb", "free disk", "GB"]]],
         ["campi", [["campi_threads", "threads", ""], ["campi_rss_mb", "memory", "MB"],
-                   ["campi_fds", "open files", ""], ["campi_connections", "connections", ""]]],
+                   ["campi_fds", "open files", ""], ["campi_connections", "connections", ""],
+                   ["ffmpeg_rss_mb", "ffmpeg memory", "MB"], ["mediamtx_rss_mb", "MediaMTX memory", "MB"]]],
     ];
     const CHARTS = [["camera_fps", "Camera frame rate", "fps"], ["net_tx_mbit", "Sending", "Mbit/s"],
                     ["ping_loss_pct", "Large-ping loss", "%"], ["ping_ms", "Large-ping time", "ms"],
                     ["wifi_tx_retries", "Wi-Fi retried packets", "/sample"], ["wifi_signal_dbm", "Wi-Fi signal", "dBm"],
                     ["pi_temp_c", "Temperature", "°C"], ["campi_threads", "campi threads", ""],
-                    ["campi_rss_mb", "campi memory", "MB"], ["pi_mem_avail_mb", "Free memory", "MB"]];
+                    ["campi_rss_mb", "campi memory", "MB"], ["ffmpeg_rss_mb", "ffmpeg (stream) memory", "MB"],
+                    ["mediamtx_rss_mb", "MediaMTX memory", "MB"], ["pi_mem_avail_mb", "Free memory", "MB"]];
 
     function fmtVal(v, unit) {
         if (v === null || v === undefined || v === "") return '<span class="meta">–</span>';
