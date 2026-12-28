@@ -938,6 +938,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#247-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        24/7 streams
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1716,6 +1727,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#247-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        24/7 streams
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1908,6 +1930,14 @@ Rough CPU cost on a Pi 5:</p>
 <td>restarted after 2, 5, 10, 20, 30, 60 s</td>
 </tr>
 <tr>
+<td>upload stalls briefly (Wi-Fi hiccup)</td>
+<td>the frames held up go out at once afterwards, so picture and sound stay in step</td>
+</tr>
+<tr>
+<td>the stream falls &gt; 5 s behind, ffmpeg hangs, or its memory grows too large</td>
+<td>the <strong>watchdog</strong> restarts the broadcast (a 2-3 s gap); see <a href="#247-streams">24/7 streams</a></td>
+</tr>
+<tr>
 <td>Pi reboots</td>
 <td>publishing starts again by itself if it was on (MediaMTX starts on boot too)</td>
 </tr>
@@ -2034,7 +2064,10 @@ campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few second
 | <code>mic_noise_reduction</code> | off                            | reduce steady background noise (fans, hum) and rumble |
 | <code>music_order</code>     | <code>in order</code>                         | or <code>shuffle</code> (a new order each time publishing starts) |
 | <code>music_volume</code>    | <code>80</code>                               | music volume, 0-100 % (under a microphone, 15-30 keeps speech clear) |
-| <code>music_to_media_server</code> | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |</p>
+| <code>music_to_media_server</code> | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |
+| <code>watchdog</code>        | on                                 | restart the broadcast if it falls &gt; 5 s behind, hangs, or ffmpeg's memory grows (<a href="#247-streams">24/7 streams</a>) |
+| <code>watchdog_memory_mb</code> | <code>800</code>                           | ffmpeg memory limit for the watchdog |
+| <code>daily_restart</code>   | <code>off</code>                              | reconnect once a day at this hour, e.g. <code>04:00</code> |</p>
 <p>In the panel, each platform's section shows only its switch until you turn it on.</p>
 <p>Changing settings while publishing restarts ffmpeg (a second or two of interruption).</p>
 <h3 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
@@ -2229,6 +2262,36 @@ It takes precedence over the file. To remove a saved key, save it empty through 
   (<code>rtsp://user:pass@127.0.0.1:8554/campi</code>).</li>
 <li>Don't forward ports 8554/8889/8888/5000 to the internet.</li>
 </ul>
+<h2 id="247-streams">24/7 streams<a class="headerlink" href="#247-streams" title="Permanent link">&para;</a></h2>
+<p>A stream that runs for days meets problems a one-hour stream never does: Wi-Fi reconnects,
+roaming between the 2.4 and 5 GHz bands, the router's daily lease renewal, a slow leak in a
+driver. Each one stalls the upload for a few seconds.</p>
+<p><strong>Picture and sound stay in step.</strong> The video is timed by counting frames, while the music and
+the microphone run on the Pi's clock. Before v1.0.4, after a stall campi skipped ahead and lost those
+seconds from the video only, so the sound drifted a little further ahead of the picture with
+every stall. After a day of stalls YouTube could no longer play the stream: viewers saw the
+buffering wheel while Studio still said "Excellent connection", because the data kept arriving.
+Now the frames held up by a stall are sent as soon as the upload moves again, so the video
+never loses time.</p>
+<p><strong>The watchdog</strong> (Settings: <code>watchdog</code>, on by default) restarts the broadcast, with a gap of
+2-3 s, when:
+- the stream is more than 5 s behind real time (a long stall that can't be caught up);
+- ffmpeg takes no frames for 20 s (a hung upload);
+- ffmpeg's memory grows past <code>watchdog_memory_mb</code> (800 MB; it normally uses 100-300).</p>
+<p>A first restart is immediate. If it keeps firing soon after starting, it backs off like a crash
+(2, 5, 10 ... 60 s). The panel shows how far behind real time the stream is, ffmpeg's memory, and
+the watchdog restarts with their reason; the log has each one.</p>
+<p><strong>Daily reconnect</strong> (<code>daily_restart</code>, off by default): reconnects once a day at the hour you
+pick, in the Pi's time, e.g. <code>04:00</code> when nobody watches. It's a safety net if the stream still
+gets stuck after a day or more.</p>
+<p><strong>On YouTube:</strong> in the stream's settings in Studio, turn off <strong>Auto-stop</strong> (or "Enable
+auto-stop"), so YouTube keeps the same broadcast open across a short reconnect instead of
+ending it. YouTube cuts a single broadcast into a new video after 12 hours of archive, but the
+live stream itself keeps going.</p>
+<p><strong>On the Pi:</strong> the monitor plugin's log shows Wi-Fi band switches, upload dips, heat and memory
+over time. If the Wi-Fi changes band often, connect the Pi to a single band (a 2.4 GHz-only
+SSID, or Ethernet). If the Pi throttles from heat during the day, add a heatsink or fan, or
+lower <code>fps</code> or <code>size</code>.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -2261,6 +2324,10 @@ It takes precedence over the file. To remove a saved key, save it empty through 
 <tr>
 <td>Twitch disconnects or the panel warns about bitrate</td>
 <td>Twitch accepts at most 6000 kbps: lower <code>bitrate_kbps</code></td>
+</tr>
+<tr>
+<td>YouTube shows buffering after a day or so, Studio says "Excellent"</td>
+<td>update campi (sound drifted ahead of the picture after Wi-Fi stalls, fixed in v1.0.4); keep <code>watchdog</code> on; turn off Auto-stop in Studio; see <a href="#247-streams">24/7 streams</a></td>
 </tr>
 <tr>
 <td>YouTube Studio says "no data"</td>

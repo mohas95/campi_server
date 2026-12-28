@@ -953,6 +953,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#reliability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reliability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-server" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1523,6 +1534,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#reliability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reliability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-server" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1793,6 +1815,37 @@
 <td><code>music_to_media_server</code></td>
 <td>off</td>
 <td>Also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS); otherwise only the streaming platforms get it.</td>
+<td>restart</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reliability">Reliability<a class="headerlink" href="#reliability" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+<th>Applied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>watchdog</code></td>
+<td>on</td>
+<td>Restart the broadcast (a gap of 2-3 s) if it falls more than 5 s behind real time, if ffmpeg stops taking frames for 20 s, or if its memory grows past watchdog_memory_mb.</td>
+<td>restart</td>
+</tr>
+<tr>
+<td><code>watchdog_memory_mb</code></td>
+<td><code>800</code></td>
+<td>Ffmpeg memory limit for the watchdog, in MB (it normally uses 100-300). From 100 to 8000.</td>
+<td>restart</td>
+</tr>
+<tr>
+<td><code>daily_restart</code></td>
+<td><code>off</code></td>
+<td>Also reconnect once a day at this hour (the Pi's time): a safety net for streams that run for days. One of <code>off</code>, <code>00:00</code>, <code>01:00</code>, <code>02:00</code>, <code>03:00</code>, <code>04:00</code>, <code>05:00</code>, <code>06:00</code>, <code>07:00</code>, <code>08:00</code>, <code>09:00</code>, <code>10:00</code>, <code>11:00</code>, <code>12:00</code>, <code>13:00</code>, <code>14:00</code>, <code>15:00</code>, <code>16:00</code>, <code>17:00</code>, <code>18:00</code>, <code>19:00</code>, <code>20:00</code>, <code>21:00</code>, <code>22:00</code>, <code>23:00</code>.</td>
 <td>restart</td>
 </tr>
 </tbody>

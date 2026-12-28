@@ -2099,7 +2099,7 @@ line on a chart instead of a guess. It's on by default.</p>
 | Camera | <strong>frame rate actually delivered</strong> by the selected stream (average since the last sample), status, reconnects |
 | Network | <strong>sending / receiving</strong> (Mbit/s), <strong>large-ping loss and time</strong> to your router, Wi-Fi signal, link speed, <strong>retried / failed packets</strong>, power saving |
 | Pi | temperature, <strong>throttling flags</strong> (power supply / heat), CPU clock, load, free memory and disk |
-| campi | threads, memory, open files, open connections |</p>
+| campi | threads, memory, open files, open connections, and the memory of the stream's <strong>ffmpeg</strong> and of <strong>MediaMTX</strong> |</p>
 <p><strong>The large-ping test</strong> sends five 1400-byte pings to your router each sample. A link that passes
 small packets but loses large ones (fast <code>ping</code>, slow downloads) shows up here as loss, even
 though a normal ping looks fine.</p>
@@ -2164,7 +2164,13 @@ Each restart is listed under events and in the log.</p>
   reconnects and the throttling flags).
 - <strong>Camera frame rate normal, viewers stutter, and sending, large-ping loss or retried packets
   get worse:</strong> it's the network.
-- <strong>Something in campi keeps growing</strong> (threads, memory, connections): tell me, it's a campi bug.</p>
+- <strong>Something in campi keeps growing</strong> (threads, memory, connections): tell me, it's a campi bug.
+- <strong>ffmpeg's or MediaMTX's memory keeps growing:</strong> the publish plugin's watchdog restarts ffmpeg
+  past <code>watchdog_memory_mb</code>; for MediaMTX, <code>sudo systemctl restart mediamtx</code>, and tell me.
+- <strong>Free memory falls while campi, ffmpeg and MediaMTX stay flat:</strong> something outside campi
+  (<code>ps -eo pid,rss,cmd --sort=-rss | head</code>).</p>
+<p>Logs from an older version get the new columns the first time they're written to; their old
+rows stay as they were, with those columns empty.</p>
 <hr />
 <h2 id="writing-a-plugin">Writing a plugin<a class="headerlink" href="#writing-a-plugin" title="Permanent link">&para;</a></h2>
 <h3 id="1-create-the-plugin">1. Create the plugin<a class="headerlink" href="#1-create-the-plugin" title="Permanent link">&para;</a></h3>
@@ -2458,8 +2464,7 @@ Users install it into the server's environment, then press <strong>Look for new 
 <code>campi-&lt;something&gt;</code> so they're easy to find.</p>
 <p>pip installs into the venv's <code>site-packages</code> (not into <code>custom_plugins/</code>); campi finds the package
 through its entry point. To <strong>update</strong>: <code>venv/bin/pip install -U campi-brightness-log</code>, then
-Settings → Server → <strong>Restart campi</strong>. To <strong>remove</strong>: deactivate it, <code>venv/bin/pip uninstall
-campi-brightness-log</code>, and restart. Its settings stay in <code>config/plugins/&lt;name&gt;/</code> until you delete
+Settings → Server → <strong>Restart campi</strong>. To <strong>remove</strong>: deactivate it, <code>venv/bin/pip uninstall campi-brightness-log</code>, and restart. Its settings stay in <code>config/plugins/&lt;name&gt;/</code> until you delete
 them. While developing, <code>venv/bin/pip install -e ~/campi-brightness-log</code> links your source folder
 instead of copying it.</p>
 <hr />
