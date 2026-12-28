@@ -1844,7 +1844,7 @@ settings work like every plugin's (<a href="../PLUGINS/">PLUGINS.md</a>).</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>             │
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>             ├─▶ /video, /streams, /capture, /groups ...   (unchanged)
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>             │
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>             └─▶ publisher thread ─▶ ffmpeg (libx264, encodes once)
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>             └─▶ publisher thread ─▶ ffmpeg (H.264, encodes once)
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>                                        ├─▶ MediaMTX  rtsp://127.0.0.1:8554/campi ─▶ OBS, VLC, browsers
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>                                        ├─▶ YouTube   rtmps://a.rtmp.youtube.com/live2/&lt;key&gt;
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                                        ├─▶ Twitch    rtmp://ingest.global-contribute.live-video.net/app/&lt;key&gt;
@@ -1874,9 +1874,34 @@ settings work like every plugin's (<a href="../PLUGINS/">PLUGINS.md</a>).</p>
 <p>OBS, VLC, browsers and streaming platforms all expect a compressed video stream. MJPEG (what <code>/video</code> serves)
 is just a series of JPEGs: it works in a browser tab but is huge, and most streaming tools don't
 accept it. H.264 is the format everything understands.</p>
-<p>The Raspberry Pi 5 has <strong>no hardware H.264 encoder</strong> (the Pi 4 had one; the Pi 5 dropped it), so
-ffmpeg encodes in software with libx264, using the fastest settings (<code>ultrafast</code>, <code>zerolatency</code>).
-Rough CPU cost on a Pi 5:</p>
+<p><strong>Which encoder</strong> (the <code>encoder</code> setting):
+- <strong><code>auto</code></strong> (default): the Pi's <strong>hardware H.264 encoder</strong> when it has a working one (Pi 4, Pi 3,
+  Zero 2, Compute Module 4), otherwise software. The Pi 5 has no hardware encoder.
+- <strong><code>software</code></strong>: ffmpeg encodes with libx264 on the processor, with the fastest settings
+  (<code>ultrafast</code>, <code>zerolatency</code>). A slightly better picture at the same bitrate, much more CPU.
+- <strong><code>hardware</code></strong>: always the hardware encoder. On a Pi without one, the panel shows an error and
+  the stream doesn't start, so you never run on software thinking it's hardware.</p>
+<p>The panel shows the encoder in use, e.g. <code>encoder: hardware (h264_v4l2m2m on /dev/video11)</code>, or
+<code>software (libx264, preset ultrafast; this Pi has no hardware H.264 encoder)</code>.</p>
+<p><strong>How the hardware encoder is detected</strong> (once, when publishing first starts; remembered until
+campi restarts):
+1. the chip: the kernel's codec driver makes a video device named <code>bcm2835-codec-encode</code>
+   (usually <code>/dev/video11</code>); without it, campi uses software straight away;
+2. ffmpeg has the <code>h264_v4l2m2m</code> encoder;
+3. a 3-second test encode, which must give a keyframe every second and repeat the stream's
+   settings (SPS/PPS) with every keyframe, as YouTube and viewers who join later need. If the
+   settings come only once, campi adds them with ffmpeg's <code>dump_extra</code> filter and tests again.</p>
+<p>To check by hand on the Pi:
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>grep<span class="w"> </span>-l<span class="w"> </span>bcm2835-codec-encode<span class="w"> </span>/sys/class/video4linux/*/name<span class="w">      </span><span class="c1"># the chip</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ffmpeg<span class="w"> </span>-hide_banner<span class="w"> </span>-loglevel<span class="w"> </span>error<span class="w"> </span>-f<span class="w"> </span>lavfi<span class="w"> </span>-i<span class="w"> </span><span class="nv">testsrc</span><span class="o">=</span><span class="nv">size</span><span class="o">=</span>1280x720:rate<span class="o">=</span><span class="m">30</span><span class="w"> </span>-t<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">       </span>-c:v<span class="w"> </span>h264_v4l2m2m<span class="w"> </span>-b:v<span class="w"> </span>2500k<span class="w"> </span>-f<span class="w"> </span>null<span class="w"> </span>-<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span>works<span class="w">        </span><span class="c1"># the whole chain</span>
+</code></pre></div></p>
+<p><strong>Limits of the hardware encoder:</strong> up to 1080p at 30 fps (with <code>auto</code>, larger settings use
+software; with <code>hardware</code>, they're an error). <code>preset</code> doesn't apply to it. If it fails while
+publishing with <code>auto</code>, campi switches to software, keeps streaming and logs why; it tries the
+hardware again the next time publishing is started. With <code>hardware</code>, a failure is retried like
+any other ffmpeg error. campi's user must be in the <code>video</code> group (the installer does this).</p>
+<p><strong>Software encoding</strong> cost, roughly, on a Pi 5:</p>
 <table>
 <thead>
 <tr>
@@ -1951,8 +1976,8 @@ Rough CPU cost on a Pi 5:</p>
 <p><strong>From the web page:</strong> ⚙ Settings → Plugins → Publishing → <strong>Install / update</strong>. It runs the
 script below as root and shows its output (see <a href="../PLUGINS/#install-scripts-from-the-web-page">PLUGINS.md</a>
 for how, and how to turn it off). <strong>Or in a terminal:</strong></p>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>/home/pi/campi_server
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudo<span class="w"> </span>bash<span class="w"> </span>plugins/publish/install.sh
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nb">cd</span><span class="w"> </span>/home/pi/campi_server
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>sudo<span class="w"> </span>bash<span class="w"> </span>plugins/publish/install.sh
 </code></pre></div>
 campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few seconds.</p>
 <p>The script:
@@ -1970,9 +1995,9 @@ campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few second
 - <code>MEDIAMTX_VERSION=v1.21.3</code> installs a specific version.</p>
 <p>Run it again any time to upgrade MediaMTX.</p>
 <p>Useful commands:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>systemctl<span class="w"> </span>status<span class="w"> </span>mediamtx<span class="w">          </span><span class="c1"># is it running?</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>mediamtx<span class="w"> </span>-f<span class="w">          </span><span class="c1"># its log (you'll see campi connect as a publisher, viewers come and go)</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>campi<span class="w"> </span>-f<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>publish<span class="w">   </span><span class="c1"># campi's publisher messages</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>systemctl<span class="w"> </span>status<span class="w"> </span>mediamtx<span class="w">          </span><span class="c1"># is it running?</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>mediamtx<span class="w"> </span>-f<span class="w">          </span><span class="c1"># its log (you'll see campi connect as a publisher, viewers come and go)</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>campi<span class="w"> </span>-f<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>publish<span class="w">   </span><span class="c1"># campi's publisher messages</span>
 </code></pre></div></p>
 <h2 id="using-it">Using it<a class="headerlink" href="#using-it" title="Permanent link">&para;</a></h2>
 <h3 id="web-page">Web page<a class="headerlink" href="#web-page" title="Permanent link">&para;</a></h3>
@@ -2021,9 +2046,14 @@ campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few second
 <td>video bitrate</td>
 </tr>
 <tr>
+<td><code>encoder</code></td>
+<td><code>auto</code></td>
+<td><code>auto</code> (hardware if this Pi has it, else software), <code>software</code> (libx264) or <code>hardware</code> (<a href="#why-h264-and-why-ffmpeg">which encoder</a>)</td>
+</tr>
+<tr>
 <td><code>preset</code></td>
 <td><code>ultrafast</code></td>
-<td>encoder speed vs quality</td>
+<td>software encoder speed vs quality (not used by the hardware encoder)</td>
 </tr>
 <tr>
 <td><code>local_enabled</code></td>
@@ -2071,13 +2101,13 @@ campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few second
 <p>In the panel, each platform's section shows only its switch until you turn it on.</p>
 <p>Changing settings while publishing restarts ffmpeg (a second or two of interruption).</p>
 <h3 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w">            </span><span class="c1"># settings, requirements, status (state, outputs, view URLs); never the key</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">     </span>-d<span class="w"> </span><span class="s1">'{"settings": {"size": "1920x1080", "bitrate_kbps": 4500}}'</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">     </span>-d<span class="w"> </span><span class="s1">'{"secrets": {"youtube_key": "xxxx-xxxx-xxxx-xxxx-xxxx"}, "settings": {"youtube_enabled": true}, "enabled": true}'</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/start
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/stop
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w">            </span><span class="c1"># settings, requirements, status (state, outputs, view URLs); never the key</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">     </span>-d<span class="w"> </span><span class="s1">'{"settings": {"size": "1920x1080", "bitrate_kbps": 4500}}'</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">     </span>-d<span class="w"> </span><span class="s1">'{"secrets": {"youtube_key": "xxxx-xxxx-xxxx-xxxx-xxxx"}, "settings": {"youtube_enabled": true}, "enabled": true}'</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/start
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/stop
 </code></pre></div>
 Invalid values give <code>400</code> with the reason, and nothing is changed. Turning publishing on while
 ffmpeg is missing gives <code>409</code>, and it stays off. <code>requirements</code> says what's installed (<code>ffmpeg</code>,
@@ -2097,8 +2127,8 @@ status fields also at the top level of the response). Prefer <code>/plugins/publ
 <p>Delay is typically 0.5-1 s. If you prefer, a <strong>Browser Source</strong> with
 <code>http://&lt;pi&gt;:8889/campi</code> (WebRTC) also works and is often lower latency.</p>
 <h3 id="vlc--ffplay">VLC / ffplay<a class="headerlink" href="#vlc--ffplay" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>vlc<span class="w"> </span>rtsp://&lt;pi&gt;:8554/campi
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>ffplay<span class="w"> </span>-rtsp_transport<span class="w"> </span>tcp<span class="w"> </span>-fflags<span class="w"> </span>nobuffer<span class="w"> </span>rtsp://&lt;pi&gt;:8554/campi
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>vlc<span class="w"> </span>rtsp://&lt;pi&gt;:8554/campi
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>ffplay<span class="w"> </span>-rtsp_transport<span class="w"> </span>tcp<span class="w"> </span>-fflags<span class="w"> </span>nobuffer<span class="w"> </span>rtsp://&lt;pi&gt;:8554/campi
 </code></pre></div>
 <h3 id="browser">Browser<a class="headerlink" href="#browser" title="Permanent link">&para;</a></h3>
 <p><code>http://&lt;pi&gt;:8889/campi</code> opens MediaMTX's WebRTC player (sub-second delay). <code>http://&lt;pi&gt;:8888/campi</code>
@@ -2186,10 +2216,10 @@ platform, that can mute the stream or its recording, add a copyright claim, or g
 a strike. Use music you have the rights to stream: royalty-free libraries, YouTube's Audio
 Library, or Creative Commons tracks whose licence allows it.</p>
 <p>API (for scripts):
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music<span class="w">                                   </span><span class="c1"># the playlist</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>curl<span class="w"> </span>-F<span class="w"> </span><span class="nv">file</span><span class="o">=</span>@song1.mp3<span class="w"> </span>-F<span class="w"> </span><span class="nv">file</span><span class="o">=</span>@song2.flac<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music<span class="w">   </span><span class="c1"># upload</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music/&lt;id&gt;/move<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{"position": 0}'</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music/&lt;id&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music<span class="w">                                   </span><span class="c1"># the playlist</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>curl<span class="w"> </span>-F<span class="w"> </span><span class="nv">file</span><span class="o">=</span>@song1.mp3<span class="w"> </span>-F<span class="w"> </span><span class="nv">file</span><span class="o">=</span>@song2.flac<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music<span class="w">   </span><span class="c1"># upload</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music/&lt;id&gt;/move<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{"position": 0}'</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/music/&lt;id&gt;
 </code></pre></div>
 <code>GET /plugins/publish</code> → <code>status.audio</code> has the mode, the number of tracks, the total length and
 <code>now_playing</code> (name, position, track number).</p>
@@ -2229,10 +2259,10 @@ noise and rumble below 80 Hz, and uses a little more CPU.</p>
   <code>mic_device</code> (e.g. <code>hw:2,0</code>), used as is.
 - To list microphones on the Pi yourself: <code>arecord -l</code>.</p>
 <p>API:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/mics<span class="w">                       </span><span class="c1"># microphones found, and the one selected</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/mic/test<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{}'</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">     </span><span class="c1"># 2-second level test of the selected microphone (or {"device": "plughw:CARD=C920,DEV=0"});</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">     </span><span class="c1"># 409 if it's in use or not allowed, 404 if it isn't plugged in</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/mics<span class="w">                       </span><span class="c1"># microphones found, and the one selected</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish/mic/test<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{}'</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">     </span><span class="c1"># 2-second level test of the selected microphone (or {"device": "plughw:CARD=C920,DEV=0"});</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">     </span><span class="c1"># 409 if it's in use or not allowed, 404 if it isn't plugged in</span>
 </code></pre></div>
 <code>GET /plugins/publish</code> → <code>status.audio</code> has <code>mode</code>, and while publishing <code>mic</code> (device, name,
 <code>level_db</code>: the peak over the last 0.25 s) or <code>mic_problem</code> (why it's not used).</p>
@@ -2339,7 +2369,15 @@ lower <code>fps</code> or <code>size</code>.</p>
 </tr>
 <tr>
 <td><code>fps_actual</code> below the setting / choppy</td>
-<td>the Pi can't keep up: lower <code>size</code>, keep <code>preset=ultrafast</code>, check <code>htop</code></td>
+<td>the Pi can't keep up: on a Pi 4 use <code>encoder=auto</code> or <code>hardware</code>; otherwise lower <code>size</code>, keep <code>preset=ultrafast</code>, check <code>htop</code></td>
+</tr>
+<tr>
+<td><code>encoder: software (...)</code> on a Pi 4</td>
+<td>the reason is in brackets. "no hardware H.264 encoder": the codec driver isn't loaded (<code>grep -l bcm2835-codec-encode /sys/class/video4linux/*/name</code> finds nothing; check <code>dtoverlay</code>/kernel). "no permission": add campi's user to the <code>video</code> group and restart campi. "the hardware encoder failed: ...": ffmpeg's message; Start publishing again to retry</td>
+</tr>
+<tr>
+<td><code>encoder=hardware</code> and an error</td>
+<td>this Pi has no working hardware encoder (the error says why), or the size and frame rate are above 1080p30: use <code>auto</code> or <code>software</code></td>
 </tr>
 <tr>
 <td>picture is grey "campi"</td>

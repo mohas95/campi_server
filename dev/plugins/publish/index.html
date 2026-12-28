@@ -1751,9 +1751,15 @@
 <td>restart</td>
 </tr>
 <tr>
+<td><code>encoder</code></td>
+<td><code>auto</code></td>
+<td>auto: the Pi's hardware encoder if it has a working one (Pi 4, not Pi 5), else software. software: libx264, more CPU, a slightly better picture. hardware: always the hardware encoder (up to 1080p at 30 fps); an error if this Pi hasn't one. One of <code>auto</code>, <code>software</code>, <code>hardware</code>.</td>
+<td>restart</td>
+</tr>
+<tr>
 <td><code>preset</code></td>
 <td><code>ultrafast</code></td>
-<td>Encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate. One of <code>ultrafast</code>, <code>superfast</code>, <code>veryfast</code>.</td>
+<td>Software encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate (not used by the hardware encoder). One of <code>ultrafast</code>, <code>superfast</code>, <code>veryfast</code>.</td>
 <td>restart</td>
 </tr>
 </tbody>
