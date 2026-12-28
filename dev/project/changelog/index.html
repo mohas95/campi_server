@@ -3611,6 +3611,7 @@
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Publishing: the Pi 4's hardware H.264 encoder.</strong> A new <code>encoder</code> setting: <code>auto</code> (the default: the hardware encoder when this Pi has a working one, otherwise software), <code>software</code> (libx264, as before) or <code>hardware</code> (always the hardware encoder; an error on a Pi without one, never a silent switch to software). The hardware encoder takes most of the encoding work off the processor, so the Pi runs cooler and keeps up more easily. campi detects it once: the codec chip (<code>bcm2835-codec-encode</code>), ffmpeg's <code>h264_v4l2m2m</code>, and a 3-second test encode that checks the keyframes and repeated stream settings YouTube needs. Up to 1080p at 30 fps. With <code>auto</code>, if the hardware encoder fails while publishing, campi switches to software and keeps streaming. The panel shows the encoder in use and, for software, why. Guide: <a href="https://github.com/mohas95/campi_server/blob/main/docs/STREAMING.md#why-h264-and-why-ffmpeg">Streaming → Why H.264 and why ffmpeg</a>.</li>
+<li><a href="https://github.com/mohas95/campi_server/blob/main/docs/getting-started/hardware.md#for-streaming-optional">What you need</a>: which Raspberry Pis have the hardware encoder.</li>
 <li>Tests: <code>tests/test_encoder.py</code>.</li>
 </ul>
 <h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
