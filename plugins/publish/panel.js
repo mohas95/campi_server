@@ -239,6 +239,9 @@
                     : (lag < 1 ? `<span class="ok">in step with real time</span>` : `<span class="wait">${lag.toFixed(0)} s behind real time</span>`);
                 html += `<div class="plugin-state">&nbsp;&nbsp;timing: ${lagTxt}` +
                         (mem ? ` · ffmpeg ${mem} MB` : "") + `</div>`;
+                if (st.encoder) {
+                    html += `<div class="plugin-state">&nbsp;&nbsp;encoder: ${esc(st.encoder.kind)} (${esc(st.encoder.detail)})</div>`;
+                }
                 if (wd.restarts) {
                     const when = wd.last_time ? new Date(wd.last_time * 1000).toLocaleString() : "";
                     html += `<div class="plugin-state">&nbsp;&nbsp;watchdog restarts: ${wd.restarts} (last ${esc(when)}: ${esc(wd.last_reason || "")})</div>`;

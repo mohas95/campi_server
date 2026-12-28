@@ -7,8 +7,9 @@ How it works
     - A background thread takes the latest frame of the chosen stream (like a video viewer, so
       every other endpoint keeps working), scales it to a fixed output size, and writes it to
       ffmpeg at a constant frame rate.
-    - ffmpeg encodes H.264 once (libx264; the Pi 5 has no hardware encoder) and sends it to every
-      enabled destination with its "tee" output, together with the sound: silence (platforms
+    - ffmpeg encodes H.264 once and sends it to every
+      enabled destination with its "tee" output (the encoder: libx264 in software, or the Pi 4's
+      hardware encoder, see hwenc.py and the "encoder" setting), together with the sound: silence (platforms
       require an audio track), the music playlist, a microphone, or the microphone and music
       mixed. The local media server gets video only unless music_to_media_server is on.
     - A microphone that's missing doesn't stop the broadcast: it goes on with music or silence,
@@ -41,7 +42,7 @@ from flask import jsonify, request, send_file
 
 from campi_plugin import Plugin, Unavailable
 
-from . import mic
+from . import hwenc, mic
 from .music import MusicError, MusicLibrary
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
@@ -57,9 +58,14 @@ SPEC = {
     "bitrate_kbps": {"type": "int", "default": 2500, "min": 200, "max": 20000, "group": "Video",
                      "description": "video bitrate: 720p30 about 2500-4000, 1080p30 about 4500-6000 (Twitch max 6000). "
                                     "Each streaming platform needs this much upload"},
+    "encoder": {"type": "choice", "default": "auto", "choices": ["auto", "software", "hardware"], "group": "Video",
+                "description": "auto: the Pi's hardware encoder if it has a working one (Pi 4, not Pi 5), else software. "
+                               "software: libx264, more CPU, a slightly better picture. hardware: always the hardware "
+                               "encoder (up to 1080p at 30 fps); an error if this Pi hasn't one"},
     "preset": {"type": "choice", "default": "ultrafast", "choices": ["ultrafast", "superfast", "veryfast"],
                "group": "Video",
-               "description": "encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate"},
+               "description": "software encoder speed: ultrafast uses least CPU; slower presets look better at the "
+                              "same bitrate (not used by the hardware encoder)"},
     "audio": {"type": "choice", "default": "silent", "group": "Sound",
               "choices": ["silent", "music", "microphone", "microphone + music"],
               "description": "the stream's sound: silence, the music playlist (upload tracks above; it loops), "
@@ -137,6 +143,9 @@ SECRETS_SPEC["custom_key"] = {"type": "string", "default": "", "allow_empty": Tr
 
 PLACEHOLDER_BG = (32, 32, 36)
 RESTART_BACKOFF = (2, 5, 10, 20, 30, 60)       # seconds, per consecutive failure
+# ffmpeg messages that mean the video encoder itself failed (not a destination or the sound)
+ENCODER_ERROR = re.compile(r"v4l2|Could not open encoder|Error while opening encoder|Error initializing output stream"
+                           r"|Unknown encoder|Error while encoding|Error submitting video frame", re.IGNORECASE)
 LOG_LINE = re.compile(r"^(\[[^\]]+ @ 0x[0-9a-fA-F]+\] )?\[(\w+)\] (.*)$")
 METER_LINE = re.compile(r"lavfi\.astats\.Overall\.Peak_level=(-?[\d.]+|-inf)")
 MIC_RECHECK = 5.0                              # s between looks for a microphone that's missing
@@ -199,12 +208,14 @@ class Publisher(Plugin):
         self._reload_reason = "the sound changed"
         self._by_watchdog = False
         self._last_daily = None                  # date of the last daily restart
+        self._hw_failed = None                   # with encoder=auto: why the hardware encoder was given up
+        self._encoder_kind = None                # "hardware" or "software", the run in progress
         self._audio = {"mode": "silent", "tracks": [], "started": None, "mic": None, "mic_problem": None,
                        "wants_mic": False}
         self._mic_level = None                    # (peak dB, time) from the running ffmpeg
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
                         "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {},
-                        "lag_s": None, "ffmpeg_mem_mb": None,
+                        "lag_s": None, "ffmpeg_mem_mb": None, "encoder": None,
                         "watchdog": {"restarts": 0, "last_reason": None, "last_time": None}}
 
     # ------------------------------------------------------------------ plugin API
@@ -212,6 +223,7 @@ class Publisher(Plugin):
         self.stop()
         self._stop.clear()
         self._reload.clear()
+        self._hw_failed = None                   # (re)starting tries the hardware encoder again
         with self.lock:
             self._status.update(last_error=None, outputs={}, fps_actual=None, showing=None, lag_s=None,
                                 ffmpeg_mem_mb=None)
@@ -386,6 +398,7 @@ class Publisher(Plugin):
         fps = int(s["fps"])
         kbps = int(s["bitrate_kbps"])
         tee = "|".join(f"[{opts}]{url}" for _, url, opts in self.destinations())
+        video_args = self._video_encoder(s, w, h, fps, kbps)
         audio_in, audio_map = self._audio_input(s)
         return [
             # each log line tagged with its level; info only when the microphone's level meter
@@ -398,15 +411,47 @@ class Publisher(Plugin):
             # the microphone, or both mixed
             *audio_in,
             "-map", "0:v", *audio_map, "-ar", "48000", "-ac", "2",
-            "-c:v", "libx264", "-preset", s["preset"], "-tune", "zerolatency", "-pix_fmt", "yuv420p",
-            "-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{2 * kbps}k",
-            "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0",   # keyframe every 2 s
+            *video_args,
             "-c:a", "aac", "-b:a", "128k",
             # the audio never ends (silence, the looping playlist, the microphone): stop when the video does,
             # so closing stdin ends ffmpeg cleanly (outputs flushed, a proper end of stream sent)
             "-shortest",
             "-f", "tee", tee,
         ]
+
+    def _video_encoder(self, s, w, h, fps, kbps):
+        """ffmpeg's video encoder arguments, by the "encoder" setting; remembers the choice for status.
+        A keyframe every 2 s either way (YouTube wants 2-4 s). Raises ValueError (shown in the panel,
+        tried again every few seconds) when encoder=hardware can't be used."""
+        want = s["encoder"]
+        too_big = w * h * fps > hwenc.MAX_PIXEL_RATE
+        hw, why_not = None, None
+        if want != "software":
+            hw = hwenc.probe()
+            if want == "hardware":
+                if not hw["available"]:
+                    raise ValueError(f"hardware encoder: {hw['reason']} (set encoder to auto or software)")
+                if too_big:
+                    raise ValueError("the hardware encoder handles up to 1080p at 30 fps: lower size or fps, "
+                                     "or set encoder to software")
+            elif self._hw_failed:
+                why_not = f"the hardware encoder failed: {self._hw_failed}"
+            elif not hw["available"]:
+                why_not = hw["reason"]
+            elif too_big:
+                why_not = "the hardware encoder handles up to 1080p at 30 fps"
+        if hw is not None and why_not is None:
+            kind, detail = "hardware", f"{hwenc.CODEC} on {hw['device']}"
+            args = ["-c:v", hwenc.CODEC, "-pix_fmt", "yuv420p", "-b:v", f"{kbps}k", "-g", str(2 * fps), *hw["extra"]]
+        else:
+            kind, detail = "software", f"libx264, preset {s['preset']}" + (f" ({why_not})" if why_not else "")
+            args = ["-c:v", "libx264", "-preset", s["preset"], "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+                    "-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{2 * kbps}k",
+                    "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0"]
+        self._encoder_kind = kind
+        with self.lock:
+            self._status["encoder"] = {"kind": kind, "detail": detail}
+        return args
 
     def _audio_input(self, s):
         """(ffmpeg input args, map/filter args) for the sound, and remember what plays (for status).
@@ -826,6 +871,16 @@ class Publisher(Plugin):
             self._audio["started"] = None
         if self._stop.is_set() or self._reload.is_set():
             return True
+        if self._encoder_kind == "hardware" and self.ctx.settings["encoder"] == "auto":
+            bad = next((line for line in reversed(stderr_lines) if ENCODER_ERROR.search(line)), None)
+            if bad:
+                # auto: give up the hardware encoder until publishing is started again, keep streaming
+                bad = re.sub(r"^\[[^\]]+ @ 0x[0-9a-fA-F]+\] ", "", bad)
+                self._hw_failed = bad
+                self.ctx.log(f"the hardware encoder failed ({bad}): switching to the software encoder")
+                self._reload_reason = "switching to the software encoder"
+                self._reload.set()
+                return True
         detail = "; ".join(f"{n}: {e}" for n, e in failed.items()) or (stderr_lines[-1] if stderr_lines else "ffmpeg exited")
         self._set_state("retrying", detail)
         return ran_for > 60 and not failed

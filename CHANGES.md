@@ -2,6 +2,17 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.1.0 — 2026-12-28
+
+**Hardware video encoding on the Pi 4.** Publishing now uses the Pi's hardware H.264 encoder when it has one, so streaming takes much less CPU and the Pi runs cooler. Nothing else changes: the camera, its frames and the HTTP API are untouched. Upgrade: `git pull && sudo systemctl restart campi`. To keep encoding in software as before, set the publish plugin's `encoder` to `software`.
+
+### Added
+- **Publishing: the Pi 4's hardware H.264 encoder.** A new `encoder` setting: `auto` (the default: the hardware encoder when this Pi has a working one, otherwise software), `software` (libx264, as before) or `hardware` (always the hardware encoder; an error on a Pi without one, never a silent switch to software). The hardware encoder takes most of the encoding work off the processor, so the Pi runs cooler and keeps up more easily. campi detects it once: the codec chip (`bcm2835-codec-encode`), ffmpeg's `h264_v4l2m2m`, and a 3-second test encode that checks the keyframes and repeated stream settings YouTube needs. Up to 1080p at 30 fps. With `auto`, if the hardware encoder fails while publishing, campi switches to software and keeps streaming. The panel shows the encoder in use and, for software, why. Guide: [Streaming → Why H.264 and why ffmpeg](https://github.com/mohas95/campi_server/blob/main/docs/STREAMING.md#why-h264-and-why-ffmpeg).
+- Tests: `tests/test_encoder.py`.
+
+### Changed
+- On a Pi 4, publishing now uses the hardware encoder by default (`encoder=auto`). Set `encoder` to `software` for the previous behaviour.
+
 ## v1.0.4 — 2026-12-28
 
 **24/7 streams that stay watchable.** A YouTube stream running for a day or more could get stuck on the buffering wheel while Studio said "Excellent connection" and campi said everything was fine. The cause: after each short upload stall (a Wi-Fi reconnect or band switch), the video lost the stalled seconds while the music and microphone did not, so the sound drifted further ahead of the picture with every stall. Fixed, plus a watchdog and an optional daily reconnect. Nothing to do when upgrading: the new settings have safe defaults and there are no new dependencies. Upgrade: `git pull && sudo systemctl restart campi`.

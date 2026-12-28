@@ -41,7 +41,8 @@ In the **Publishing (OBS / VLC / browsers / YouTube / Twitch ...)** panel on the
 | `size` | `1280x720` | Output size; the stream is scaled (with black bars if the shape differs). Suggested: `640x360`, `854x480`, `1280x720`, `1920x1080`. | restart |
 | `fps` | `30` | Output frames per second (constant; frames repeat if the camera is slower). From 1 to 60. | restart |
 | `bitrate_kbps` | `2500` | Video bitrate: 720p30 about 2500-4000, 1080p30 about 4500-6000 (Twitch max 6000). Each streaming platform needs this much upload. From 200 to 20000. | restart |
-| `preset` | `ultrafast` | Encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate. One of `ultrafast`, `superfast`, `veryfast`. | restart |
+| `encoder` | `auto` | auto: the Pi's hardware encoder if it has a working one (Pi 4, not Pi 5), else software. software: libx264, more CPU, a slightly better picture. hardware: always the hardware encoder (up to 1080p at 30 fps); an error if this Pi hasn't one. One of `auto`, `software`, `hardware`. | restart |
+| `preset` | `ultrafast` | Software encoder speed: ultrafast uses least CPU; slower presets look better at the same bitrate (not used by the hardware encoder). One of `ultrafast`, `superfast`, `veryfast`. | restart |
 
 ### Sound
 

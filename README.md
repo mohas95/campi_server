@@ -48,7 +48,7 @@ sudo bash scripts/install.sh            # add --with-streaming for OBS / YouTube
 Open **`http://<pi-address>:5000`**, pick your camera and press **Configure**. That's it: campi now starts on boot.
 
 - **Update:** `git pull && sudo bash scripts/install.sh`
-- **A specific release:** add `--branch v1.0.4` to `git clone`
+- **A specific release:** add `--branch v1.1.0` to `git clone`
 - **Everything the installer does, manual install, running without the service:** [docs/INSTALL.md](docs/INSTALL.md)
 
 ## 💻 Supported platforms
@@ -61,7 +61,7 @@ Open **`http://<pi-address>:5000`**, pick your camera and press **Configure**. T
 | **Python** | 3.10 or later. The installer uses the system's (3.11 on Bookworm, 3.13 on Trixie). |
 | **USB webcams** | Any webcam with **MJPG** (recommended) or an uncompressed format such as YUYV. Cameras that only send H.264 or H.265 can't be decoded. |
 | **OAK cameras** | Luxonis OAK cameras with DepthAI v3, mostly tested with an **OAK-D Pro**. Depth needs a model with a stereo pair (OAK-D, OAK-D Pro). Connect it to a USB 3 port. |
-| **Streaming** | H.264 is encoded by the Pi's processor (the Pi 5 has no hardware encoder): 720p at 30 fps takes about a third of one core. |
+| **Streaming** | H.264 is encoded by the Pi's hardware encoder where there is one (Pi 4), otherwise by the processor (the Pi 5 has no hardware encoder): 720p at 30 fps takes about a third of one core. |
 
 Details, including power, storage and network: [What you need](https://mohas95.github.io/campi_server/latest/getting-started/hardware/).
 
@@ -99,6 +99,7 @@ Details, including power, storage and network: [What you need](https://mohas95.g
 - H.264 to **OBS, VLC and browsers** (RTSP, WebRTC, HLS) through MediaMTX
 - Go live on **YouTube, Twitch, Facebook, Kick** or any RTMP / SRT server, several at once from one encode
 - Sound: a looping **music playlist**, a **USB microphone**, or both
+- Uses the **Pi 4's hardware H.264 encoder** when there is one, software otherwise
 - Keeps broadcasting through camera reconnects; stream keys stay private
 
 </td>

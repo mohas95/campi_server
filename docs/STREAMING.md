@@ -26,7 +26,7 @@ camera ─▶ campi (latest frame of the chosen stream)
              │
              ├─▶ /video, /streams, /capture, /groups ...   (unchanged)
              │
-             └─▶ publisher thread ─▶ ffmpeg (libx264, encodes once)
+             └─▶ publisher thread ─▶ ffmpeg (H.264, encodes once)
                                         ├─▶ MediaMTX  rtsp://127.0.0.1:8554/campi ─▶ OBS, VLC, browsers
                                         ├─▶ YouTube   rtmps://a.rtmp.youtube.com/live2/<key>
                                         ├─▶ Twitch    rtmp://ingest.global-contribute.live-video.net/app/<key>
@@ -57,9 +57,40 @@ OBS, VLC, browsers and streaming platforms all expect a compressed video stream.
 is just a series of JPEGs: it works in a browser tab but is huge, and most streaming tools don't
 accept it. H.264 is the format everything understands.
 
-The Raspberry Pi 5 has **no hardware H.264 encoder** (the Pi 4 had one; the Pi 5 dropped it), so
-ffmpeg encodes in software with libx264, using the fastest settings (`ultrafast`, `zerolatency`).
-Rough CPU cost on a Pi 5:
+**Which encoder** (the `encoder` setting):
+- **`auto`** (default): the Pi's **hardware H.264 encoder** when it has a working one (Pi 4, Pi 3,
+  Zero 2, Compute Module 4), otherwise software. The Pi 5 has no hardware encoder.
+- **`software`**: ffmpeg encodes with libx264 on the processor, with the fastest settings
+  (`ultrafast`, `zerolatency`). A slightly better picture at the same bitrate, much more CPU.
+- **`hardware`**: always the hardware encoder. On a Pi without one, the panel shows an error and
+  the stream doesn't start, so you never run on software thinking it's hardware.
+
+The panel shows the encoder in use, e.g. `encoder: hardware (h264_v4l2m2m on /dev/video11)`, or
+`software (libx264, preset ultrafast; this Pi has no hardware H.264 encoder)`.
+
+**How the hardware encoder is detected** (once, when publishing first starts; remembered until
+campi restarts):
+1. the chip: the kernel's codec driver makes a video device named `bcm2835-codec-encode`
+   (usually `/dev/video11`); without it, campi uses software straight away;
+2. ffmpeg has the `h264_v4l2m2m` encoder;
+3. a 3-second test encode, which must give a keyframe every second and repeat the stream's
+   settings (SPS/PPS) with every keyframe, as YouTube and viewers who join later need. If the
+   settings come only once, campi adds them with ffmpeg's `dump_extra` filter and tests again.
+
+To check by hand on the Pi:
+```bash
+grep -l bcm2835-codec-encode /sys/class/video4linux/*/name      # the chip
+ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=1280x720:rate=30 -t 1 \
+       -c:v h264_v4l2m2m -b:v 2500k -f null - && echo works        # the whole chain
+```
+
+**Limits of the hardware encoder:** up to 1080p at 30 fps (with `auto`, larger settings use
+software; with `hardware`, they're an error). `preset` doesn't apply to it. If it fails while
+publishing with `auto`, campi switches to software, keeps streaming and logs why; it tries the
+hardware again the next time publishing is started. With `hardware`, a failure is retried like
+any other ffmpeg error. campi's user must be in the `video` group (the installer does this).
+
+**Software encoding** cost, roughly, on a Pi 5:
 
 | Output     | CPU (of 4 cores)     |
 |------------|----------------------|
@@ -143,7 +174,8 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 | `size`            | `1280x720`                         | output size (16:9; other shapes get black bars) |
 | `fps`             | `30`                               | output frame rate |
 | `bitrate_kbps`    | `2500`                             | video bitrate |
-| `preset`          | `ultrafast`                        | encoder speed vs quality |
+| `encoder`         | `auto`                             | `auto` (hardware if this Pi has it, else software), `software` (libx264) or `hardware` ([which encoder](#why-h264-and-why-ffmpeg)) |
+| `preset`          | `ultrafast`                        | software encoder speed vs quality (not used by the hardware encoder) |
 | `local_enabled`   | on                                 | publish to MediaMTX |
 | `local_url`       | `rtsp://127.0.0.1:8554/campi`      | where; the last part (`campi`) is the stream name viewers use |
 | `<platform>_enabled` | off                             | stream to that platform: `youtube`, `twitch`, `facebook`, `kick` |
@@ -399,7 +431,9 @@ lower `fps` or `size`.
 | YouTube shows buffering after a day or so, Studio says "Excellent" | update campi (sound drifted ahead of the picture after Wi-Fi stalls, fixed in v1.0.4); keep `watchdog` on; turn off Auto-stop in Studio; see [24/7 streams](#247-streams) |
 | YouTube Studio says "no data" | the key belongs to a different stream; or the channel isn't enabled for live yet |
 | OBS/VLC show nothing | is the state `publishing` and `local: ok`? Open `http://<pi>:8889/campi` to rule out OBS settings |
-| `fps_actual` below the setting / choppy | the Pi can't keep up: lower `size`, keep `preset=ultrafast`, check `htop` |
+| `fps_actual` below the setting / choppy | the Pi can't keep up: on a Pi 4 use `encoder=auto` or `hardware`; otherwise lower `size`, keep `preset=ultrafast`, check `htop` |
+| `encoder: software (...)` on a Pi 4 | the reason is in brackets. "no hardware H.264 encoder": the codec driver isn't loaded (`grep -l bcm2835-codec-encode /sys/class/video4linux/*/name` finds nothing; check `dtoverlay`/kernel). "no permission": add campi's user to the `video` group and restart campi. "the hardware encoder failed: ...": ffmpeg's message; Start publishing again to retry |
+| `encoder=hardware` and an error | this Pi has no working hardware encoder (the error says why), or the size and frame rate are above 1080p30: use `auto` or `software` |
 | picture is grey "campi" | the camera is reconnecting, or `source_stream` names a stream the current pipeline doesn't have (the placeholder says which) |
 | picture blocky | raise `bitrate_kbps` (and check your upload speed: it must cover every platform that's on) |
 | no microphone in the list | `arecord -l` on the Pi: if it's missing there too, try another USB port or cable. Then **look again** in the panel |
