@@ -110,3 +110,17 @@ def test_ffmpeg_is_stopped_with_ctrl_c(publisher):
     publisher._proc = proc
     publisher._kill_ffmpeg()
     assert proc.calls == ["close", signal.SIGINT, "wait"]
+
+
+def test_ffmpeg_cant_outlive_campi(app_module, monkeypatch):
+    """ffmpeg is started under setpriv --pdeathsig, so the kernel stops it if campi dies."""
+    import shutil
+
+    import plugins.publish.publisher as P
+    monkeypatch.setattr(P, "_GUARD", None)
+    if shutil.which("setpriv"):
+        assert P.parent_death_guard() == ["setpriv", "--pdeathsig", "TERM", "--"]
+    monkeypatch.setattr(P, "_GUARD", None)
+    monkeypatch.setattr(P.shutil, "which", lambda name: None)
+    assert P.parent_death_guard() == []                 # no setpriv: ffmpeg starts as before
+    monkeypatch.setattr(P, "_GUARD", None)

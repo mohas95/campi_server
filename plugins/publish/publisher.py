@@ -29,6 +29,7 @@ How it works
 
 import math
 import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -192,6 +193,29 @@ def viewing_urls(local_url, host):
     name = m.group(2)
     return {"rtsp": f"rtsp://{host}:8554/{name}", "webrtc": f"http://{host}:8889/{name}",
             "hls": f"http://{host}:8888/{name}"}
+
+
+_GUARD = None
+
+
+def parent_death_guard():
+    """Arguments that start ffmpeg so the kernel stops it (SIGTERM, a clean stop) if campi's process
+    dies without stopping it: a crash, or gunicorn replacing a stuck worker. Without -shortest,
+    ffmpeg doesn't stop when its video input closes, so it would otherwise go on streaming sound
+    (and keep the microphone) with campi gone. setpriv (util-linux) runs ffmpeg in its own place,
+    same process id. [] if setpriv isn't there or can't do it."""
+    global _GUARD
+    if _GUARD is None:
+        _GUARD = []
+        if shutil.which("setpriv"):
+            try:
+                ok = subprocess.run(["setpriv", "--pdeathsig", "TERM", "--", "true"],
+                                    capture_output=True, timeout=5).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                ok = False
+            if ok:
+                _GUARD = ["setpriv", "--pdeathsig", "TERM", "--"]
+    return list(_GUARD)
 
 
 class Publisher(Plugin):
@@ -743,7 +767,8 @@ class Publisher(Plugin):
         self._set_state("starting")
         self.ctx.log(f"starting: {', '.join(n + ' ' + (mask_url(u) if n != 'local' else u) for n, u, _ in dests)}")
 
-        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self._proc = subprocess.Popen(parent_death_guard() + cmd, stdin=subprocess.PIPE,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         with self.lock:
             self._audio["started"] = time.time()          # the playlist starts playing now
         stderr_lines = deque(maxlen=30)

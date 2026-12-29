@@ -8,7 +8,8 @@ All notable changes to this project are recorded here, newest first.
 
 ### Fixed
 - **Publishing: microphone sound lost with the hardware encoder.** ffmpeg's `-shortest` option held the sound back until the video had caught up. The hardware encoder keeps frames a little longer than the software one, and together with the microphone's level meter that held the microphone up until its buffer overflowed (`ALSA buffer xrun` in ffmpeg's messages), and that stretch of sound was lost. campi no longer uses `-shortest`. To stop publishing it now ends the video and sends ffmpeg Ctrl-C (SIGINT), which still closes the stream properly.
-- Tests: the new way of stopping ffmpeg (`tests/test_stream_reliability.py`).
+- **Publishing: ffmpeg can't outlive campi.** Without `-shortest`, ffmpeg no longer stops by itself when campi's video stops, so it's now started under `setpriv --pdeathsig` (util-linux, part of Raspberry Pi OS): if campi's process dies without stopping it (a crash, or gunicorn replacing a stuck worker), the kernel stops ffmpeg, instead of it going on streaming sound and holding the microphone. Without `setpriv`, ffmpeg starts as before.
+- Tests: the new way of stopping ffmpeg, and the parent-death guard (`tests/test_stream_reliability.py`).
 
 ## v1.1.0 — 2026-12-28
 
