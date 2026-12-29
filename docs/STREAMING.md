@@ -433,6 +433,7 @@ lower `fps` or `size`.
 | OBS/VLC show nothing | is the state `publishing` and `local: ok`? Open `http://<pi>:8889/campi` to rule out OBS settings |
 | `fps_actual` below the setting / choppy | the Pi can't keep up: on a Pi 4 use `encoder=auto` or `hardware`; otherwise lower `size`, keep `preset=ultrafast`, check `htop` |
 | `encoder: software (...)` on a Pi 4 | the reason is in brackets. "no hardware H.264 encoder": the codec driver isn't loaded (`grep -l bcm2835-codec-encode /sys/class/video4linux/*/name` finds nothing; check `dtoverlay`/kernel). "no permission": add campi's user to the `video` group and restart campi. "the hardware encoder failed: ...": ffmpeg's message; Start publishing again to retry |
+| sound cuts in and out with the hardware encoder (ffmpeg says `ALSA buffer xrun`) | fixed in v1.1.1: update campi. The microphone's sound was held back too long and its buffer overflowed |
 | `encoder=hardware` and an error | this Pi has no working hardware encoder (the error says why), or the size and frame rate are above 1080p30: use `auto` or `software` |
 | picture is grey "campi" | the camera is reconnecting, or `source_stream` names a stream the current pipeline doesn't have (the placeholder says which) |
 | picture blocky | raise `bitrate_kbps` (and check your upload speed: it must cover every platform that's on) |

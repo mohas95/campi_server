@@ -29,6 +29,7 @@ How it works
 
 import math
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -413,9 +414,11 @@ class Publisher(Plugin):
             "-map", "0:v", *audio_map, "-ar", "48000", "-ac", "2",
             *video_args,
             "-c:a", "aac", "-b:a", "128k",
-            # the audio never ends (silence, the looping playlist, the microphone): stop when the video does,
-            # so closing stdin ends ffmpeg cleanly (outputs flushed, a proper end of stream sent)
-            "-shortest",
+            # No -shortest: it makes ffmpeg hold the sound back until the video has caught up, and
+            # with the Pi's hardware encoder (which keeps frames longer) together with the
+            # microphone's level meter, that held the microphone up until its buffer overflowed
+            # ("ALSA buffer xrun": sound lost). The sound never ends by itself, so _kill_ffmpeg
+            # stops ffmpeg with Ctrl-C (SIGINT) instead, which still ends the stream cleanly.
             "-f", "tee", tee,
         ]
 
@@ -666,9 +669,16 @@ class Publisher(Plugin):
     def _kill_ffmpeg(self):
         proc, self._proc = self._proc, None
         if proc and proc.poll() is None:
+            # End of the video, then Ctrl-C: ffmpeg stops reading, flushes its encoders and closes
+            # its outputs properly (the platforms see a clean end of stream). The sound inputs never
+            # end, so closing stdin alone doesn't stop it. Killed if it hasn't stopped in 3 s.
             try:
                 proc.stdin.close()
             except Exception:
+                pass
+            try:
+                proc.send_signal(signal.SIGINT)
+            except OSError:
                 pass
             try:
                 proc.wait(timeout=3)

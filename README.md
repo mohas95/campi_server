@@ -48,7 +48,7 @@ sudo bash scripts/install.sh            # add --with-streaming for OBS / YouTube
 Open **`http://<pi-address>:5000`**, pick your camera and press **Configure**. That's it: campi now starts on boot.
 
 - **Update:** `git pull && sudo bash scripts/install.sh`
-- **A specific release:** add `--branch v1.1.0` to `git clone`
+- **A specific release:** add `--branch v1.1.1` to `git clone`
 - **Everything the installer does, manual install, running without the service:** [docs/INSTALL.md](docs/INSTALL.md)
 
 ## 💻 Supported platforms

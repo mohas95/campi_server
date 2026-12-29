@@ -77,3 +77,36 @@ def test_an_old_monitor_log_gets_the_new_columns(app_module, tmp_path):
     with open(path, newline="") as f:
         rows = list(csv.reader(f))
     assert rows[0] == FIELDS and len(rows) == 2 and rows[1][0] == "1"
+
+
+def test_ffmpeg_is_stopped_with_ctrl_c(publisher):
+    """No -shortest (it made the hardware encoder lose microphone sound): closing the video
+    doesn't end ffmpeg, so it's stopped with SIGINT, which still closes the stream properly."""
+    import signal
+
+    class FakeProc:
+        pid, done, calls = 1, False, []
+
+        def poll(self):
+            return 0 if self.done else None
+
+        class stdin:  # noqa: N801
+            @staticmethod
+            def close():
+                FakeProc.calls.append("close")
+
+        def send_signal(self, sig):
+            self.calls.append(sig)
+            self.done = True
+
+        def wait(self, timeout=None):
+            self.calls.append("wait")
+            return 0
+
+        def kill(self):
+            self.calls.append("kill")
+
+    proc = FakeProc()
+    publisher._proc = proc
+    publisher._kill_ffmpeg()
+    assert proc.calls == ["close", signal.SIGINT, "wait"]

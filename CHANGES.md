@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.1.1 — 2026-12-29
+
+**Sound with the hardware encoder.** With `encoder=hardware` (or `auto` on a Pi 4) and the microphone on, the stream's sound cut in and out or went missing on YouTube, while the software encoder was fine. Fixed. Upgrade: `git pull && sudo systemctl restart campi`.
+
+### Fixed
+- **Publishing: microphone sound lost with the hardware encoder.** ffmpeg's `-shortest` option held the sound back until the video had caught up. The hardware encoder keeps frames a little longer than the software one, and together with the microphone's level meter that held the microphone up until its buffer overflowed (`ALSA buffer xrun` in ffmpeg's messages), and that stretch of sound was lost. campi no longer uses `-shortest`. To stop publishing it now ends the video and sends ffmpeg Ctrl-C (SIGINT), which still closes the stream properly.
+- Tests: the new way of stopping ffmpeg (`tests/test_stream_reliability.py`).
+
 ## v1.1.0 — 2026-12-28
 
 **Hardware video encoding on the Pi 4.** Publishing now uses the Pi's hardware H.264 encoder when it has one, so streaming takes much less CPU and the Pi runs cooler. Nothing else changes: the camera, its frames and the HTTP API are untouched. Upgrade: `git pull && sudo systemctl restart campi`. To keep encoding in software as before, set the publish plugin's `encoder` to `software`.
