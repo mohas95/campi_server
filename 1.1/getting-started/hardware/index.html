@@ -1531,11 +1531,47 @@ from a browser on any computer, tablet or phone on the same network, or from you
 USB 3: depth and high frame rates need the bandwidth.</p>
 <h2 id="for-streaming-optional">For streaming (optional)<a class="headerlink" href="#for-streaming-optional" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Encoding is done by the Pi's processor.</strong> The Pi 5 has no hardware H.264 encoder, so 720p at
-  30 fps takes about a third of one core, and 1080p most of one
-  (<a href="../../STREAMING/#why-h264-and-why-ffmpeg">why</a>).</li>
-<li><strong>Upload bandwidth</strong> for each streaming platform you send to: 2.5 to 6 Mbit/s each.</li>
-<li><strong>Sound</strong> (optional): a USB microphone, a USB sound card, or a webcam's built-in microphone.</li>
+<li>
+<p><strong>Video encoding</strong> (H.264) is done by the Pi's hardware encoder where there is one, otherwise
+  by its processor. The publish plugin picks it by itself (<code>encoder=auto</code>)
+  (<a href="../../STREAMING/#why-h264-and-why-ffmpeg">details</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Computer</th>
+<th>H.264 encoding</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Raspberry Pi 5</strong></td>
+<td>processor (libx264)</td>
+<td>No hardware encoder. 720p at 30 fps takes about a third of one core, 1080p most of one.</td>
+</tr>
+<tr>
+<td><strong>Raspberry Pi 4</strong>, Pi 400, Compute Module 4</td>
+<td><strong>hardware</strong> (<code>h264_v4l2m2m</code>)</td>
+<td>Up to 1080p at 30 fps and about 6 Mbit/s, with almost no processor load. Software encoding is much heavier on a Pi 4's slower processor.</td>
+</tr>
+<tr>
+<td>Raspberry Pi 3, Zero 2 W</td>
+<td>hardware</td>
+<td>Has the encoder too, but campi needs a 64-bit OS and hasn't been tried on these.</td>
+</tr>
+<tr>
+<td>other computers</td>
+<td>processor (libx264)</td>
+<td>The hardware encoders of other computers (Intel, NVIDIA, ...) aren't used.</td>
+</tr>
+</tbody>
+</table>
+<p>The panel shows the encoder in use. To check a Pi by hand:
+<code>grep -l bcm2835-codec-encode /sys/class/video4linux/*/name</code> names the encoder's device
+if there is one.
+- <strong>Upload bandwidth</strong> for each streaming platform you send to: 2.5 to 6 Mbit/s each.
+- <strong>Sound</strong> (optional): a USB microphone, a USB sound card, or a webcam's built-in microphone.</p>
+</li>
 </ul>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <p><a href="../../INSTALL/">Install campi</a>, then go through the <a href="../first-steps/">First steps</a>.</p>

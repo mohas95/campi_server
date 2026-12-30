@@ -2376,6 +2376,10 @@ lower <code>fps</code> or <code>size</code>.</p>
 <td>the reason is in brackets. "no hardware H.264 encoder": the codec driver isn't loaded (<code>grep -l bcm2835-codec-encode /sys/class/video4linux/*/name</code> finds nothing; check <code>dtoverlay</code>/kernel). "no permission": add campi's user to the <code>video</code> group and restart campi. "the hardware encoder failed: ...": ffmpeg's message; Start publishing again to retry</td>
 </tr>
 <tr>
+<td>sound cuts in and out with the hardware encoder (ffmpeg says <code>ALSA buffer xrun</code>)</td>
+<td>fixed in v1.1.1: update campi. The microphone's sound was held back too long and its buffer overflowed</td>
+</tr>
+<tr>
 <td><code>encoder=hardware</code> and an error</td>
 <td>this Pi has no working hardware encoder (the error says why), or the size and frame rate are above 1080p30: use <code>auto</code> or <code>software</code></td>
 </tr>
