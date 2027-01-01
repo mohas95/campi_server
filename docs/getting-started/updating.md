@@ -14,7 +14,7 @@ Releases are tested versions, listed with their changes on the
 ```bash
 cd ~/campi_server
 git fetch --tags
-git checkout v1.1.1              # the release you want
+git checkout v1.2.0              # the release you want
 sudo bash scripts/install.sh     # add --with-streaming if you use the publish plugin
 ```
 

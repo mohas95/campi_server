@@ -457,7 +457,9 @@ messages.
 emoji use the emoji font). campi downloads each picture once, in the background, and only from the
 platforms' own image servers (Twitch's `static-cdn.jtvnw.net`, Kick's `files.kick.com`, YouTube's
 `ggpht.com` / `googleusercontent.com`); until it's there, the emote's name is shown. Animated emotes
-show their first frame. With `chat_emotes` off, emotes are shown by name.
+show their first frame. At most 300 pictures are kept in memory (about 10 MB), the least recently
+used forgotten first; after a restart they're downloaded again as they're used. With `chat_emotes`
+off, emotes are shown by name.
 
 **The look:** the song box and the chat boxes each have a colour and an opacity (`0`: no box, text
 only), and the text has a colour; names get a colour per viewer, or the text colour

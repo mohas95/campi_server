@@ -339,3 +339,25 @@ def test_a_pattern_is_checked():
     assert coerce_param("x", spec, "abc") == "abc" and coerce_param("x", spec, "") == ""
     with pytest.raises(ValueError, match="letters only"):
         coerce_param("x", spec, "abc1")
+
+
+@needs_pillow
+def test_the_emote_cache_stays_small(monkeypatch):
+    import io
+    from PIL import Image
+    def big(url):
+        b = io.BytesIO()
+        Image.new("RGBA", (1000, 500), (255, 0, 0, 255)).save(b, "PNG")
+        return b.getvalue()
+    monkeypatch.setattr(overlay, "EMOTE_KEEP", 3)
+    cache = overlay.EmoteCache(fetch=big)
+    urls = [f"https://files.kick.com/emotes/{i}/fullsize" for i in range(5)]
+    for u in urls[:3]:
+        cache.get(u, 20)
+    assert wait_until(lambda: all(cache.get(u, 20) is not None for u in urls[:3]))
+    assert max(cache._img[urls[0]].size) <= overlay.EMOTE_MAX_SIDE               # stored small
+    cache.get(urls[0], 20)                                                      # used again: kept longest
+    for u in urls[3:]:
+        cache.get(u, 20)
+    assert wait_until(lambda: all(cache.get(u, 20) is not None for u in urls[3:]))
+    assert len(cache._img) == 3 and urls[0] in cache._img and urls[1] not in cache._img

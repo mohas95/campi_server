@@ -59,8 +59,9 @@ def rgb(hex_colour, default=(0, 0, 0)):
 # --------------------------------------------------------------------------- emotes
 # Emote pictures come only from the platforms' own image servers.
 EMOTE_HOSTS = ("static-cdn.jtvnw.net", "files.kick.com", "ggpht.com", "googleusercontent.com", "ytimg.com")
-EMOTE_MAX_BYTES = 2_000_000
-EMOTE_KEEP = 800
+EMOTE_MAX_BYTES = 2_000_000           # the downloaded file
+EMOTE_MAX_SIDE = 96                   # pixels: stored at most this big (drawn at about the text height)
+EMOTE_KEEP = 300                      # pictures kept: at most ~10 MB of memory (96 x 96 x 4 bytes each)
 
 
 def _http_fetch(url):
@@ -79,7 +80,8 @@ class EmoteCache:
 
     def __init__(self, fetch=_http_fetch):
         self.fetch = fetch
-        self._img = {}                   # url -> RGBA image, or False if it couldn't be had
+        self._img = {}                   # url -> RGBA image, or False if it couldn't be had; least
+                                         # recently used first
         self._sized = {}                 # (url, height) -> resized image
         self._pending = set()
         self._queue = queue.Queue()
@@ -96,6 +98,8 @@ class EmoteCache:
     def get(self, url, height):
         with self._lock:
             base = self._img.get(url)
+            if base is not None:
+                self._img[url] = self._img.pop(url)          # used now: to the end of the queue
             if base is None:
                 if url not in self._pending and self.allowed(url):
                     self._pending.add(url)
@@ -122,16 +126,17 @@ class EmoteCache:
                 im = Image.open(io.BytesIO(self.fetch(url)))
                 im.seek(0)                                    # animated: the first frame
                 im = im.convert("RGBA")
-                if max(im.size) > 256:
-                    im.thumbnail((256, 256))
+                if max(im.size) > EMOTE_MAX_SIDE:
+                    im.thumbnail((EMOTE_MAX_SIDE, EMOTE_MAX_SIDE))
                 result = im
             except Exception:
                 result = False
             with self._lock:
-                if len(self._img) >= EMOTE_KEEP:               # forget the oldest
-                    for old in list(self._img)[: EMOTE_KEEP // 4]:
-                        self._img.pop(old, None)
-                    self._sized.clear()
+                while len(self._img) >= EMOTE_KEEP:           # forget the least recently used
+                    old = next(iter(self._img))
+                    del self._img[old]
+                    for key in [k for k in self._sized if k[0] == old]:
+                        del self._sized[key]
                 self._img[url] = result
                 self._pending.discard(url)
                 self.version += 1
