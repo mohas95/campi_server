@@ -2119,7 +2119,7 @@ campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few second
 | <code>music_to_media_server</code> | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |
 | <code>watchdog</code>        | on                                 | restart the broadcast if it falls &gt; 5 s behind, hangs, or ffmpeg's memory grows (<a href="#247-streams">24/7 streams</a>) |
 | <code>watchdog_memory_mb</code> | <code>800</code>                           | ffmpeg memory limit for the watchdog |
-| <code>daily_restart</code>   | <code>off</code>                              | reconnect once a day at this hour, e.g. <code>04:00</code> |</p>
+| <code>daily_restart</code>   | <code>off</code>                              | reconnect at these times of day, e.g. <code>04:00</code>, or <code>04:00, 16:00</code> for twice a day |</p>
 <p>In the panel, each platform's section shows only its switch until you turn it on.</p>
 <p>Changing settings while publishing restarts ffmpeg (a second or two of interruption), except the
 <a href="#overlays">overlay</a> settings, which apply at once.</p>
@@ -2575,9 +2575,13 @@ never loses time.</p>
 <p>A first restart is immediate. If it keeps firing soon after starting, it backs off like a crash
 (2, 5, 10 ... 60 s). The panel shows how far behind real time the stream is, ffmpeg's memory, and
 the watchdog restarts with their reason; the log has each one.</p>
-<p><strong>Daily reconnect</strong> (<code>daily_restart</code>, off by default): reconnects once a day at the hour you
-pick, in the Pi's time, e.g. <code>04:00</code> when nobody watches. It's a safety net if the stream still
-gets stuck after a day or more.</p>
+<p><strong>Planned reconnects</strong> (<code>daily_restart</code>, off by default): reconnects at the times of day you list,
+in the Pi's time: <code>04:00</code> once a day when nobody watches, or <code>04:00, 16:00</code> twice a day (times
+like <code>03:30</code> work too). A safety net for streams that get stuck after many hours. YouTube treats
+streams over 12 hours differently (it only archives shorter ones), so if yours stalls around the
+12-hour mark, two reconnects 12 hours apart are worth trying. Each time fires once a day, within 5
+minutes after it, and never in a run that started less than 2 minutes before; the panel lists it
+with the watchdog's restarts, as "planned reconnect at 04:00".</p>
 <p><strong>On YouTube:</strong> in the stream's settings in Studio, turn off <strong>Auto-stop</strong> (or "Enable
 auto-stop"), so YouTube keeps the same broadcast open across a short reconnect instead of
 ending it. YouTube cuts a single broadcast into a new video after 12 hours of archive, but the
