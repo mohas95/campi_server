@@ -50,7 +50,8 @@ comes back on its own.
     ---
 
     H.264 to OBS, VLC and browsers, and live on YouTube, Twitch, Facebook or Kick, with music or a
-    microphone.
+    microphone, the Pi 4's hardware encoder, and overlays of the song playing and all the
+    platforms' chats combined.
 
     [:octicons-arrow-right-24: Streaming](STREAMING.md)
 

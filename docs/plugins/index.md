@@ -6,7 +6,7 @@ API, so a plugin can't take the camera down, and campi updates don't break plugi
 
 | Plugin | What it does | Reference | Guide |
 |---|---|---|---|
-| **Publishing** (`publish`) | H.264 to OBS, VLC and browsers (through MediaMTX), and live on YouTube, Twitch, Facebook, Kick or any RTMP / SRT server, with music or a microphone | [Settings](publish.md) | [Streaming](../STREAMING.md) |
+| **Publishing** (`publish`) | H.264 to OBS, VLC and browsers (through MediaMTX), and live on YouTube, Twitch, Facebook, Kick or any RTMP / SRT server, with music or a microphone, and overlays of the song and the platforms' combined chat | [Settings](publish.md) | [Streaming](../STREAMING.md) |
 | **Timelapse** (`timelapse`) | Saves the chosen streams, data and calibration every N seconds, and cleans up by age, size and free space | [Settings](timelapse.md) | [Timelapse](../PLUGINS.md#the-timelapse-plugin) |
 | **Monitor** (`monitor`) | Records the frame rate, network, Wi-Fi and the Pi's health every minute: charts, daily CSV logs, warnings, optional Wi-Fi recovery | [Settings](monitor.md) | [Monitor](../PLUGINS.md#the-monitor-plugin) |
 
