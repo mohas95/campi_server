@@ -2319,26 +2319,86 @@ It takes precedence over the file. To remove a saved key, save it empty through 
 <p>campi can draw two things onto the published video:
 - <strong>The song that's playing</strong> (<code>overlay_song</code>), e.g. <code>♪ Anno Domini Beats - Remember</code>: the music
   file's name without its extension. Name your files "Artist - Title" for a tidy overlay.
-- <strong>The YouTube live chat</strong> (<code>overlay_chat</code>): the newest messages, each fading out after
-  <code>chat_seconds</code>. Super Chats are highlighted with their amount, and your own messages have a gold
-  name. A message deleted by you or a moderator disappears from the overlay too.</p>
-<p>They're drawn into the picture itself, so they show on every destination (YouTube, Twitch, the
-media server) and stay in YouTube's archive of the stream. Changing an overlay setting applies at
-once, without restarting the stream. Each box is drawn once when its text changes and then
-blended into each frame; a new 720p frame costs about 1 ms on a fast computer, a few ms on a Pi 4.</p>
-<p><strong>Which chat.</strong> campi reads the chat without signing in to Google and without any API quota: it
-reads the public chat the way YouTube's own chat page does. This is unofficial, so a change on
-YouTube's side can stop it working; the panel then says why, and the stream itself carries on. Tell
-campi which video's chat to read, because a stream key can't tell it:
-- <strong><code>chat_video</code></strong>: the stream's link (<code>https://www.youtube.com/live/...</code>, <code>youtu.be/...</code>) or its
-  video ID. Best when you have more than one stream live on your channel. A new broadcast has a new
-  ID, so update it then.
-- <strong><code>chat_channel</code></strong>, with <code>chat_video</code> empty: your channel, as <code>@handle</code> or a channel link. campi
-  finds its live video by itself, and switches over when you start a new broadcast (it checks every
-  5 minutes). With two streams live on the channel at once, YouTube decides which one that is: set
-  <code>chat_video</code> instead.</p>
-<p>The panel shows what the chat overlay is doing: <code>reading the chat of &lt;video&gt; (N messages)</code>, or
-<code>waiting</code> with the reason (not live yet, chat off, the stream ended).</p>
+- <strong>The live chat</strong> (<code>overlay_chat</code>) of <strong>YouTube, Twitch, Kick and Facebook, combined</strong> in one
+  box: the newest messages, each fading out after <code>chat_seconds</code>. When more than one platform's chat
+  is shown, each message has a small <strong>YT / TW / K / FB</strong> label in the platform's colour
+  (<code>chat_labels</code>). Super Chats and Twitch bits are highlighted with their amount, and your own
+  messages have a gold name. A message deleted by you or a moderator disappears from the overlay
+  too, and so do the messages of someone banned or timed out.</p>
+<p>They're drawn into the picture itself, so they show on every destination and stay in the
+platforms' archives. campi encodes the video once for all destinations, so every platform shows the
+same combined chat: viewers on YouTube see the Twitch messages too, marked as such. (A separate
+overlay per platform would need a separate encode per platform, more than a Pi can do reliably.)
+Changing an overlay setting applies at once, without restarting the stream. Each box is drawn once
+when its text changes and then blended into each frame; a new 720p frame costs about 1 ms on a fast
+computer, a few ms on a Pi 4.</p>
+<p><strong>Which chats.</strong> Each platform's chat is shown when its setting is filled in. A stream key can't
+tell campi where the chat is, so say it:</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Setting</th>
+<th>How it's read</th>
+<th>Sign-in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>YouTube</td>
+<td><code>chat_video</code>: the stream's link or video ID, or <code>chat_channel</code>: <code>@handle</code></td>
+<td>the public chat, read the way YouTube's own chat page does (unofficial)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Twitch</td>
+<td><code>chat_twitch</code>: the channel name or link</td>
+<td>Twitch's official chat server, read-only anonymous login</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Kick</td>
+<td><code>chat_kick</code>: the channel name or link, or its chatroom number</td>
+<td>Kick's public chat feed, the one kick.com's chat uses (unofficial)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Facebook</td>
+<td><code>chat_facebook_page</code>: the Page's ID or username, plus the <code>facebook_chat_token</code> secret</td>
+<td>the official Live Video API (the Page's live video, then its live comments)</td>
+<td>a Page access token</td>
+</tr>
+</tbody>
+</table>
+<p><em>Unofficial</em> means a change on that platform's side can stop it working: the panel then says why
+for that platform, the other chats carry on, and so does the stream.</p>
+<ul>
+<li><strong>YouTube:</strong> with <code>chat_video</code> empty and <code>chat_channel</code> set, campi finds the channel's live video
+  by itself and follows you to a new broadcast (it checks every 5 minutes). With two streams live on
+  the channel at once, YouTube decides which one that is: set <code>chat_video</code> instead. A new broadcast
+  has a new video ID, so update <code>chat_video</code> then.</li>
+<li><strong>Kick:</strong> campi looks up the channel's chatroom number at kick.com, but Kick's Cloudflare
+  protection often blocks that from programs (the panel says so). Then put the <strong>chatroom number</strong>
+  in <code>chat_kick</code> instead: open <code>https://kick.com/api/v2/channels/&lt;your channel&gt;</code> in a browser and
+  find <code>"chatroom":{"id":</code> followed by the number. If Kick changes its chat feed's key, campi can be
+  pointed at the new one with <code>Environment=CAMPI_KICK_PUSHER_KEY=...</code> in the service (the key is in
+  the <code>ws-us2.pusher.com/app/&lt;key&gt;</code> address in a browser's network tab on kick.com).</li>
+<li><strong>Facebook:</strong> works for live videos on a <strong>Page</strong> (not a personal profile). It needs a Page access
+  token, which stays on the Pi like the stream keys. Meta changes these screens often, but roughly:</li>
+<li>At <a href="https://developers.facebook.com">developers.facebook.com</a>, create an app (any type that
+     offers Facebook Login or the Pages API), as the Page's admin.</li>
+<li>In the <strong>Graph API Explorer</strong>, pick the app, then <strong>Get Page Access Token</strong>, and allow
+     <code>pages_show_list</code>, <code>pages_read_engagement</code> and <code>pages_read_user_content</code>.</li>
+<li>That token expires within hours. To make one that doesn't: in the <strong>Access Token Debugger</strong>,
+     extend the <em>user</em> token to a long-lived one, then in the Graph API Explorer with that token ask
+     for <code>me/accounts</code>: the <code>access_token</code> listed there for your Page doesn't expire.</li>
+<li>Put it in the <code>facebook_chat_token</code> secret, and the Page's ID (also in <code>me/accounts</code>) in
+     <code>chat_facebook_page</code>. Changing the secret restarts publishing (a couple of seconds).</li>
+</ul>
+<p>If the token stops working (changed password, removed permission), the panel says
+  <code>the Page access token has expired or lacks permissions</code>: make a new one the same way.</p>
+<p>The panel shows a line per platform: <code>chat, Twitch: reading mohas95 (12 messages)</code>, or <code>waiting</code>
+with the reason (not live yet, chat off, blocked lookup, token problem).</p>
 <p><strong>What gets drawn stays in the archive.</strong> YouTube keeps the video with the overlay in it, even if a
 message is deleted later. <code>chat_hide_links</code> (on by default) shows links as <code>[link]</code>, and
 <code>chat_blocked_words</code> leaves out messages, or names, containing any of the words you list (commas
@@ -2347,6 +2407,17 @@ between them). Live moderation still works as usual in YouTube Studio.</p>
 plugin's installer puts in all three (<code>sudo bash plugins/publish/install.sh</code>, or <strong>Install / update</strong>
 in Settings → Plugins); restart campi afterwards. Without the emoji font, emoji are left out of the
 messages.</p>
+<p><strong>Emotes</strong> are drawn as pictures: YouTube channel emotes, Twitch emotes and Kick emotes (Unicode
+emoji use the emoji font). campi downloads each picture once, in the background, and only from the
+platforms' own image servers (Twitch's <code>static-cdn.jtvnw.net</code>, Kick's <code>files.kick.com</code>, YouTube's
+<code>ggpht.com</code> / <code>googleusercontent.com</code>); until it's there, the emote's name is shown. Animated emotes
+show their first frame. With <code>chat_emotes</code> off, emotes are shown by name.</p>
+<p><strong>The look:</strong> the song box and the chat boxes each have a colour and an opacity (<code>0</code>: no box, text
+only), and the text has a colour; names get a colour per viewer, or the text colour
+(<code>chat_name_colors</code>). Your own messages keep a gold name, and Super Chats and bits keep their blue
+box so they stand out. Colours are picked with a colour picker in the panel (<code>#rrggbb</code> in the API).</p>
+<p>In the panel the overlay settings are in three groups: <strong>Overlays</strong> (what's shown and where),
+<strong>Overlay chats</strong> (the platforms) and <strong>Overlay look</strong>. Click a group's heading to fold it.</p>
 <table>
 <thead>
 <tr>
@@ -2356,6 +2427,11 @@ messages.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><strong>Overlays</strong></td>
+<td></td>
+<td></td>
+</tr>
 <tr>
 <td><code>overlay_song</code></td>
 <td>off</td>
@@ -2369,17 +2445,7 @@ messages.</p>
 <tr>
 <td><code>overlay_chat</code></td>
 <td>off</td>
-<td>show the YouTube live chat</td>
-</tr>
-<tr>
-<td><code>chat_video</code></td>
-<td>empty</td>
-<td>the stream's link or video ID</td>
-</tr>
-<tr>
-<td><code>chat_channel</code></td>
-<td>empty</td>
-<td>your channel, when <code>chat_video</code> is empty</td>
+<td>show the live chat, all platforms below combined</td>
 </tr>
 <tr>
 <td><code>chat_position</code></td>
@@ -2405,6 +2471,76 @@ messages.</p>
 <td><code>overlay_size</code></td>
 <td><code>100</code></td>
 <td>text size, %</td>
+</tr>
+<tr>
+<td><strong>Overlay chats</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>chat_video</code></td>
+<td>empty</td>
+<td>YouTube: the stream's link or video ID</td>
+</tr>
+<tr>
+<td><code>chat_channel</code></td>
+<td>empty</td>
+<td>YouTube: your channel, when <code>chat_video</code> is empty</td>
+</tr>
+<tr>
+<td><code>chat_twitch</code></td>
+<td>empty</td>
+<td>Twitch: the channel name or link</td>
+</tr>
+<tr>
+<td><code>chat_kick</code></td>
+<td>empty</td>
+<td>Kick: the channel name or link, or its chatroom number</td>
+</tr>
+<tr>
+<td><code>chat_facebook_page</code></td>
+<td>empty</td>
+<td>Facebook: the Page's ID or username</td>
+</tr>
+<tr>
+<td><code>facebook_chat_token</code> (secret)</td>
+<td>not set</td>
+<td>Facebook: a Page access token</td>
+</tr>
+<tr>
+<td><strong>Overlay look</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>song_box_color</code>, <code>song_box_opacity</code></td>
+<td><code>#000000</code>, <code>60</code></td>
+<td>the song box</td>
+</tr>
+<tr>
+<td><code>chat_box_color</code>, <code>chat_box_opacity</code></td>
+<td><code>#000000</code>, <code>60</code></td>
+<td>the messages' boxes</td>
+</tr>
+<tr>
+<td><code>overlay_text_color</code></td>
+<td><code>#ffffff</code></td>
+<td>the song's and messages' text</td>
+</tr>
+<tr>
+<td><code>chat_name_colors</code></td>
+<td><code>per viewer</code></td>
+<td>or <code>text colour</code></td>
+</tr>
+<tr>
+<td><code>chat_emotes</code></td>
+<td>on</td>
+<td>emotes as pictures (off: their names)</td>
+</tr>
+<tr>
+<td><code>chat_labels</code></td>
+<td>on</td>
+<td>a YT / TW / K / FB label on each message, when more than one chat is shown</td>
 </tr>
 <tr>
 <td><code>chat_hide_links</code></td>
@@ -2511,11 +2647,27 @@ lower <code>fps</code> or <code>size</code>.</p>
 </tr>
 <tr>
 <td>the chat overlay shows another stream's chat</td>
-<td>two streams are live on your channel and <code>chat_channel</code> picked the other one: set <code>chat_video</code></td>
+<td>two streams are live on your YouTube channel and <code>chat_channel</code> picked the other one: set <code>chat_video</code></td>
 </tr>
 <tr>
-<td>the chat overlay stopped, the panel shows an error</td>
-<td>YouTube may have changed its chat page (the overlay reads it unofficially). The stream is unaffected; tell me the error</td>
+<td><code>chat, Kick: waiting: Kick blocked the lookup ...</code></td>
+<td>Cloudflare blocked the channel-name lookup: put the chatroom number in <code>chat_kick</code> (<a href="#overlays">how</a>)</td>
+</tr>
+<tr>
+<td><code>chat, Facebook: waiting: ... expired or lacks permissions</code></td>
+<td>make a new Page access token (<a href="#overlays">how</a>) and put it in <code>facebook_chat_token</code></td>
+</tr>
+<tr>
+<td><code>chat, Facebook: waiting: ... has no live video right now</code></td>
+<td>the Page isn't live yet (it checks again), or you're streaming to a personal profile: only Pages are supported</td>
+</tr>
+<tr>
+<td>one platform's chat stopped, the panel shows an error</td>
+<td>for YouTube and Kick, the platform may have changed how its chat works (they're read unofficially). The other chats and the stream carry on; tell me the error</td>
+</tr>
+<tr>
+<td>emotes shown as their names</td>
+<td>the picture is still downloading (a moment), the Pi can't reach the platform's image server, or <code>chat_emotes</code> is off</td>
 </tr>
 <tr>
 <td>emoji missing from chat messages in the overlay</td>

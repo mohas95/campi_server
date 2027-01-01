@@ -975,6 +975,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#overlay-chats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlay chats
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#overlay-look" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlay look
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-server" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1567,6 +1589,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#overlay-chats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlay chats
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#overlay-look" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlay look
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-server" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1910,19 +1954,7 @@
 <tr>
 <td><code>overlay_chat</code></td>
 <td>off</td>
-<td>Show the YouTube live chat (no sign-in: read like YouTube's chat page, unofficial, so it can stop working if YouTube changes it).</td>
-<td>at once</td>
-</tr>
-<tr>
-<td><code>chat_video</code></td>
-<td>(empty)</td>
-<td>The live stream's link or video ID. Empty: chat_channel's live video.</td>
-<td>at once</td>
-</tr>
-<tr>
-<td><code>chat_channel</code></td>
-<td>(empty)</td>
-<td>Your channel (@handle or link), used when chat_video is empty: its live video is found by itself, also after a new broadcast. With two streams live at once, set chat_video instead.</td>
+<td>Show the live chat: the chats of all the platforms set below, combined.</td>
 <td>at once</td>
 </tr>
 <tr>
@@ -1953,6 +1985,116 @@
 <td><code>overlay_size</code></td>
 <td><code>100</code></td>
 <td>Text size, % (100: readable at 720p). From 50 to 250.</td>
+<td>at once</td>
+</tr>
+</tbody>
+</table>
+<h3 id="overlay-chats">Overlay chats<a class="headerlink" href="#overlay-chats" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+<th>Applied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>chat_video</code></td>
+<td>(empty)</td>
+<td>YouTube: the live stream's link or video ID (no sign-in; read like YouTube's chat page, unofficial). Empty: chat_channel's live video.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_channel</code></td>
+<td>(empty)</td>
+<td>YouTube: your channel (@handle or link), used when chat_video is empty: its live video is found by itself, also after a new broadcast. With two streams live at once, set chat_video instead.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_twitch</code></td>
+<td>(empty)</td>
+<td>Twitch: the channel name or link (official chat server, no sign-in).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_kick</code></td>
+<td>(empty)</td>
+<td>Kick: the channel name or link, or its chatroom number if the name lookup is blocked (public chat feed, unofficial, no sign-in).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_facebook_page</code></td>
+<td>(empty)</td>
+<td>Facebook: the Page's ID or username; its live video's comments are read with the facebook_chat_token secret (official API).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>facebook_chat_token</code></td>
+<td>(secret)</td>
+<td>Facebook Page access token, for the chat overlay's Facebook comments (write-only; see the streaming guide for getting one). The environment variable <code>CAMPI_FACEBOOK_CHAT_TOKEN</code> overrides it.</td>
+<td>restart</td>
+</tr>
+</tbody>
+</table>
+<h3 id="overlay-look">Overlay look<a class="headerlink" href="#overlay-look" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+<th>Applied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>song_box_color</code></td>
+<td><code>#000000</code></td>
+<td>The song box's colour.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>song_box_opacity</code></td>
+<td><code>60</code></td>
+<td>The song box's opacity, % (0: text only). From 0 to 100.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_box_color</code></td>
+<td><code>#000000</code></td>
+<td>The chat messages' box colour.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_box_opacity</code></td>
+<td><code>60</code></td>
+<td>The chat messages' box opacity, % (0: text only). From 0 to 100.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>overlay_text_color</code></td>
+<td><code>#ffffff</code></td>
+<td>Colour of the song and the messages' text.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_name_colors</code></td>
+<td><code>per viewer</code></td>
+<td>Viewers' names: a colour each, or the text colour (yours stays gold). One of <code>per viewer</code>, <code>text colour</code>.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_emotes</code></td>
+<td>on</td>
+<td>Show the platforms' emotes as pictures (off: their names).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_labels</code></td>
+<td>on</td>
+<td>Mark each message with its platform (when more than one chat is shown).</td>
 <td>at once</td>
 </tr>
 <tr>

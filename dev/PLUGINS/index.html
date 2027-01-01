@@ -2273,7 +2273,7 @@ modules that are already imported: Settings → <strong>Server</strong> → <str
 </tr>
 <tr>
 <td><code>settings</code></td>
-<td><code>{name: spec}</code>, same format as pipeline params: <code>type</code> (<code>int</code>, <code>float</code>, <code>bool</code>, <code>choice</code>, <code>size</code>, <code>string</code>), <code>default</code>, <code>min</code>/<code>max</code>, <code>choices</code>, <code>description</code>, <code>group</code>; for strings <code>allow_empty</code>, <code>max_length</code>, <code>schemes</code>, <code>forbidden_chars</code>. Plus: <code>"live": True</code> (applied by <code>settings_changed</code> without a restart), <code>"suggest": "streams"</code> (the page suggests the camera's stream names) and, on a <code>bool</code>, <code>"group_switch": True</code> (the group's on/off switch: the page hides the rest of the group, including its secrets, while it's off)</td>
+<td><code>{name: spec}</code>, same format as pipeline params: <code>type</code> (<code>int</code>, <code>float</code>, <code>bool</code>, <code>choice</code>, <code>size</code>, <code>string</code>), <code>default</code>, <code>min</code>/<code>max</code>, <code>choices</code>, <code>description</code>, <code>group</code>; for strings <code>allow_empty</code>, <code>max_length</code>, <code>schemes</code>, <code>forbidden_chars</code>, <code>pattern</code> (with <code>pattern_hint</code>) and <code>"format": "color"</code> (a colour picker, <code>#rrggbb</code>). Each <code>group</code> becomes a heading in the panel that folds with a click. Plus: <code>"live": True</code> (applied by <code>settings_changed</code> without a restart), <code>"suggest": "streams"</code> (the page suggests the camera's stream names) and, on a <code>bool</code>, <code>"group_switch": True</code> (the group's on/off switch: the page hides the rest of the group, including its secrets, while it's off)</td>
 </tr>
 <tr>
 <td><code>settings_order</code></td>
@@ -2428,7 +2428,9 @@ as root. Write it so that it:
 <a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">});</span>
 </code></pre></div>
 <code>el</code> is your area of the panel; the settings and buttons are drawn for you. Escape anything you
-insert (<code>campi.escapeHtml</code>).</p>
+insert (<code>campi.escapeHtml</code>). To make a section of your area fold like the settings groups, call
+<code>campi.foldable(headingElement, bodyElement, "&lt;plugin&gt;:section:&lt;name&gt;")</code>: clicking the heading
+shows or hides the body, remembered in the browser.</p>
 <hr />
 <h2 id="sharing-a-plugin-pip">Sharing a plugin (pip)<a class="headerlink" href="#sharing-a-plugin-pip" title="Permanent link">&para;</a></h2>
 <p><strong>Choose any licence.</strong> campi is GPL v3, but its <a href="https://github.com/mohas95/campi_server/blob/main/PLUGIN-EXCEPTION.md">plugin exception</a> lets a

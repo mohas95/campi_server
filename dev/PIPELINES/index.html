@@ -1916,6 +1916,14 @@ examples in this guide are under <a href="https://spdx.org/licenses/MIT-0.html">
 <td>For <code>string</code>: allow <code>""</code> (default no), maximum length (default 500), allowed URL schemes (e.g. <code>["rtsp", "http"]</code>), characters to reject</td>
 </tr>
 <tr>
+<td><code>pattern</code>, <code>pattern_hint</code></td>
+<td>For <code>string</code>: a regular expression the whole value must match (an empty value is still allowed with <code>allow_empty</code>), and the error message when it doesn't</td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td>For <code>string</code>: <code>"color"</code> makes it a colour (<code>#rrggbb</code>, checked), shown with a colour picker</td>
+</tr>
+<tr>
 <td><code>description</code></td>
 <td>Shown next to the input in the web page</td>
 </tr>
