@@ -2,6 +2,11 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.2.1 — 2027-01-01
+
+### Changed
+- **Publishing: several reconnect times a day.** `daily_restart` takes a list of times, e.g. `04:00, 16:00` to reconnect twice a day, for streams that get stuck after many hours (on YouTube, long streams can stall around the 12-hour mark). Minutes work too (`03:30`); `off` still turns it off, and a saved single time keeps working. Invalid times are rejected with a clear message. The panel lists each one as "planned reconnect at HH:MM".
+
 ## v1.2.0 — 2027-01-01
 
 **Overlays on the video: the song that's playing, and the YouTube, Twitch, Kick and Facebook chats combined, with emotes and your own colours.** Drawn into the picture. Also: settings groups fold in the web page. Upgrade: `git pull && sudo bash scripts/install.sh --with-streaming` (installs the overlay fonts and Pillow, then restarts campi).

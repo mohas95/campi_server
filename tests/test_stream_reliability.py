@@ -36,7 +36,7 @@ def test_daily_reconnect_fires_once_at_its_hour(client, publisher, monkeypatch):
     monkeypatch.setattr(P.time, "localtime", lambda *a: clock["t"])
     publisher._last_daily = None
     assert not publisher._daily_restart_due(ran_for=10)          # just started: never
-    assert publisher._daily_restart_due(ran_for=3600)
+    assert publisher._daily_restart_due(ran_for=3600) == "03:00"
     assert not publisher._daily_restart_due(ran_for=3600)        # not twice the same day
     clock["t"] = time.struct_time((2026, 12, 28, 4, 1, 0, 0, 362, 0))
     publisher._last_daily = None
@@ -44,6 +44,29 @@ def test_daily_reconnect_fires_once_at_its_hour(client, publisher, monkeypatch):
     client.post("/plugins/publish", json={"settings": {"daily_restart": "off"}})
     clock["t"] = time.struct_time((2026, 12, 29, 3, 1, 0, 0, 363, 0))
     assert not publisher._daily_restart_due(ran_for=3600)        # off
+
+
+def test_several_reconnect_times(client, publisher, monkeypatch):
+    import plugins.publish.publisher as P
+    assert client.post("/plugins/publish", json={"settings": {"daily_restart": "16:30, 4:00"}}).status_code == 200
+    assert publisher.restart_times() == [(4, 0), (16, 30)]
+    clock = {"t": None}
+    monkeypatch.setattr(P.time, "localtime", lambda *a: clock["t"])
+    publisher._last_daily = None
+    fired = []
+    for day in (28, 29):
+        for hh in range(24):
+            for mm in range(60):
+                clock["t"] = time.struct_time((2026, 12, day, hh, mm, 0, 0, 362, 0))
+                due = publisher._daily_restart_due(ran_for=3600)
+                if due:
+                    fired.append((day, due, hh, mm))
+    assert fired == [(28, "04:00", 4, 0), (28, "16:30", 16, 30), (29, "04:00", 4, 0), (29, "16:30", 16, 30)]
+    for bad in ("25:00", "3am", "04:00,", "04:60", "04:00; 16:00"):
+        r = client.post("/plugins/publish", json={"settings": {"daily_restart": bad}})
+        assert r.status_code == 400 and "like 04:00" in r.get_json()["error"], bad
+    client.post("/plugins/publish", json={"settings": {"daily_restart": "off"}})
+    assert publisher.restart_times() == []
 
 
 def test_a_watchdog_restart_is_recorded(publisher):

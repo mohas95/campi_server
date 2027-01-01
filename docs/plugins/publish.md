@@ -64,7 +64,7 @@ In the **Publishing (OBS / VLC / browsers / YouTube / Twitch ...)** panel on the
 |---|---|---|---|
 | `watchdog` | on | Restart the broadcast (a gap of 2-3 s) if it falls more than 5 s behind real time, if ffmpeg stops taking frames for 20 s, or if its memory grows past watchdog_memory_mb. | restart |
 | `watchdog_memory_mb` | `800` | Ffmpeg memory limit for the watchdog, in MB (it normally uses 100-300). From 100 to 8000. | restart |
-| `daily_restart` | `off` | Also reconnect once a day at this hour (the Pi's time): a safety net for streams that run for days. One of `off`, `00:00`, `01:00`, `02:00`, `03:00`, `04:00`, `05:00`, `06:00`, `07:00`, `08:00`, `09:00`, `10:00`, `11:00`, `12:00`, `13:00`, `14:00`, `15:00`, `16:00`, `17:00`, `18:00`, `19:00`, `20:00`, `21:00`, `22:00`, `23:00`. | restart |
+| `daily_restart` | `off` | Also reconnect at these times of day (the Pi's time), e.g. 04:00, or 04:00, 16:00 for twice a day: a safety net for long streams; off: never. | restart |
 
 ### Overlays
 

@@ -193,7 +193,7 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 | `music_to_media_server` | off                          | also send the sound (music and/or microphone) to the media server (OBS / VLC / HLS) |
 | `watchdog`        | on                                 | restart the broadcast if it falls > 5 s behind, hangs, or ffmpeg's memory grows ([24/7 streams](#247-streams)) |
 | `watchdog_memory_mb` | `800`                           | ffmpeg memory limit for the watchdog |
-| `daily_restart`   | `off`                              | reconnect once a day at this hour, e.g. `04:00` |
+| `daily_restart`   | `off`                              | reconnect at these times of day, e.g. `04:00`, or `04:00, 16:00` for twice a day |
 
 In the panel, each platform's section shows only its switch until you turn it on.
 
@@ -520,9 +520,13 @@ A first restart is immediate. If it keeps firing soon after starting, it backs o
 (2, 5, 10 ... 60 s). The panel shows how far behind real time the stream is, ffmpeg's memory, and
 the watchdog restarts with their reason; the log has each one.
 
-**Daily reconnect** (`daily_restart`, off by default): reconnects once a day at the hour you
-pick, in the Pi's time, e.g. `04:00` when nobody watches. It's a safety net if the stream still
-gets stuck after a day or more.
+**Planned reconnects** (`daily_restart`, off by default): reconnects at the times of day you list,
+in the Pi's time: `04:00` once a day when nobody watches, or `04:00, 16:00` twice a day (times
+like `03:30` work too). A safety net for streams that get stuck after many hours. YouTube treats
+streams over 12 hours differently (it only archives shorter ones), so if yours stalls around the
+12-hour mark, two reconnects 12 hours apart are worth trying. Each time fires once a day, within 5
+minutes after it, and never in a run that started less than 2 minutes before; the panel lists it
+with the watchdog's restarts, as "planned reconnect at 04:00".
 
 **On YouTube:** in the stream's settings in Studio, turn off **Auto-stop** (or "Enable
 auto-stop"), so YouTube keeps the same broadcast open across a short reconnect instead of

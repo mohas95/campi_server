@@ -49,6 +49,8 @@ from .music import MusicError, MusicLibrary
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
 
+_TIME = r"(?:[01]?\d|2[0-3]):[0-5]\d"      # 4:00, 04:00 ... 23:59
+
 SPEC = {
     "source_stream": {"type": "string", "default": "default", "group": "Source", "suggest": "streams",
                       "description": "stream to publish; 'default' = the stream selected for the camera"},
@@ -92,10 +94,11 @@ SPEC = {
                                 "if ffmpeg stops taking frames for 20 s, or if its memory grows past watchdog_memory_mb"},
     "watchdog_memory_mb": {"type": "int", "default": 800, "min": 100, "max": 8000, "group": "Reliability",
                            "description": "ffmpeg memory limit for the watchdog, in MB (it normally uses 100-300)"},
-    "daily_restart": {"type": "choice", "default": "off", "group": "Reliability",
-                      "choices": ["off"] + [f"{h:02d}:00" for h in range(24)],
-                      "description": "also reconnect once a day at this hour (the Pi's time): a safety net "
-                                     "for streams that run for days"},
+    "daily_restart": {"type": "string", "default": "off", "group": "Reliability", "max_length": 200,
+                      "pattern": r"off|" + _TIME + r"(\s*,\s*" + _TIME + r")*",
+                      "pattern_hint": "must be off, or times like 04:00 or 04:00, 16:00",
+                      "description": "also reconnect at these times of day (the Pi's time), e.g. 04:00, or "
+                                     "04:00, 16:00 for twice a day: a safety net for long streams; off: never"},
     # Overlays (overlay.py; chat.py and the platforms' chat readers): drawn into the picture, so
     # they show everywhere and in the platforms' archives. "live": changed without restarting.
     "overlay_song": {"type": "bool", "default": False, "group": "Overlays", "live": True,
@@ -300,7 +303,7 @@ class Publisher(Plugin):
         self._reload = threading.Event()        # restart ffmpeg now (playlist changed, watchdog), no backoff
         self._reload_reason = "the sound changed"
         self._by_watchdog = False
-        self._last_daily = None                  # date of the last daily restart
+        self._last_daily = None                  # (date, time) of the last planned reconnect
         self._hw_failed = None                   # with encoder=auto: why the hardware encoder was given up
         self._encoder_kind = None                # "hardware" or "software", the run in progress
         self._audio = {"mode": "silent", "tracks": [], "started": None, "mic": None, "mic_problem": None,
@@ -733,17 +736,31 @@ class Publisher(Plugin):
         self._reload_reason = reason
         self._reload.set()
 
+    def restart_times(self):
+        """[(hour, minute)] of daily_restart, in order."""
+        value = self.ctx.settings["daily_restart"].strip()
+        if value in ("", "off"):
+            return []
+        times = set()
+        for part in value.split(","):
+            h, _, m = part.strip().partition(":")
+            times.add((int(h), int(m)))
+        return sorted(times)
+
     def _daily_restart_due(self, ran_for):
-        """True once a day, at the daily_restart hour (the Pi's local time)."""
-        at = self.ctx.settings["daily_restart"]
-        if at == "off" or ran_for < DAILY_RESTART_MIN_RUN:
-            return False
+        """The daily_restart time that is due now, as "HH:MM", or None. Each time fires once a day,
+        within 5 minutes after it (the Pi's local time), and only in a run that lasted 2 minutes."""
+        if ran_for < DAILY_RESTART_MIN_RUN:
+            return None
         now = time.localtime()
         today = time.strftime("%Y-%m-%d", now)
-        if now.tm_hour == int(at[:2]) and now.tm_min < 5 and self._last_daily != today:
-            self._last_daily = today
-            return True
-        return False
+        minute_of_day = now.tm_hour * 60 + now.tm_min
+        for h, m in self.restart_times():
+            at = h * 60 + m
+            if 0 <= minute_of_day - at < 5 and self._last_daily != (today, (h, m)):
+                self._last_daily = (today, (h, m))
+                return f"{h:02d}:{m:02d}"
+        return None
 
     # ------------------------------------------------------------------ endpoints
     def _uses_music(self):
@@ -1032,8 +1049,9 @@ class Publisher(Plugin):
                 if s["watchdog"] and mem is not None and mem > s["watchdog_memory_mb"]:
                     self._watchdog_restart(f"ffmpeg uses {mem} MB (limit {s['watchdog_memory_mb']} MB)")
                     break
-                if self._daily_restart_due(elapsed):
-                    self._watchdog_restart(f"daily reconnect at {s['daily_restart']}")
+                due = self._daily_restart_due(elapsed)
+                if due:
+                    self._watchdog_restart(f"planned reconnect at {due}")
                     break
             # Keep the video in step with real time. If writing was held up (the upload stalled,
             # e.g. while the Wi-Fi reconnected), don't skip ahead: the next frames go out at once,
