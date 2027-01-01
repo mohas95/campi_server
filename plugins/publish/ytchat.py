@@ -12,11 +12,11 @@ video (youtube.com/@handle/live). With two streams live on one channel, set the 
 """
 import json
 import re
-import threading
 import time
-from collections import deque
 
 import requests
+
+from .chat import ChatError, ChatSource, filter_message  # noqa: F401 (filter_message: used by tests)
 
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/131.0.0.0 Safari/537.36")
@@ -27,13 +27,6 @@ CHAT_API = "https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?prettyPr
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 MIN_WAIT, MAX_WAIT = 1.0, 10.0          # s between requests (YouTube says how long: timeoutMs)
 RECHECK_LIVE = 300.0                    # s: with a channel, look for a newer live video this often
-BACKOFF = [5, 10, 30, 60, 120, 300]     # s after errors
-KEEP = 50                               # messages kept
-LINK = re.compile(r"(https?://|www\.)\S+|\b[\w-]+\.(com|net|org|io|gg|tv|ly|me|co)(/\S*)?\b", re.I)
-
-
-class ChatError(Exception):
-    pass
 
 
 # --------------------------------------------------------------------------- which video
@@ -134,6 +127,27 @@ def _text(runs_holder):
     return "".join(out)
 
 
+def _parts(runs_holder):
+    """Message parts: ("text", str) and, for the channel's own emotes, ("img", url, name)."""
+    out = []
+    for r in (runs_holder or {}).get("runs") or []:
+        if "text" in r:
+            out.append(("text", r["text"]))
+        elif "emoji" in r:
+            e = r["emoji"]
+            name = (e.get("shortcuts") or [e.get("emojiId") or ""])[0]
+            thumbs = (e.get("image") or {}).get("thumbnails") or []
+            if e.get("isCustomEmoji") and thumbs:
+                out.append(("img", thumbs[-1].get("url", ""), name))
+            elif e.get("emojiId") and len(e["emojiId"]) <= 8:
+                out.append(("text", e["emojiId"]))          # a Unicode emoji: drawn with the emoji font
+            else:
+                out.append(("text", name))
+    if not out and runs_holder and "simpleText" in runs_holder:
+        out.append(("text", runs_holder["simpleText"]))
+    return out
+
+
 def parse_actions(actions):
     """Chat events from a list of actions: ("add", message dict) / ("delete", id) /
     ("delete_author", channel id)."""
@@ -151,6 +165,7 @@ def parse_actions(actions):
                     "author": _text(r.get("authorName")) or "?",
                     "author_id": r.get("authorExternalChannelId"),
                     "text": _text(r.get("message")),
+                    "parts": _parts(r.get("message")),
                     "amount": _text(r.get("purchaseAmountText")) if paid else None,
                     "owner": any("OWNER" in str((b.get("liveChatAuthorBadgeRenderer") or {}).get("icon", {}))
                                  for b in r.get("authorBadges") or []),
@@ -173,69 +188,18 @@ def parse_response(data):
     return parse_actions(c.get("actions") or []), continuation_of(c.get("continuations") or [])
 
 
-def filter_message(msg, hide_links=True, blocked=()):
-    """The message text to show, or None to leave it out."""
-    text = msg["text"].strip()
-    low = (text + " " + msg["author"]).lower()
-    if any(w and w in low for w in blocked):
-        return None
-    if hide_links:
-        text = LINK.sub("[link]", text)
-    if not text and not msg.get("amount"):
-        return None
-    return text
-
-
 # --------------------------------------------------------------------------- the reader
-class ChatReader:
-    """A thread that follows one live chat. messages() gives the current ones, newest last."""
+class ChatReader(ChatSource):
+    """Follows one YouTube live chat. config: (video link or ID, channel)."""
+
+    platform = "youtube"
 
     def __init__(self, log=print, session=None):
-        self.log = log
+        super().__init__(log)
         self._session = session or requests.Session()
-        self._lock = threading.Lock()
-        self._wake = threading.Event()
-        self._stop = threading.Event()
-        self._thread = None
-        self._source = ("", "")
-        self._messages = deque(maxlen=KEEP)
-        self._version = 0                 # bumped when the messages change
-        self.state = {"state": "off", "video": None, "error": None, "messages": 0, "since": None}
 
-    # -- control
     def set_source(self, video, channel):
-        """Follow this video (link/ID) or, if empty, this channel's live video. Starts the thread."""
-        src = ((video or "").strip(), (channel or "").strip())
-        if src != self._source:
-            self._source = src
-            with self._lock:
-                self._messages.clear()
-                self._version += 1
-            self._wake.set()
-        if not self._thread or not self._thread.is_alive():
-            self._stop.clear()
-            self._thread = threading.Thread(target=self._run, daemon=True, name="youtube-chat")
-            self._thread.start()
-
-    def stop(self):
-        self._stop.set()
-        self._wake.set()
-        self._set(state="off", video=None, error=None)
-
-    def messages(self):
-        """(version, [message dicts]) newest last."""
-        with self._lock:
-            return self._version, list(self._messages)
-
-    def _set(self, **kw):
-        with self._lock:
-            if "state" in kw and kw["state"] != self.state.get("state"):
-                kw.setdefault("since", time.time())
-            self.state.update(kw)
-
-    def status(self):
-        with self._lock:
-            return dict(self.state, messages=len(self._messages))
+        self.configure(((video or "").strip(), (channel or "").strip()))
 
     # -- network
     def _get(self, url):
@@ -248,8 +212,8 @@ class ChatReader:
         r.raise_for_status()
         return r.json()
 
-    def _find_video(self):
-        video, channel = self._source
+    def _find_video(self, config):
+        video, channel = config
         if video:
             vid = video_id_from(video)
             if not vid:
@@ -264,69 +228,27 @@ class ChatReader:
             raise ChatError(f"{channel} isn't live right now")
         return vid
 
-    # -- loop
-    def _wait(self, s):
-        self._wake.wait(s)
-        woke = self._wake.is_set()
-        self._wake.clear()
-        return woke
-
-    def _apply(self, events):
-        changed = False
-        with self._lock:
-            for kind, x in events:
-                if kind == "add" and x.get("id") and all(m["id"] != x["id"] for m in self._messages):
-                    self._messages.append(dict(x, seen=time.time()))
-                    changed = True
-                elif kind == "delete":
-                    keep = [m for m in self._messages if m["id"] != x]
-                    changed |= len(keep) != len(self._messages)
-                    self._messages = deque(keep, maxlen=KEEP)
-                elif kind == "delete_author":
-                    keep = [m for m in self._messages if m.get("author_id") != x]
-                    changed |= len(keep) != len(self._messages)
-                    self._messages = deque(keep, maxlen=KEEP)
-            if changed:
-                self._version += 1
-
-    def _run(self):
-        failures = 0
-        while not self._stop.is_set():
-            source = self._source
-            self._wake.clear()                  # changes from here on wake the waits below
-            try:
-                self._set(state="finding the live video", error=None)
-                vid = self._find_video()
-                self._set(state="connecting", video=vid)
-                ver, key, (token, wait), first = parse_chat_page(self._get(CHAT_PAGE.format(vid)))
-                self._apply(parse_actions(first))
-                self._set(state="reading", video=vid, error=None)
-                self.log(f"chat overlay: reading the live chat of {vid}")
-                failures = 0
-                checked = time.monotonic()
-                url = CHAT_API + (f"&key={key}" if key else "")
-                body = {"context": {"client": {"clientName": "WEB", "clientVersion": ver, "hl": "en"}}}
-                while not self._stop.is_set() and self._source == source:
-                    if self._wait(min(MAX_WAIT, max(MIN_WAIT, wait))):
-                        break                                      # stopped, or the source changed
-                    events, nxt = parse_response(self._post(url, dict(body, continuation=token)))
-                    self._apply(events)
-                    if not nxt:
-                        raise ChatError("the live chat has ended")
-                    token, wait = nxt
-                    if not source[0] and time.monotonic() - checked > RECHECK_LIVE:
-                        checked = time.monotonic()                 # a channel: still the same live video?
-                        if self._find_video() != vid:
-                            self.log("chat overlay: the channel has a new live video, switching to it")
-                            break
-            except (ChatError, requests.RequestException, ValueError, KeyError, TypeError) as e:
-                if self._stop.is_set():
-                    break
-                failures += 1
-                wait_s = BACKOFF[min(failures - 1, len(BACKOFF) - 1)]
-                msg = str(e) if isinstance(e, ChatError) else f"{type(e).__name__}: {e}"
-                if failures == 1 or failures % 10 == 0:
-                    self.log(f"chat overlay: {msg} (trying again in {wait_s} s)")
-                self._set(state="waiting", error=msg)
-                self._wait(wait_s)
-        self._set(state="off")
+    def _read(self, config):
+        self._set(state="finding the live video", error=None)
+        vid = self._find_video(config)
+        self._set(state="connecting", video=vid, where=vid)
+        ver, key, (token, wait), first = parse_chat_page(self._get(CHAT_PAGE.format(vid)))
+        self._apply(parse_actions(first))
+        self._set(state="reading", video=vid, where=vid, error=None)
+        self.log(f"chat overlay (YouTube): reading the live chat of {vid}")
+        checked = time.monotonic()
+        url = CHAT_API + (f"&key={key}" if key else "")
+        body = {"context": {"client": {"clientName": "WEB", "clientVersion": ver, "hl": "en"}}}
+        while not self._changed(config):
+            if self._wait(min(MAX_WAIT, max(MIN_WAIT, wait))):
+                return                                         # stopped, or the source changed
+            events, nxt = parse_response(self._post(url, dict(body, continuation=token)))
+            self._apply(events)
+            if not nxt:
+                raise ChatError("the live chat has ended")
+            token, wait = nxt
+            if not config[0] and time.monotonic() - checked > RECHECK_LIVE:
+                checked = time.monotonic()                     # a channel: still the same live video?
+                if self._find_video(config) != vid:
+                    self.log("chat overlay (YouTube): the channel has a new live video, switching to it")
+                    return

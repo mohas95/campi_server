@@ -70,6 +70,15 @@
             .params.collapsed .fold-summary { display: inline; }
             .fold-summary .ok { color: #2a7; } .fold-summary .bad { color: #c33; } .fold-summary .wait { color: #b80; }
             .params h4 { margin: 0.8em 0 0.3em; font-size: 0.9em; color: #555; }
+            /* a plugin's settings groups fold too: click the heading (remembered in this browser) */
+            .plugin-fields h4.group-fold { cursor: pointer; user-select: none; }
+            .plugin-fields h4.group-fold::before { content: "▾"; display: inline-block; width: 1.1em; color: #888; }
+            .plugin-fields h4.group-fold.folded::before { content: "▸"; }
+            .plugin-fields h4 .group-meta { font-weight: normal; color: #999; margin-left: 0.4em; }
+            .plugin-fields .param-row.group-folded { display: none !important; }
+            .section-fold { cursor: pointer; user-select: none; }
+            .section-fold::before { content: "▾"; display: inline-block; width: 1.1em; color: #888; }
+            .section-fold.folded::before { content: "▸"; }
             .params .note { color: #666; font-size: 0.85em; }
             .param-row {
                 display: grid;
@@ -649,6 +658,24 @@
                 escapeHtml(t){
                     return String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
                 },
+                // A section of a panel that folds like the settings groups: clicking `heading` shows /
+                // hides `body`; remembered in this browser under `key` (e.g. "publish:section:Music").
+                foldable(heading, body, key){
+                    heading.classList.add("section-fold");
+                    heading.title = "click to show / hide";
+                    const apply = () => {
+                        const folded = groupsFolded.has(key);
+                        heading.classList.toggle("folded", folded);
+                        body.style.display = folded ? "none" : "";
+                    };
+                    heading.onclick = e => {
+                        if (e.target.closest("a, button, input, select")) return;
+                        groupsFolded.has(key) ? groupsFolded.delete(key) : groupsFolded.add(key);
+                        try { localStorage.setItem(GROUPS_FOLDED_KEY, JSON.stringify([...groupsFolded])); } catch (e) {}
+                        apply();
+                    };
+                    apply();
+                },
             };
             const esc = campi.escapeHtml;
             const pluginUI = {};          // name -> {rendered, showAnyway}
@@ -681,6 +708,8 @@
                     if (p.min !== undefined) input.min = p.min;
                     if (p.max !== undefined) input.max = p.max;
                     input.step = p.type === "float" ? "any" : "1";
+                } else if (p.format === "color" && !secret){
+                    input = document.createElement("input"); input.type = "color";
                 } else {
                     input = document.createElement("input");
                     input.type = secret ? "password" : "text";
@@ -762,6 +791,7 @@
                 for (const [n, p, secret] of rows){
                     if (p.group && p.group !== lastGroup){
                         const h = document.createElement("h4"); h.textContent = p.group; fields.appendChild(h); lastGroup = p.group;
+                        makeGroupFoldable(name, h, p.group);
                     }
                     const row = document.createElement("div"); row.className = "param-row";
                     row.dataset.group = p.group || "";
@@ -782,6 +812,8 @@
                 for (const sw of fields.querySelectorAll(".param-row[data-group-switch] input[type=checkbox]")) {
                     sw.addEventListener("change", () => applyGroupSwitches(name));
                 }
+                // applyGroupFolds needs the panel in the page: fold once it's there
+                setTimeout(() => applyGroupFolds(name), 0);
                 panel.querySelector(".pl-save").onclick = () => postPlugin(name, `/plugins/${name}`, collectPlugin(name), "saved");
                 panel.querySelector(".pl-start").onclick = () => postPlugin(name, `/plugins/${name}`, {...collectPlugin(name), enabled: true}, "started");
                 panel.querySelector(".pl-stop").onclick = () => postPlugin(name, `/plugins/${name}/stop`, {}, "stopped");
@@ -796,6 +828,45 @@
                     for (const r of rows) {
                         if (r !== swRow && r.dataset.group === swRow.dataset.group) r.style.display = on ? "" : "none";
                     }
+                }
+                applyGroupFolds(name);
+            }
+
+            // ---------------------------------------------------------------- folding settings groups
+            // Click a settings group's heading to fold it; which groups are folded is remembered in
+            // this browser only (like the panels).
+            const GROUPS_FOLDED_KEY = "campi.groupsFolded";
+            const groupsFolded = (() => {
+                try { return new Set(JSON.parse(localStorage.getItem(GROUPS_FOLDED_KEY) || "[]")); }
+                catch (e) { return new Set(); }
+            })();
+            function makeGroupFoldable(plugin, h, group){
+                h.classList.add("group-fold");
+                h.dataset.group = group;
+                h.title = "click to show / hide these settings";
+                h.insertAdjacentHTML("beforeend", `<span class="group-meta"></span>`);
+                h.onclick = () => {
+                    const key = `${plugin}:${group}`;
+                    groupsFolded.has(key) ? groupsFolded.delete(key) : groupsFolded.add(key);
+                    try { localStorage.setItem(GROUPS_FOLDED_KEY, JSON.stringify([...groupsFolded])); } catch (e) {}
+                    applyGroupFolds(plugin);
+                };
+            }
+            function applyGroupFolds(plugin){
+                const fields = document.querySelector(`#plugin_${plugin} .plugin-fields`);
+                if (!fields) return;
+                const rows = [...fields.querySelectorAll(".param-row")];
+                for (const h of fields.querySelectorAll("h4.group-fold")){
+                    const g = h.dataset.group;
+                    const open = !groupsFolded.has(`${plugin}:${g}`);
+                    h.classList.toggle("folded", !open);
+                    const mine = rows.filter(r => r.dataset.group === g);
+                    for (const r of mine) r.classList.toggle("group-folded", !open);
+                    // folded: how many settings, and on / off for a group with a switch
+                    const sw = mine.find(r => r.dataset.groupSwitch);
+                    const meta = h.querySelector(".group-meta");
+                    if (meta) meta.textContent = open ? "" : (sw ? (sw.querySelector("input").checked ? "on" : "off")
+                                                             : `${mine.length} setting${mine.length === 1 ? "" : "s"}`);
                 }
             }
 

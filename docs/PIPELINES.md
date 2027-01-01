@@ -249,6 +249,8 @@ default_profile="quick",
 | `min`, `max` | For `int`/`float` |
 | `choices` | For `choice`/`size` (also allowed for `string`) |
 | `allow_empty`, `max_length`, `schemes`, `forbidden_chars` | For `string`: allow `""` (default no), maximum length (default 500), allowed URL schemes (e.g. `["rtsp", "http"]`), characters to reject |
+| `pattern`, `pattern_hint` | For `string`: a regular expression the whole value must match (an empty value is still allowed with `allow_empty`), and the error message when it doesn't |
+| `format` | For `string`: `"color"` makes it a colour (`#rrggbb`, checked), shown with a colour picker |
 | `description` | Shown next to the input in the web page |
 | `group` | Heading in the web page; settings are grouped in declaration order |
 | `live` | `true` if the setting only affects descriptions/display. It's applied without restarting the pipeline, and `outputs(output_queues, params)` receives the new value |

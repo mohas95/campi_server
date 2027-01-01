@@ -72,14 +72,36 @@ In the **Publishing (OBS / VLC / browsers / YouTube / Twitch ...)** panel on the
 |---|---|---|---|
 | `overlay_song` | off | Show the song that's playing (with music). | at once |
 | `song_position` | `bottom-left` | Where the song is shown. One of `top-left`, `top-right`, `bottom-left`, `bottom-right`. | at once |
-| `overlay_chat` | off | Show the YouTube live chat (no sign-in: read like YouTube's chat page, unofficial, so it can stop working if YouTube changes it). | at once |
-| `chat_video` | (empty) | The live stream's link or video ID. Empty: chat_channel's live video. | at once |
-| `chat_channel` | (empty) | Your channel (@handle or link), used when chat_video is empty: its live video is found by itself, also after a new broadcast. With two streams live at once, set chat_video instead. | at once |
+| `overlay_chat` | off | Show the live chat: the chats of all the platforms set below, combined. | at once |
 | `chat_position` | `bottom-right` | Where the chat is shown. One of `top-left`, `top-right`, `bottom-left`, `bottom-right`. | at once |
 | `chat_lines` | `6` | Messages shown at once (newest at the bottom). From 1 to 15. | at once |
 | `chat_seconds` | `120` | Seconds a message stays before fading out; 0: until newer ones push it out. From 0 to 3600. | at once |
 | `chat_width` | `32` | Chat box width, % of the picture. From 15 to 60. | at once |
 | `overlay_size` | `100` | Text size, % (100: readable at 720p). From 50 to 250. | at once |
+
+### Overlay chats
+
+| Setting | Default | What it does | Applied |
+|---|---|---|---|
+| `chat_video` | (empty) | YouTube: the live stream's link or video ID (no sign-in; read like YouTube's chat page, unofficial). Empty: chat_channel's live video. | at once |
+| `chat_channel` | (empty) | YouTube: your channel (@handle or link), used when chat_video is empty: its live video is found by itself, also after a new broadcast. With two streams live at once, set chat_video instead. | at once |
+| `chat_twitch` | (empty) | Twitch: the channel name or link (official chat server, no sign-in). | at once |
+| `chat_kick` | (empty) | Kick: the channel name or link, or its chatroom number if the name lookup is blocked (public chat feed, unofficial, no sign-in). | at once |
+| `chat_facebook_page` | (empty) | Facebook: the Page's ID or username; its live video's comments are read with the facebook_chat_token secret (official API). | at once |
+| `facebook_chat_token` | (secret) | Facebook Page access token, for the chat overlay's Facebook comments (write-only; see the streaming guide for getting one). The environment variable `CAMPI_FACEBOOK_CHAT_TOKEN` overrides it. | restart |
+
+### Overlay look
+
+| Setting | Default | What it does | Applied |
+|---|---|---|---|
+| `song_box_color` | `#000000` | The song box's colour. | at once |
+| `song_box_opacity` | `60` | The song box's opacity, % (0: text only). From 0 to 100. | at once |
+| `chat_box_color` | `#000000` | The chat messages' box colour. | at once |
+| `chat_box_opacity` | `60` | The chat messages' box opacity, % (0: text only). From 0 to 100. | at once |
+| `overlay_text_color` | `#ffffff` | Colour of the song and the messages' text. | at once |
+| `chat_name_colors` | `per viewer` | Viewers' names: a colour each, or the text colour (yours stays gold). One of `per viewer`, `text colour`. | at once |
+| `chat_emotes` | on | Show the platforms' emotes as pictures (off: their names). | at once |
+| `chat_labels` | on | Mark each message with its platform (when more than one chat is shown). | at once |
 | `chat_hide_links` | on | Show links in messages as [link] (what's drawn stays in the archive). | at once |
 | `chat_blocked_words` | (empty) | Comma-separated words: messages (or names) containing one aren't shown. | at once |
 

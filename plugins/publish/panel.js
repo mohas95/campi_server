@@ -13,6 +13,12 @@
         return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
     }
 
+    // a section of this panel (heading + .section-body) that folds, where the page offers it
+    function foldable(box, name) {
+        if (campi.foldable) campi.foldable(box.querySelector(":scope > h4"), box.querySelector(":scope > .section-body"),
+                                           `publish:section:${name}`);
+    }
+
     // ---------------------------------------------------------------- microphone
     const MIC = "/plugins/publish";
     let micTest = {};           // device -> result text of the last test
@@ -28,14 +34,17 @@
     function buildMic(box) {
         box.innerHTML = `
             <h4 style="margin:0.8em 0 0.3em">Microphone</h4>
+            <div class="section-body">
             <div class="note">Used when <b>audio</b> (under Sound below) is <b>microphone</b> or <b>microphone + music</b>.
                 A USB microphone, a USB sound card, or a webcam's built-in microphone. If it's unplugged, the stream
                 goes on without it and picks it up again when it's back.</div>
             <div class="mic-live plugin-state" style="display:none"></div>
             <table class="mic-list" style="border-collapse:collapse;font-size:0.9em;width:100%;margin-top:0.3em"></table>
             <div class="actions" style="margin:0.3em 0"><button class="linklike mic-rescan">look again</button>
-                <span class="mic-msg" style="font-family:monospace;font-size:0.85em"></span></div>`;
+                <span class="mic-msg" style="font-family:monospace;font-size:0.85em"></span></div>
+            </div>`;
         box.querySelector(".mic-rescan").onclick = () => loadMics(box);
+        foldable(box, "Microphone");
     }
 
     async function loadMics(box) {
@@ -115,6 +124,7 @@
     function buildMusic(box) {
         box.innerHTML = `
             <h4 style="margin:0.8em 0 0.3em">Music</h4>
+            <div class="section-body">
             <div class="note">Played as the stream's sound when <b>audio</b> (under Sound below) is <b>music</b>,
                 or under the microphone with <b>microphone + music</b>.
                 The playlist loops: after the last track it starts again from the first.
@@ -127,8 +137,10 @@
             </div>
             <table class="music-list" style="border-collapse:collapse;font-size:0.9em;width:100%"></table>
             <div class="note music-total"></div>
-            <audio class="music-preview" controls style="display:none;width:100%;margin-top:0.3em"></audio>`;
+            <audio class="music-preview" controls style="display:none;width:100%;margin-top:0.3em"></audio>
+            </div>`;
         box.querySelector(".music-upload").onclick = () => upload(box);
+        foldable(box, "Music");
     }
 
     async function load(box) {
@@ -250,11 +262,13 @@
                 if (ov.broken) {
                     html += `<div class="plugin-state">&nbsp;&nbsp;overlays: <span class="bad">off after an error (see the log); change an overlay setting to try again</span></div>`;
                 } else if (ov.chat) {
-                    const c = ov.chat;
-                    const what = c.state === "reading"
-                        ? `<span class="ok">reading</span> the chat of ${esc(c.video)} (${c.messages} messages)`
-                        : `<span class="wait">${esc(c.state)}</span>` + (c.error ? `: ${esc(c.error)}` : "");
-                    html += `<div class="plugin-state">&nbsp;&nbsp;chat overlay: ${what}</div>`;
+                    const names = {youtube: "YouTube", twitch: "Twitch", kick: "Kick", facebook: "Facebook"};
+                    for (const [platform, c] of Object.entries(ov.chat)) {
+                        const what = c.state === "reading"
+                            ? `<span class="ok">reading</span> ${esc(c.where || "")} (${c.messages} messages)`
+                            : `<span class="wait">${esc(c.state)}</span>` + (c.error ? `: ${esc(c.error)}` : "");
+                        html += `<div class="plugin-state">&nbsp;&nbsp;chat, ${esc(names[platform] || platform)}: ${what}</div>`;
+                    }
                 }
             }
             // viewer links only when the media server is there to serve them

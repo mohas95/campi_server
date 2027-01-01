@@ -98,6 +98,7 @@ def test_the_chat_page_is_read():
     assert (ver, key, token) == ("2.20261201.01.00", "KEY123", "TOKEN1")
     (kind, m), = ytchat.parse_actions(actions)
     assert kind == "add" and m["author"] == "Alice" and m["text"] == "hello 🌱"
+    assert m["parts"] == [("text", "hello "), ("text", "🌱")]
 
 
 def test_no_chat():
@@ -114,8 +115,8 @@ def test_messages_deletions_and_super_chats():
 
 def test_filters():
     m = {"author": "Bob", "text": "see www.spam.example now"}
-    assert ytchat.filter_message(m, hide_links=True) == "see [link] now"
-    assert ytchat.filter_message(m, hide_links=False) == "see www.spam.example now"
+    assert ytchat.filter_message(m, hide_links=True) == [("text", "see [link] now")]
+    assert ytchat.filter_message(m, hide_links=False) == [("text", "see www.spam.example now")]
     assert ytchat.filter_message(m, blocked=["spam"]) is None
     assert ytchat.filter_message({"author": "BadName", "text": "hi"}, blocked=["badname"]) is None
 
@@ -129,8 +130,8 @@ def test_the_reader_follows_a_chat(monkeypatch):
     while time.time() < deadline and len(session.posts) < 2:
         time.sleep(0.02)
     st = reader.status()
-    reader.stop()
     _, messages = reader.messages()
+    reader.stop()
     assert [m["id"] for m in messages] == ["m2", "m3"]             # m1 was deleted
     url, body = session.posts[0]
     assert "key=KEY123" in url and body["continuation"] == "TOKEN1"
@@ -227,6 +228,7 @@ def test_nothing_to_show_returns_the_frame():
 @needs_pillow
 def test_the_publisher_draws_the_overlays(client, app_module, monkeypatch):
     pub = app_module.plugins.records["publish"].instance
+    monkeypatch.setattr(pub._chat, "configure", lambda configs: None)      # no real chat readers
     client.post("/plugins/publish", json={"settings": {"overlay_song": True, "overlay_chat": True,
                                                        "chat_video": VIDEO, "audio": "music"}})
     monkeypatch.setattr(pub, "_song_now", lambda: "Artist - Song")
@@ -240,7 +242,7 @@ def test_the_publisher_draws_the_overlays(client, app_module, monkeypatch):
     out = pub._with_overlays(frame)
     assert out is not frame and out.max() > 0 and frame.max() == 0
     assert [m["id"] for m, _ in pub._overlay_cache["chat"]] == ["a"]        # the blocked one isn't shown
-    assert pub._overlay_cache["chat"][0][1] == "hi [link]"
+    assert pub._overlay_cache["chat"][0][1] == [("text", "hi [link]")]
     st = client.get("/plugins/publish").get_json()["status"]
     assert st["overlays"]["song"] is True
     client.post("/plugins/publish", json={"settings": {"overlay_song": False, "overlay_chat": False,
@@ -259,3 +261,81 @@ def test_a_broken_overlay_never_stops_the_stream(client, app_module, monkeypatch
     assert pub._overlay_cache["broken"] is True
     client.post("/plugins/publish", json={"settings": {"overlay_song": False}})
     pub._overlay_cache["broken"] = False
+
+
+def test_youtube_channel_emotes_become_pictures():
+    msg = {"runs": [{"text": "hi "}, {"emoji": {"emojiId": "UCx/abc", "isCustomEmoji": True, "shortcuts": [":wave:"],
+                                                "image": {"thumbnails": [{"url": "https://yt3.ggpht.com/a=w24"},
+                                                                         {"url": "https://yt3.ggpht.com/a=w48"}]}}}]}
+    assert ytchat._parts(msg) == [("text", "hi "), ("img", "https://yt3.ggpht.com/a=w48", ":wave:")]
+
+
+# ----------------------------------------------------------------------------- look
+def _png(colour):
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGBA", (40, 40), colour).save(b, "PNG")
+    return b.getvalue()
+
+
+@needs_pillow
+def test_emotes_are_fetched_then_drawn(monkeypatch):
+    cache = overlay.EmoteCache(fetch=lambda url: _png((255, 0, 0, 255)))
+    monkeypatch.setattr(overlay, "EMOTES", cache)
+    url = "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0"
+    assert cache.get(url, 20) is None                                # not here yet: fetched in the background
+    assert wait_until(lambda: cache.get(url, 20) is not None)
+    assert cache.get(url, 20).size == (20, 20)
+    assert cache.get("https://evil.example/x.png", 20) is None and not cache._pending   # other hosts: never fetched
+    frame = np.zeros((360, 640, 3), np.uint8)
+    ov = overlay.Overlay()
+    ov.configure(song_position="bottom-left", chat_position="bottom-right", chat_lines=6, chat_seconds=0,
+                 chat_width=40, scale=100, emotes=True)
+    out = ov.compose(frame, None, [({"id": "1", "author": "a", "seen": time.time()}, [("img", url, "Kappa")])])
+    assert (out[..., 2] > 200).any()                                  # the red emote is in the picture
+    ov.configure(song_position="bottom-left", chat_position="bottom-right", chat_lines=6, chat_seconds=0,
+                 chat_width=40, scale=100, emotes=False)
+    out = ov.compose(frame, None, [({"id": "1", "author": "a", "seen": time.time()}, [("img", url, "Kappa")])])
+    assert not ((out[..., 2] > 200) & (out[..., 0] < 50) & (out[..., 1] < 50)).any()   # off: its name instead
+
+
+def wait_until(cond, timeout=5):
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@needs_pillow
+def test_colours_and_opacity():
+    frame = np.zeros((360, 640, 3), np.uint8)
+    ov = overlay.Overlay()
+    base = dict(song_position="bottom-left", chat_position="bottom-right", chat_lines=6, chat_seconds=0,
+                chat_width=40, scale=100)
+    ov.configure(**base, song_box=("#0000ff", 100))
+    out = ov.compose(frame, "Song")
+    assert (out[..., 0] == 255).any() and out[..., 2].max() <= 255       # a blue box (BGR)
+    ov.configure(**base, song_box=("#0000ff", 0), text_color="#ff0000")
+    out = ov.compose(frame, "Song")
+    assert not (out[..., 0] > 200).any() and (out[..., 2] > 200).any()   # no box; red text
+
+
+def test_colour_settings_are_checked(client):
+    ok = client.post("/plugins/publish", json={"settings": {"chat_box_color": "#1E90ff", "chat_box_opacity": 40}})
+    assert ok.status_code == 200
+    for bad in ("red", "#fff", "1e90ff"):
+        r = client.post("/plugins/publish", json={"settings": {"chat_box_color": bad}})
+        assert r.status_code == 400 and "colour" in r.get_json()["error"]
+    assert client.post("/plugins/publish", json={"settings": {"chat_box_opacity": 101}}).status_code == 400
+    client.post("/plugins/publish", json={"settings": {"chat_box_color": "#000000", "chat_box_opacity": 60}})
+
+
+def test_a_pattern_is_checked():
+    from camera.pipeline_definition import coerce_param
+    spec = {"type": "string", "default": "", "allow_empty": True, "pattern": r"[a-z]+", "pattern_hint": "letters only"}
+    assert coerce_param("x", spec, "abc") == "abc" and coerce_param("x", spec, "") == ""
+    with pytest.raises(ValueError, match="letters only"):
+        coerce_param("x", spec, "abc1")

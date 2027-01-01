@@ -387,29 +387,61 @@ It takes precedence over the file. To remove a saved key, save it empty through 
 campi can draw two things onto the published video:
 - **The song that's playing** (`overlay_song`), e.g. `♪ Anno Domini Beats - Remember`: the music
   file's name without its extension. Name your files "Artist - Title" for a tidy overlay.
-- **The YouTube live chat** (`overlay_chat`): the newest messages, each fading out after
-  `chat_seconds`. Super Chats are highlighted with their amount, and your own messages have a gold
-  name. A message deleted by you or a moderator disappears from the overlay too.
+- **The live chat** (`overlay_chat`) of **YouTube, Twitch, Kick and Facebook, combined** in one
+  box: the newest messages, each fading out after `chat_seconds`. When more than one platform's chat
+  is shown, each message has a small **YT / TW / K / FB** label in the platform's colour
+  (`chat_labels`). Super Chats and Twitch bits are highlighted with their amount, and your own
+  messages have a gold name. A message deleted by you or a moderator disappears from the overlay
+  too, and so do the messages of someone banned or timed out.
 
-They're drawn into the picture itself, so they show on every destination (YouTube, Twitch, the
-media server) and stay in YouTube's archive of the stream. Changing an overlay setting applies at
-once, without restarting the stream. Each box is drawn once when its text changes and then
-blended into each frame; a new 720p frame costs about 1 ms on a fast computer, a few ms on a Pi 4.
+They're drawn into the picture itself, so they show on every destination and stay in the
+platforms' archives. campi encodes the video once for all destinations, so every platform shows the
+same combined chat: viewers on YouTube see the Twitch messages too, marked as such. (A separate
+overlay per platform would need a separate encode per platform, more than a Pi can do reliably.)
+Changing an overlay setting applies at once, without restarting the stream. Each box is drawn once
+when its text changes and then blended into each frame; a new 720p frame costs about 1 ms on a fast
+computer, a few ms on a Pi 4.
 
-**Which chat.** campi reads the chat without signing in to Google and without any API quota: it
-reads the public chat the way YouTube's own chat page does. This is unofficial, so a change on
-YouTube's side can stop it working; the panel then says why, and the stream itself carries on. Tell
-campi which video's chat to read, because a stream key can't tell it:
-- **`chat_video`**: the stream's link (`https://www.youtube.com/live/...`, `youtu.be/...`) or its
-  video ID. Best when you have more than one stream live on your channel. A new broadcast has a new
-  ID, so update it then.
-- **`chat_channel`**, with `chat_video` empty: your channel, as `@handle` or a channel link. campi
-  finds its live video by itself, and switches over when you start a new broadcast (it checks every
-  5 minutes). With two streams live on the channel at once, YouTube decides which one that is: set
-  `chat_video` instead.
+**Which chats.** Each platform's chat is shown when its setting is filled in. A stream key can't
+tell campi where the chat is, so say it:
 
-The panel shows what the chat overlay is doing: `reading the chat of <video> (N messages)`, or
-`waiting` with the reason (not live yet, chat off, the stream ended).
+| Platform | Setting | How it's read | Sign-in |
+|---|---|---|---|
+| YouTube | `chat_video`: the stream's link or video ID, or `chat_channel`: `@handle` | the public chat, read the way YouTube's own chat page does (unofficial) | none |
+| Twitch | `chat_twitch`: the channel name or link | Twitch's official chat server, read-only anonymous login | none |
+| Kick | `chat_kick`: the channel name or link, or its chatroom number | Kick's public chat feed, the one kick.com's chat uses (unofficial) | none |
+| Facebook | `chat_facebook_page`: the Page's ID or username, plus the `facebook_chat_token` secret | the official Live Video API (the Page's live video, then its live comments) | a Page access token |
+
+*Unofficial* means a change on that platform's side can stop it working: the panel then says why
+for that platform, the other chats carry on, and so does the stream.
+
+- **YouTube:** with `chat_video` empty and `chat_channel` set, campi finds the channel's live video
+  by itself and follows you to a new broadcast (it checks every 5 minutes). With two streams live on
+  the channel at once, YouTube decides which one that is: set `chat_video` instead. A new broadcast
+  has a new video ID, so update `chat_video` then.
+- **Kick:** campi looks up the channel's chatroom number at kick.com, but Kick's Cloudflare
+  protection often blocks that from programs (the panel says so). Then put the **chatroom number**
+  in `chat_kick` instead: open `https://kick.com/api/v2/channels/<your channel>` in a browser and
+  find `"chatroom":{"id":` followed by the number. If Kick changes its chat feed's key, campi can be
+  pointed at the new one with `Environment=CAMPI_KICK_PUSHER_KEY=...` in the service (the key is in
+  the `ws-us2.pusher.com/app/<key>` address in a browser's network tab on kick.com).
+- **Facebook:** works for live videos on a **Page** (not a personal profile). It needs a Page access
+  token, which stays on the Pi like the stream keys. Meta changes these screens often, but roughly:
+  1. At [developers.facebook.com](https://developers.facebook.com), create an app (any type that
+     offers Facebook Login or the Pages API), as the Page's admin.
+  2. In the **Graph API Explorer**, pick the app, then **Get Page Access Token**, and allow
+     `pages_show_list`, `pages_read_engagement` and `pages_read_user_content`.
+  3. That token expires within hours. To make one that doesn't: in the **Access Token Debugger**,
+     extend the *user* token to a long-lived one, then in the Graph API Explorer with that token ask
+     for `me/accounts`: the `access_token` listed there for your Page doesn't expire.
+  4. Put it in the `facebook_chat_token` secret, and the Page's ID (also in `me/accounts`) in
+     `chat_facebook_page`. Changing the secret restarts publishing (a couple of seconds).
+
+  If the token stops working (changed password, removed permission), the panel says
+  `the Page access token has expired or lacks permissions`: make a new one the same way.
+
+The panel shows a line per platform: `chat, Twitch: reading mohas95 (12 messages)`, or `waiting`
+with the reason (not live yet, chat off, blocked lookup, token problem).
 
 **What gets drawn stays in the archive.** YouTube keeps the video with the overlay in it, even if a
 message is deleted later. `chat_hide_links` (on by default) shows links as `[link]`, and
@@ -421,18 +453,45 @@ plugin's installer puts in all three (`sudo bash plugins/publish/install.sh`, or
 in Settings → Plugins); restart campi afterwards. Without the emoji font, emoji are left out of the
 messages.
 
+**Emotes** are drawn as pictures: YouTube channel emotes, Twitch emotes and Kick emotes (Unicode
+emoji use the emoji font). campi downloads each picture once, in the background, and only from the
+platforms' own image servers (Twitch's `static-cdn.jtvnw.net`, Kick's `files.kick.com`, YouTube's
+`ggpht.com` / `googleusercontent.com`); until it's there, the emote's name is shown. Animated emotes
+show their first frame. With `chat_emotes` off, emotes are shown by name.
+
+**The look:** the song box and the chat boxes each have a colour and an opacity (`0`: no box, text
+only), and the text has a colour; names get a colour per viewer, or the text colour
+(`chat_name_colors`). Your own messages keep a gold name, and Super Chats and bits keep their blue
+box so they stand out. Colours are picked with a colour picker in the panel (`#rrggbb` in the API).
+
+In the panel the overlay settings are in three groups: **Overlays** (what's shown and where),
+**Overlay chats** (the platforms) and **Overlay look**. Click a group's heading to fold it.
+
 | Setting | Default | |
 |---|---|---|
+| **Overlays** | | |
 | `overlay_song` | off | show the song that's playing |
 | `song_position` | `bottom-left` | its corner |
-| `overlay_chat` | off | show the YouTube live chat |
-| `chat_video` | empty | the stream's link or video ID |
-| `chat_channel` | empty | your channel, when `chat_video` is empty |
+| `overlay_chat` | off | show the live chat, all platforms below combined |
 | `chat_position` | `bottom-right` | its corner; the song stacks above or below it when they share one |
 | `chat_lines` | `6` | messages shown at once |
 | `chat_seconds` | `120` | seconds a message stays; `0`: until newer ones push it out |
 | `chat_width` | `32` | chat box width, % of the picture |
 | `overlay_size` | `100` | text size, % |
+| **Overlay chats** | | |
+| `chat_video` | empty | YouTube: the stream's link or video ID |
+| `chat_channel` | empty | YouTube: your channel, when `chat_video` is empty |
+| `chat_twitch` | empty | Twitch: the channel name or link |
+| `chat_kick` | empty | Kick: the channel name or link, or its chatroom number |
+| `chat_facebook_page` | empty | Facebook: the Page's ID or username |
+| `facebook_chat_token` (secret) | not set | Facebook: a Page access token |
+| **Overlay look** | | |
+| `song_box_color`, `song_box_opacity` | `#000000`, `60` | the song box |
+| `chat_box_color`, `chat_box_opacity` | `#000000`, `60` | the messages' boxes |
+| `overlay_text_color` | `#ffffff` | the song's and messages' text |
+| `chat_name_colors` | `per viewer` | or `text colour` |
+| `chat_emotes` | on | emotes as pictures (off: their names) |
+| `chat_labels` | on | a YT / TW / K / FB label on each message, when more than one chat is shown |
 | `chat_hide_links` | on | links shown as `[link]` |
 | `chat_blocked_words` | empty | leave out messages containing these words |
 
@@ -489,8 +548,12 @@ lower `fps` or `size`.
 | `encoder: software (...)` on a Pi 4 | the reason is in brackets. "no hardware H.264 encoder": the codec driver isn't loaded (`grep -l bcm2835-codec-encode /sys/class/video4linux/*/name` finds nothing; check `dtoverlay`/kernel). "no permission": add campi's user to the `video` group and restart campi. "the hardware encoder failed: ...": ffmpeg's message; Start publishing again to retry |
 | sound cuts in and out with the hardware encoder (ffmpeg says `ALSA buffer xrun`) | fixed in v1.1.1: update campi. The microphone's sound was held back too long and its buffer overflowed |
 | the chat overlay says `waiting: ... isn't live right now` | `chat_channel` has no live video yet (it checks again after a while), or the stream is unlisted or private: set `chat_video` to the stream's link |
-| the chat overlay shows another stream's chat | two streams are live on your channel and `chat_channel` picked the other one: set `chat_video` |
-| the chat overlay stopped, the panel shows an error | YouTube may have changed its chat page (the overlay reads it unofficially). The stream is unaffected; tell me the error |
+| the chat overlay shows another stream's chat | two streams are live on your YouTube channel and `chat_channel` picked the other one: set `chat_video` |
+| `chat, Kick: waiting: Kick blocked the lookup ...` | Cloudflare blocked the channel-name lookup: put the chatroom number in `chat_kick` ([how](#overlays)) |
+| `chat, Facebook: waiting: ... expired or lacks permissions` | make a new Page access token ([how](#overlays)) and put it in `facebook_chat_token` |
+| `chat, Facebook: waiting: ... has no live video right now` | the Page isn't live yet (it checks again), or you're streaming to a personal profile: only Pages are supported |
+| one platform's chat stopped, the panel shows an error | for YouTube and Kick, the platform may have changed how its chat works (they're read unofficially). The other chats and the stream carry on; tell me the error |
+| emotes shown as their names | the picture is still downloading (a moment), the Pi can't reach the platform's image server, or `chat_emotes` is off |
 | emoji missing from chat messages in the overlay | the emoji font isn't installed: `sudo bash plugins/publish/install.sh` (or `sudo apt install fonts-noto-color-emoji`), then restart campi |
 | `encoder=hardware` and an error | this Pi has no working hardware encoder (the error says why), or the size and frame rate are above 1080p30: use `auto` or `software` |
 | picture is grey "campi" | the camera is reconnecting, or `source_stream` names a stream the current pipeline doesn't have (the placeholder says which) |

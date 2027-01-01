@@ -99,7 +99,7 @@ Details, including power, storage and network: [What you need](https://mohas95.g
 - H.264 to **OBS, VLC and browsers** (RTSP, WebRTC, HLS) through MediaMTX
 - Go live on **YouTube, Twitch, Facebook, Kick** or any RTMP / SRT server, several at once from one encode
 - Sound: a looping **music playlist**, a **USB microphone**, or both
-- **Overlays** on the video: the song that's playing and your **YouTube live chat**, no sign-in needed
+- **Overlays** on the video: the song that's playing, and the **YouTube, Twitch, Kick and Facebook chats combined**
 - Uses the **Pi 4's hardware H.264 encoder** when there is one, software otherwise
 - Keeps broadcasting through camera reconnects; stream keys stay private
 

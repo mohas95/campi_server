@@ -3,10 +3,12 @@
 # (PLUGIN-EXCEPTION.md): plugins and pipelines that use campi only through this interface
 # may be distributed under any licence.
 import inspect
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Union
 
 PARAM_TYPES = ("int", "float", "bool", "choice", "size", "string")
+COLOR_PATTERN = r"#[0-9a-fA-F]{6}"       # a "string" with "format": "color": #rrggbb
 
 
 @dataclass
@@ -50,6 +52,9 @@ class PipelineDefinition:
             min, max     for int / float
             choices      for choice / size
             description  shown in the web page
+            pattern      for string: a regular expression the whole value must match (an empty
+                         value is allowed if allow_empty), with pattern_hint as the error message
+            format       for string: "color" shows a colour picker; the value is "#rrggbb"
             group        optional heading in the web page
             live         True if a change applies without restarting the pipeline (it only
                          affects metadata / display); otherwise the pipeline is rebuilt
@@ -242,4 +247,9 @@ def coerce_param(name, spec, value):
             raise ValueError(f"'{name}': must start with one of {', '.join(s + '://' for s in schemes)}")
         if any(c in v for c in spec.get("forbidden_chars", "")):
             raise ValueError(f"'{name}': must not contain any of {spec['forbidden_chars']!r}")
+        pattern = spec.get("pattern") or (COLOR_PATTERN if spec.get("format") == "color" else None)
+        if pattern and v and not re.fullmatch(pattern, v):
+            hint = spec.get("pattern_hint") or ("must be a colour like #1e90ff" if spec.get("format") == "color"
+                                                 else f"must match {pattern}")
+            raise ValueError(f"'{name}': {hint} (got {v!r})")
     return v

@@ -8,10 +8,14 @@ new song, a message fading out), kept as a small picture, and blended into each 
 Fonts: DejaVu Sans, and Noto Color Emoji for emoji (both installed by plugins/publish/install.sh);
 without an emoji font, emoji are left out.
 """
+import io
+import queue
 import re
+import threading
 import time
 import unicodedata
 import zlib
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -34,10 +38,106 @@ NAME_COLOURS = [(255, 110, 110), (120, 200, 255), (140, 230, 140), (255, 200, 90
 OWNER_COLOUR = (255, 215, 0)
 PAID_BG = (30, 90, 200)
 FADE = 2.0                               # s a message takes to fade out
+# platform labels: (text, background) in the platforms' own colours
+LABELS = {"youtube": ("YT", (230, 33, 23)), "twitch": ("TW", (145, 70, 255)),
+          "kick": ("K", (40, 170, 20)), "facebook": ("FB", (24, 119, 242))}
 
 
 def available():
     return Image is not None
+
+
+def rgb(hex_colour, default=(0, 0, 0)):
+    """(r, g, b) from "#rrggbb"."""
+    try:
+        h = hex_colour.lstrip("#")
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) if len(h) == 6 else default
+    except (AttributeError, ValueError):
+        return default
+
+
+# --------------------------------------------------------------------------- emotes
+# Emote pictures come only from the platforms' own image servers.
+EMOTE_HOSTS = ("static-cdn.jtvnw.net", "files.kick.com", "ggpht.com", "googleusercontent.com", "ytimg.com")
+EMOTE_MAX_BYTES = 2_000_000
+EMOTE_KEEP = 800
+
+
+def _http_fetch(url):
+    import requests
+    r = requests.get(url, timeout=10, stream=True, headers={"User-Agent": "Mozilla/5.0 campi"})
+    r.raise_for_status()
+    data = r.raw.read(EMOTE_MAX_BYTES + 1, decode_content=True)
+    if len(data) > EMOTE_MAX_BYTES:
+        raise ValueError("emote picture too large")
+    return data
+
+
+class EmoteCache:
+    """Emote pictures by URL, fetched in the background. get() never waits: None until it's here
+    (the overlay shows the emote's name meanwhile, then redraws: `version` changes)."""
+
+    def __init__(self, fetch=_http_fetch):
+        self.fetch = fetch
+        self._img = {}                   # url -> RGBA image, or False if it couldn't be had
+        self._sized = {}                 # (url, height) -> resized image
+        self._pending = set()
+        self._queue = queue.Queue()
+        self._lock = threading.Lock()
+        self._thread = None
+        self.version = 0
+
+    @staticmethod
+    def allowed(url):
+        u = urlsplit(url or "")
+        host = (u.hostname or "").lower()
+        return u.scheme == "https" and any(host == h or host.endswith("." + h) for h in EMOTE_HOSTS)
+
+    def get(self, url, height):
+        with self._lock:
+            base = self._img.get(url)
+            if base is None:
+                if url not in self._pending and self.allowed(url):
+                    self._pending.add(url)
+                    self._queue.put(url)
+                    if not self._thread or not self._thread.is_alive():
+                        self._thread = threading.Thread(target=self._work, daemon=True, name="emotes")
+                        self._thread.start()
+                return None
+            if base is False:
+                return None
+            key = (url, height)
+            if key not in self._sized:
+                w = max(1, int(base.width * height / max(1, base.height)))
+                self._sized[key] = base.resize((w, height), Image.LANCZOS)
+            return self._sized[key]
+
+    def _work(self):
+        while True:
+            try:
+                url = self._queue.get(timeout=30)
+            except queue.Empty:
+                return
+            try:
+                im = Image.open(io.BytesIO(self.fetch(url)))
+                im.seek(0)                                    # animated: the first frame
+                im = im.convert("RGBA")
+                if max(im.size) > 256:
+                    im.thumbnail((256, 256))
+                result = im
+            except Exception:
+                result = False
+            with self._lock:
+                if len(self._img) >= EMOTE_KEEP:               # forget the oldest
+                    for old in list(self._img)[: EMOTE_KEEP // 4]:
+                        self._img.pop(old, None)
+                    self._sized.clear()
+                self._img[url] = result
+                self._pending.discard(url)
+                self.version += 1
+
+
+EMOTES = EmoteCache()
 
 
 def _first(paths):
@@ -120,8 +220,29 @@ class Layout:
     def __init__(self, fonts):
         self.f = fonts
 
-    def tokens(self, text, font):
-        """[(kind, value, width)]: words, spaces and emoji, for wrapping."""
+    def tokens(self, content, font, emotes=None):
+        """[(kind, value, width)]: words, spaces, emoji and emotes, for wrapping. content: a string,
+        or a list of parts ("text", str) / ("img", url, name). emotes: an EmoteCache, or None to
+        show emotes by name."""
+        if isinstance(content, str):
+            content = [("text", content)]
+        out = []
+        for part in content:
+            if part[0] == "img":
+                img = emotes.get(part[1], int(self.f.size * 1.15)) if emotes else None
+                if img is not None:
+                    out.append(("emoji", img, img.width))
+                else:
+                    out.append(("word", part[2], font.getlength(part[2])))
+                continue
+            out.extend(self._text_tokens(part[1], font, out))
+        while out and out[0][0] == "space":
+            out.pop(0)
+        while out and out[-1][0] == "space":
+            out.pop()
+        return out
+
+    def _text_tokens(self, text, font, before):
         out = []
         space = font.getlength(" ")
         for emoji, run in split_runs(text, font):
@@ -134,14 +255,11 @@ class Layout:
                 if not part:
                     continue
                 if part.isspace():
-                    if out and out[-1][0] != "space":
+                    prev = out[-1] if out else (before[-1] if before else None)
+                    if prev and prev[0] != "space":
                         out.append(("space", " ", space))
                 else:
                     out.append(("word", part, font.getlength(part)))
-        while out and out[0][0] == "space":
-            out.pop(0)
-        while out and out[-1][0] == "space":
-            out.pop()
         return out
 
     def wrap(self, tokens, first_width, width, font, max_lines):
@@ -245,9 +363,12 @@ class Overlay:
         w = int(min(max_w, sum(t[2] for t in lines[0]) if lines else 0)) + 2 * pad
         img = Image.new("RGBA", (max(1, w), line_h + 2 * pad), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.rounded_rectangle((0, 0, img.width - 1, img.height - 1), radius=pad, fill=(0, 0, 0, 150))
+        colour, opacity = self.opts.get("song_box", ("#000000", 60))
+        if opacity:
+            d.rounded_rectangle((0, 0, img.width - 1, img.height - 1), radius=pad,
+                                fill=rgb(colour) + (int(255 * opacity / 100),))
         if lines:
-            lay.draw(img, d, pad, pad, lines[0], font, (255, 255, 255), 1.0)
+            lay.draw(img, d, pad, pad, lines[0], font, rgb(self.opts.get("text_color"), (255, 255, 255)), 1.0)
         return img
 
     def _chat_box(self, messages, fonts, box_w, now):
@@ -265,8 +386,11 @@ class Overlay:
                     continue
             alpha = 1.0 if age_left is None else max(0.0, min(1.0, age_left / FADE))
             name = msg["author"] + (f" {msg['amount']}" if msg.get("amount") else "") + ": "
-            name_w = fonts.bold.getlength(name)
-            lines = lay.wrap(lay.tokens(text, fonts.text), max(10, inner - name_w), inner, fonts.text, 3)
+            label = LABELS.get(msg.get("platform")) if self.opts.get("labels") else None
+            label_w = self._label_width(label, fonts)
+            name_w = label_w + fonts.bold.getlength(name)
+            emotes = EMOTES if self.opts.get("emotes", True) else None
+            lines = lay.wrap(lay.tokens(text, fonts.text, emotes), max(10, inner - name_w), inner, fonts.text, 3)
             blocks.append((msg, name, name_w, lines or [[]], alpha))
         blocks = blocks[-self.opts.get("chat_lines", 6):]
         if not blocks:
@@ -277,17 +401,61 @@ class Overlay:
         d = ImageDraw.Draw(img)
         y = pad - gap
         for (msg, name, name_w, lines, alpha), h in zip(blocks, heights):
-            bg = PAID_BG if msg.get("amount") else (0, 0, 0)
-            d.rounded_rectangle((0, y, box_w - 1, y + h - 1), radius=pad, fill=bg + (int(150 * alpha),))
+            box_colour, opacity = self.opts.get("chat_box", ("#000000", 60))
+            text_colour = rgb(self.opts.get("text_color"), (255, 255, 255))
+            if msg.get("amount"):                          # Super Chat / bits: always highlighted
+                bg, opacity = PAID_BG, max(opacity, 60)
+            else:
+                bg = rgb(box_colour)
+            if opacity:
+                d.rounded_rectangle((0, y, box_w - 1, y + h - 1), radius=pad,
+                                    fill=bg + (int(255 * opacity / 100 * alpha),))
             ty = y + gap
-            colour = OWNER_COLOUR if msg.get("owner") else NAME_COLOURS[zlib.crc32(msg["author"].encode()) % len(NAME_COLOURS)]
-            d.text((pad + 1, ty + 1), name, font=fonts.bold, fill=(0, 0, 0, int(200 * alpha)))
-            d.text((pad, ty), name, font=fonts.bold, fill=colour + (int(255 * alpha),))
+            if msg.get("owner"):
+                colour = OWNER_COLOUR
+            elif self.opts.get("name_colors") == "text colour":
+                colour = text_colour
+            else:
+                colour = NAME_COLOURS[zlib.crc32(msg["author"].encode()) % len(NAME_COLOURS)]
+            label = LABELS.get(msg.get("platform")) if self.opts.get("labels") else None
+            nx = pad + self._draw_label(d, label, fonts, pad, ty, alpha)
+            d.text((nx + 1, ty + 1), name, font=fonts.bold, fill=(0, 0, 0, int(200 * alpha)))
+            d.text((nx, ty), name, font=fonts.bold, fill=colour + (int(255 * alpha),))
             for i, line in enumerate(lines):
                 lay.draw(img, d, pad + (name_w if i == 0 else 0), ty + i * line_h, line, fonts.text,
-                         (255, 255, 255), alpha)
+                         text_colour, alpha)
             y += h
         return img
+
+    def _small(self, fonts):
+        if getattr(self, "_small_font", (None,))[0] != fonts.size:
+            from PIL import ImageFont as _IF
+            try:
+                f = _IF.truetype(fonts.bold.path, max(8, int(fonts.size * 0.7)))
+            except (AttributeError, OSError):
+                f = fonts.bold
+            self._small_font = (fonts.size, f)
+        return self._small_font[1]
+
+    def _label_width(self, label, fonts):
+        if not label:
+            return 0
+        return int(self._small(fonts).getlength(label[0]) + fonts.size * 0.5 + fonts.size * 0.3)
+
+    def _draw_label(self, d, label, fonts, x, y, alpha):
+        """A small platform tag at (x, y); its width including the gap after it."""
+        if not label:
+            return 0
+        text, bg = label
+        small = self._small(fonts)
+        tw = small.getlength(text)
+        h = int(fonts.size * 0.95)
+        w = int(tw + fonts.size * 0.5)
+        top = y + int(fonts.size * 0.12)
+        d.rounded_rectangle((x, top, x + w, top + h), radius=int(h * 0.25), fill=bg + (int(235 * alpha),))
+        d.text((x + (w - tw) / 2, top + (h - small.size) / 2 - 1), text, font=small,
+               fill=(255, 255, 255, int(255 * alpha)))
+        return w + int(fonts.size * 0.3)
 
     def _place(self, pos, w, h, fw, fh, margin, offset):
         x = margin if pos.endswith("left") else fw - w - margin
@@ -304,7 +472,7 @@ class Overlay:
                        for m, _ in chat if o.get("chat_seconds") and o["chat_seconds"] - (now - m["seen"]) < FADE)
         visible = tuple(m["id"] for m, _ in chat
                         if not o.get("chat_seconds") or now - m["seen"] < o["chat_seconds"])
-        key = (size, song, visible, fading, tuple(sorted(o.items())))
+        key = (size, song, visible, fading, tuple(sorted(o.items())), EMOTES.version)
         if key == self._layers_key:
             return self._layers
         self._layers_key = key

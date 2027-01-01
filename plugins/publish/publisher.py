@@ -44,7 +44,7 @@ from flask import jsonify, request, send_file
 
 from campi_plugin import Plugin, Unavailable
 
-from . import hwenc, mic, overlay, ytchat
+from . import chat, hwenc, mic, overlay
 from .music import MusicError, MusicLibrary
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
@@ -96,23 +96,14 @@ SPEC = {
                       "choices": ["off"] + [f"{h:02d}:00" for h in range(24)],
                       "description": "also reconnect once a day at this hour (the Pi's time): a safety net "
                                      "for streams that run for days"},
-    # Overlays (overlay.py, ytchat.py): drawn into the picture, so they show everywhere and in
-    # YouTube's archive. "live": changed without restarting the stream.
+    # Overlays (overlay.py; chat.py and the platforms' chat readers): drawn into the picture, so
+    # they show everywhere and in the platforms' archives. "live": changed without restarting.
     "overlay_song": {"type": "bool", "default": False, "group": "Overlays", "live": True,
                      "description": "show the song that's playing (with music)"},
     "song_position": {"type": "choice", "default": "bottom-left", "choices": overlay.POSITIONS,
                       "group": "Overlays", "live": True, "description": "where the song is shown"},
     "overlay_chat": {"type": "bool", "default": False, "group": "Overlays", "live": True,
-                     "description": "show the YouTube live chat (no sign-in: read like YouTube's chat page, "
-                                    "unofficial, so it can stop working if YouTube changes it)"},
-    "chat_video": {"type": "string", "default": "", "allow_empty": True, "group": "Overlays", "live": True,
-                   "forbidden_chars": " \"'<>", "max_length": 200,
-                   "description": "the live stream's link or video ID. Empty: chat_channel's live video"},
-    "chat_channel": {"type": "string", "default": "", "allow_empty": True, "group": "Overlays", "live": True,
-                     "forbidden_chars": " \"'<>", "max_length": 200,
-                     "description": "your channel (@handle or link), used when chat_video is empty: its live "
-                                    "video is found by itself, also after a new broadcast. With two streams "
-                                    "live at once, set chat_video instead"},
+                     "description": "show the live chat: the chats of all the platforms set below, combined"},
     "chat_position": {"type": "choice", "default": "bottom-right", "choices": overlay.POSITIONS,
                       "group": "Overlays", "live": True, "description": "where the chat is shown"},
     "chat_lines": {"type": "int", "default": 6, "min": 1, "max": 15, "group": "Overlays", "live": True,
@@ -123,9 +114,46 @@ SPEC = {
                    "description": "chat box width, % of the picture"},
     "overlay_size": {"type": "int", "default": 100, "min": 50, "max": 250, "group": "Overlays", "live": True,
                      "description": "text size, % (100: readable at 720p)"},
-    "chat_hide_links": {"type": "bool", "default": True, "group": "Overlays", "live": True,
+    "chat_video": {"type": "string", "default": "", "allow_empty": True, "group": "Overlay chats", "live": True,
+                   "forbidden_chars": " \"'<>", "max_length": 200,
+                   "description": "YouTube: the live stream's link or video ID (no sign-in; read like YouTube's "
+                                  "chat page, unofficial). Empty: chat_channel's live video"},
+    "chat_channel": {"type": "string", "default": "", "allow_empty": True, "group": "Overlay chats", "live": True,
+                     "forbidden_chars": " \"'<>", "max_length": 200,
+                     "description": "YouTube: your channel (@handle or link), used when chat_video is empty: "
+                                    "its live video is found by itself, also after a new broadcast. With two "
+                                    "streams live at once, set chat_video instead"},
+    "chat_twitch": {"type": "string", "default": "", "allow_empty": True, "group": "Overlay chats", "live": True,
+                    "forbidden_chars": " \"'<>", "max_length": 200,
+                    "description": "Twitch: the channel name or link (official chat server, no sign-in)"},
+    "chat_kick": {"type": "string", "default": "", "allow_empty": True, "group": "Overlay chats", "live": True,
+                  "forbidden_chars": " \"'<>", "max_length": 200,
+                  "description": "Kick: the channel name or link, or its chatroom number if the name lookup "
+                                 "is blocked (public chat feed, unofficial, no sign-in)"},
+    "chat_facebook_page": {"type": "string", "default": "", "allow_empty": True, "group": "Overlay chats",
+                           "live": True, "forbidden_chars": " \"'<>/", "max_length": 100,
+                           "description": "Facebook: the Page's ID or username; its live video's comments are "
+                                          "read with the facebook_chat_token secret (official API)"},
+    "song_box_color": {"type": "string", "default": "#000000", "format": "color", "group": "Overlay look",
+                       "live": True, "description": "the song box's colour"},
+    "song_box_opacity": {"type": "int", "default": 60, "min": 0, "max": 100, "group": "Overlay look",
+                         "live": True, "description": "the song box's opacity, % (0: text only)"},
+    "chat_box_color": {"type": "string", "default": "#000000", "format": "color", "group": "Overlay look",
+                       "live": True, "description": "the chat messages' box colour"},
+    "chat_box_opacity": {"type": "int", "default": 60, "min": 0, "max": 100, "group": "Overlay look",
+                         "live": True, "description": "the chat messages' box opacity, % (0: text only)"},
+    "overlay_text_color": {"type": "string", "default": "#ffffff", "format": "color", "group": "Overlay look",
+                           "live": True, "description": "colour of the song and the messages' text"},
+    "chat_name_colors": {"type": "choice", "default": "per viewer", "choices": ["per viewer", "text colour"],
+                         "group": "Overlay look", "live": True,
+                         "description": "viewers' names: a colour each, or the text colour (yours stays gold)"},
+    "chat_emotes": {"type": "bool", "default": True, "group": "Overlay look", "live": True,
+                    "description": "show the platforms' emotes as pictures (off: their names)"},
+    "chat_labels": {"type": "bool", "default": True, "group": "Overlay look", "live": True,
+                    "description": "mark each message with its platform (when more than one chat is shown)"},
+    "chat_hide_links": {"type": "bool", "default": True, "group": "Overlay look", "live": True,
                         "description": "show links in messages as [link] (what's drawn stays in the archive)"},
-    "chat_blocked_words": {"type": "string", "default": "", "allow_empty": True, "group": "Overlays",
+    "chat_blocked_words": {"type": "string", "default": "", "allow_empty": True, "group": "Overlay look",
                            "live": True, "max_length": 500,
                            "description": "comma-separated words: messages (or names) containing one aren't shown"},
     "local_enabled": {"type": "bool", "default": True, "group": "Media server",
@@ -171,6 +199,11 @@ SECRETS_SPEC = {
                      **({"env": _p["env"]} if _p.get("env") else {})}
     for _name, _p in PLATFORMS.items()
 }
+SECRETS_SPEC["facebook_chat_token"] = {
+    "type": "string", "default": "", "allow_empty": True, "forbidden_chars": URL_FORBIDDEN + "/",
+    "max_length": 1000, "group": "Overlay chats", "env": "CAMPI_FACEBOOK_CHAT_TOKEN",
+    "description": "Facebook Page access token, for the chat overlay's Facebook comments "
+                   "(write-only; see the streaming guide for getting one)"}
 SECRETS_SPEC["custom_key"] = {"type": "string", "default": "", "allow_empty": True,
                               "forbidden_chars": URL_FORBIDDEN + "/", "group": "Custom RTMP / SRT",
                               "description": "stream key, if separate from the URL (write-only)"}
@@ -250,7 +283,7 @@ def parent_death_guard():
     return list(_GUARD)
 
 
-OVERLAY_SETTINGS = {n for n, spec in SPEC.items() if spec.get("group") == "Overlays"}
+OVERLAY_SETTINGS = {n for n, spec in SPEC.items() if spec.get("group") in ("Overlays", "Overlay chats", "Overlay look")}
 
 
 class Publisher(Plugin):
@@ -274,7 +307,7 @@ class Publisher(Plugin):
                        "wants_mic": False}
         self._mic_level = None                    # (peak dB, time) from the running ffmpeg
         self._overlay = overlay.Overlay()
-        self._chat = ytchat.ChatReader(log=ctx.log)
+        self._chat = chat.ChatHub(log=ctx.log)
         self._overlay_cache = {"song_t": 0.0, "song": None, "chat_v": None, "chat": [], "broken": False}
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
                         "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {},
@@ -336,8 +369,9 @@ class Publisher(Plugin):
             warnings.append("Overlays need Pillow: venv/bin/pip install pillow, then restart campi")
         if s["overlay_song"] and "music" not in s["audio"]:
             warnings.append(f"The song overlay shows nothing: sound is set to {s['audio']}")
-        if s["overlay_chat"] and not (s["chat_video"] or s["chat_channel"]):
-            warnings.append("The chat overlay needs chat_video (the stream's link) or chat_channel (@handle)")
+        if s["overlay_chat"] and not self._chat_configs():
+            warnings.append("The chat overlay has no chat to show: set chat_video or chat_channel (YouTube), "
+                            "chat_twitch, chat_kick or chat_facebook_page")
         st["warnings"] = warnings
         st["overlays"] = {"song": s["overlay_song"], "chat": self._chat.status() if s["overlay_chat"] else None,
                           "broken": self._overlay_cache["broken"]}
@@ -600,14 +634,34 @@ class Publisher(Plugin):
         return now != (a["mic"]["device"] if a.get("mic") else None)
 
     # ------------------------------------------------------------------ overlays
+    def _chat_configs(self):
+        """{platform: reader config} for the chats that are set (see chat.py)."""
+        s = self.ctx.settings
+        out = {}
+        if s["chat_video"] or s["chat_channel"]:
+            out["youtube"] = (s["chat_video"], s["chat_channel"])
+        if s["chat_twitch"]:
+            out["twitch"] = s["chat_twitch"]
+        if s["chat_kick"]:
+            out["kick"] = s["chat_kick"]
+        if s["chat_facebook_page"]:
+            out["facebook"] = (s["chat_facebook_page"], self.ctx.secrets.get("facebook_chat_token") or "")
+        return out
+
     def _configure_overlays(self):
         s = self.ctx.settings
+        configs = self._chat_configs() if s["overlay_chat"] else {}
         self._overlay.configure(song_position=s["song_position"], chat_position=s["chat_position"],
                                 chat_lines=s["chat_lines"], chat_seconds=s["chat_seconds"],
-                                chat_width=s["chat_width"], scale=s["overlay_size"])
+                                chat_width=s["chat_width"], scale=s["overlay_size"],
+                                labels=s["chat_labels"] and len(configs) > 1,
+                                song_box=(s["song_box_color"], s["song_box_opacity"]),
+                                chat_box=(s["chat_box_color"], s["chat_box_opacity"]),
+                                text_color=s["overlay_text_color"],
+                                name_colors=s["chat_name_colors"], emotes=s["chat_emotes"])
         self._overlay_cache.update(chat_v=None, broken=False)
-        if s["overlay_chat"] and not self._stop.is_set():
-            self._chat.set_source(s["chat_video"], s["chat_channel"])
+        if configs and not self._stop.is_set():
+            self._chat.configure(configs)
         else:
             self._chat.stop()
 
@@ -632,19 +686,19 @@ class Publisher(Plugin):
                     c["song_t"], c["song"] = now, self._song_now()
             else:
                 c["song"] = None
-            chat = []
+            shown_chat = []
             if s["overlay_chat"]:
                 version, messages = self._chat.messages()
                 if version != c["chat_v"]:
                     blocked = [w.strip().lower() for w in s["chat_blocked_words"].split(",") if w.strip()]
                     shown = []
                     for m in messages:
-                        text = ytchat.filter_message(m, s["chat_hide_links"], blocked)
+                        text = chat.filter_message(m, s["chat_hide_links"], blocked)
                         if text is not None:
                             shown.append((m, text))
                     c["chat_v"], c["chat"] = version, shown
-                chat = c["chat"]
-            return self._overlay.compose(img, c["song"], chat, now)
+                shown_chat = c["chat"]
+            return self._overlay.compose(img, c["song"], shown_chat, now)
         except Exception as e:                  # an overlay problem must never stop the stream
             c["broken"] = True
             self.ctx.log(f"overlays: turned off after an error: {type(e).__name__}: {e}")

@@ -324,7 +324,7 @@ modules that are already imported: Settings → **Server** → **Restart campi**
 | `create` | `create(ctx) -> Plugin`, usually the class itself |
 | `title`, `description`, `version`, `docs` | shown in the panel |
 | `api_version` | the plugin API it was written for (default: the current one) |
-| `settings` | `{name: spec}`, same format as pipeline params: `type` (`int`, `float`, `bool`, `choice`, `size`, `string`), `default`, `min`/`max`, `choices`, `description`, `group`; for strings `allow_empty`, `max_length`, `schemes`, `forbidden_chars`. Plus: `"live": True` (applied by `settings_changed` without a restart), `"suggest": "streams"` (the page suggests the camera's stream names) and, on a `bool`, `"group_switch": True` (the group's on/off switch: the page hides the rest of the group, including its secrets, while it's off) |
+| `settings` | `{name: spec}`, same format as pipeline params: `type` (`int`, `float`, `bool`, `choice`, `size`, `string`), `default`, `min`/`max`, `choices`, `description`, `group`; for strings `allow_empty`, `max_length`, `schemes`, `forbidden_chars`, `pattern` (with `pattern_hint`) and `"format": "color"` (a colour picker, `#rrggbb`). Each `group` becomes a heading in the panel that folds with a click. Plus: `"live": True` (applied by `settings_changed` without a restart), `"suggest": "streams"` (the page suggests the camera's stream names) and, on a `bool`, `"group_switch": True` (the group's on/off switch: the page hides the rest of the group, including its secrets, while it's off) |
 | `settings_order` | display order (default: declaration order) |
 | `secrets` | `{name: spec}` for keys and passwords: stored mode 600, never returned (only `secrets_set`). Extra key `"env"`: an environment variable that overrides the stored value |
 | `requirements` | `[Requirement]`: see below |
@@ -401,7 +401,9 @@ campi.registerPanel("brightness_log", {
 });
 ```
 `el` is your area of the panel; the settings and buttons are drawn for you. Escape anything you
-insert (`campi.escapeHtml`).
+insert (`campi.escapeHtml`). To make a section of your area fold like the settings groups, call
+`campi.foldable(headingElement, bodyElement, "<plugin>:section:<name>")`: clicking the heading
+shows or hides the body, remembered in the browser.
 
 ---
 ## Sharing a plugin (pip)
