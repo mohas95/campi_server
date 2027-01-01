@@ -1242,15 +1242,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#v120--2026-12-31-pre-release-v120-rc1-being-tested" class="md-nav__link">
+  <a href="#v120--2027-01-01" class="md-nav__link">
     <span class="md-ellipsis">
       
-        v1.2.0 — 2026-12-31 (pre-release v1.2.0-rc1, being tested)
+        v1.2.0 — 2027-01-01
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="v1.2.0 — 2026-12-31 (pre-release v1.2.0-rc1, being tested)">
+    <nav class="md-nav" aria-label="v1.2.0 — 2027-01-01">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2516,15 +2516,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#v120--2026-12-31-pre-release-v120-rc1-being-tested" class="md-nav__link">
+  <a href="#v120--2027-01-01" class="md-nav__link">
     <span class="md-ellipsis">
       
-        v1.2.0 — 2026-12-31 (pre-release v1.2.0-rc1, being tested)
+        v1.2.0 — 2027-01-01
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="v1.2.0 — 2026-12-31 (pre-release v1.2.0-rc1, being tested)">
+    <nav class="md-nav" aria-label="v1.2.0 — 2027-01-01">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3718,14 +3718,14 @@
 
 <h1 id="changes">Changes<a class="headerlink" href="#changes" title="Permanent link">&para;</a></h1>
 <p>All notable changes to this project are recorded here, newest first.</p>
-<h2 id="v120--2026-12-31-pre-release-v120-rc1-being-tested">v1.2.0 — 2026-12-31 (pre-release v1.2.0-rc1, being tested)<a class="headerlink" href="#v120--2026-12-31-pre-release-v120-rc1-being-tested" title="Permanent link">&para;</a></h2>
-<p><strong>Overlays on the video: the song that's playing, and the YouTube, Twitch, Kick and Facebook chats combined.</strong> Drawn into the picture. Upgrade: <code>git pull &amp;&amp; sudo bash scripts/install.sh --with-streaming</code> (installs the overlay fonts and Pillow, then restarts campi).</p>
+<h2 id="v120--2027-01-01">v1.2.0 — 2027-01-01<a class="headerlink" href="#v120--2027-01-01" title="Permanent link">&para;</a></h2>
+<p><strong>Overlays on the video: the song that's playing, and the YouTube, Twitch, Kick and Facebook chats combined, with emotes and your own colours.</strong> Drawn into the picture. Also: settings groups fold in the web page. Upgrade: <code>git pull &amp;&amp; sudo bash scripts/install.sh --with-streaming</code> (installs the overlay fonts and Pillow, then restarts campi).</p>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Publishing: overlays on the video.</strong> The song that's playing (<code>overlay_song</code>) and the YouTube live chat (<code>overlay_chat</code>), each in a corner of your choice, drawn into the picture so they show on every destination and in YouTube's archive. Overlay settings apply at once, without restarting the stream. Cheap: each box is drawn only when its text changes, then blended into each frame.</li>
 <li><strong>The chat overlay needs no Google sign-in or API quota.</strong> It reads the public live chat the way YouTube's chat page does (unofficial, so a change on YouTube's side can stop it; the stream carries on and the panel says why). Which chat: the stream's link or video ID (<code>chat_video</code>), or your channel (<code>chat_channel</code>), whose live video is found by itself and followed to a new broadcast. Messages fade after <code>chat_seconds</code>, Super Chats are highlighted, deleted messages disappear, links are shown as <code>[link]</code> and <code>chat_blocked_words</code> leaves messages out, since what's drawn stays in the archive. Emoji with a colour emoji font (<code>fonts-noto-color-emoji</code>).</li>
 <li><strong>The chat overlay combines YouTube, Twitch, Kick and Facebook</strong>, each message marked YT / TW / K / FB in the platform's colour when more than one is shown (<code>chat_labels</code>). Twitch: its official chat server with an anonymous read-only login (<code>chat_twitch</code>: the channel). Kick: its public chat feed, unofficial (<code>chat_kick</code>: the channel, or its chatroom number when Cloudflare blocks the lookup). Facebook: the official Live Video API's live comments of a Page's live video (<code>chat_facebook_page</code>, and a Page access token in the new <code>facebook_chat_token</code> secret). Bits are highlighted like Super Chats; deleted messages and those of banned or timed-out users disappear. Every platform's chat runs on its own and recovers by itself; the panel shows a status line for each.</li>
-<li><strong>Emotes in the chat overlay</strong>: YouTube channel emotes, Twitch and Kick emotes are drawn as pictures (<code>chat_emotes</code>), downloaded once in the background and only from the platforms' own image servers; the emote's name shows until the picture is there.</li>
+<li><strong>Emotes in the chat overlay</strong>: YouTube channel emotes, Twitch and Kick emotes are drawn as pictures (<code>chat_emotes</code>), downloaded once in the background and only from the platforms' own image servers; the emote's name shows until the picture is there. At most 300 pictures are kept, 96 pixels at most, so about 10 MB of memory.</li>
 <li><strong>The overlays' look</strong>: colour and opacity of the song box and of the chat boxes (<code>song_box_color</code>, <code>song_box_opacity</code>, <code>chat_box_color</code>, <code>chat_box_opacity</code>; opacity 0: text only), the text colour (<code>overlay_text_color</code>) and names in a colour per viewer or the text colour (<code>chat_name_colors</code>). The overlay settings are now in three groups: Overlays, Overlay chats, Overlay look.</li>
 <li><strong>Web page: settings groups fold.</strong> Click a group's heading in a plugin panel to fold it; a folded group shows how many settings it has, or on / off for a platform. The publish panel's Microphone and Music sections fold too. Remembered in the browser. Plugins can fold sections of their own panel with <code>campi.foldable(...)</code>.</li>
 <li><strong>Settings: <code>pattern</code> and colours.</strong> A <code>string</code> setting can have a <code>pattern</code> (a regular expression, with <code>pattern_hint</code> as the message), and <code>"format": "color"</code> for a checked <code>#rrggbb</code> colour with a colour picker (docs/PIPELINES.md, docs/PLUGINS.md).</li>
