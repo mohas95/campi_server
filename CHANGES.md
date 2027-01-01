@@ -2,6 +2,17 @@
 
 All notable changes to this project are recorded here, newest first.
 
+## v1.2.0 — 2026-12-31 (pre-release v1.2.0-rc1, being tested)
+
+**Overlays on the video: the song that's playing and your YouTube live chat.** Drawn into the picture, no Google sign-in needed. Upgrade: `git pull && sudo bash scripts/install.sh --with-streaming` (installs the overlay fonts and Pillow, then restarts campi).
+
+### Added
+- **Publishing: overlays on the video.** The song that's playing (`overlay_song`) and the YouTube live chat (`overlay_chat`), each in a corner of your choice, drawn into the picture so they show on every destination and in YouTube's archive. Overlay settings apply at once, without restarting the stream. Cheap: each box is drawn only when its text changes, then blended into each frame.
+- **The chat overlay needs no Google sign-in or API quota.** It reads the public live chat the way YouTube's chat page does (unofficial, so a change on YouTube's side can stop it; the stream carries on and the panel says why). Which chat: the stream's link or video ID (`chat_video`), or your channel (`chat_channel`), whose live video is found by itself and followed to a new broadcast. Messages fade after `chat_seconds`, Super Chats are highlighted, deleted messages disappear, links are shown as `[link]` and `chat_blocked_words` leaves messages out, since what's drawn stays in the archive. Emoji with a colour emoji font (`fonts-noto-color-emoji`).
+- Pillow (in `requirements.txt`) draws the overlays' text; shown as a requirement when an overlay is on. The publish plugin's installer (`plugins/publish/install.sh`, also **Install / update** in Settings → Plugins) now installs Pillow into campi's venv and the fonts the overlays use: DejaVu Sans and Noto Color Emoji.
+- Installer: `scripts/install.sh --with-streaming` now runs the publish plugin's installer *before* restarting campi, so campi starts with what it installed (the overlay fonts were only picked up at the next restart). The updating guide mentions `--with-streaming` for publish users.
+- Guide: [Streaming → Overlays](https://github.com/mohas95/campi_server/blob/main/docs/STREAMING.md#overlays). Tests: `tests/test_overlays.py`.
+
 ## v1.1.1 — 2026-12-29
 
 **Sound with the hardware encoder.** With `encoder=hardware` (or `auto` on a Pi 4) and the microphone on, the stream's sound cut in and out or went missing on YouTube, while the software encoder was fine. Fixed. Upgrade: `git pull && sudo systemctl restart campi`.

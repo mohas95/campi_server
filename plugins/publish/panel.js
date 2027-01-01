@@ -246,6 +246,16 @@
                     const when = wd.last_time ? new Date(wd.last_time * 1000).toLocaleString() : "";
                     html += `<div class="plugin-state">&nbsp;&nbsp;watchdog restarts: ${wd.restarts} (last ${esc(when)}: ${esc(wd.last_reason || "")})</div>`;
                 }
+                const ov = st.overlays || {};
+                if (ov.broken) {
+                    html += `<div class="plugin-state">&nbsp;&nbsp;overlays: <span class="bad">off after an error (see the log); change an overlay setting to try again</span></div>`;
+                } else if (ov.chat) {
+                    const c = ov.chat;
+                    const what = c.state === "reading"
+                        ? `<span class="ok">reading</span> the chat of ${esc(c.video)} (${c.messages} messages)`
+                        : `<span class="wait">${esc(c.state)}</span>` + (c.error ? `: ${esc(c.error)}` : "");
+                    html += `<div class="plugin-state">&nbsp;&nbsp;chat overlay: ${what}</div>`;
+                }
             }
             // viewer links only when the media server is there to serve them
             const server = (info.requirements.items || []).find(i => i.name === "MediaMTX");

@@ -3,6 +3,8 @@
 #   - ffmpeg   (apt)      encodes the camera stream to H.264 and sends it out
 #   - MediaMTX (GitHub)   media server: RTSP for OBS/VLC, WebRTC/HLS for browsers
 #                         installed as a systemd service that starts on boot
+#   - fonts (apt)         DejaVu Sans and Noto Color Emoji, for the song / chat overlays
+#   - Pillow (pip)        draws the overlays' text, into campi's venv if there is one
 #
 # Usage (on the Pi, from the repo folder):
 #   sudo bash plugins/publish/install.sh               install / upgrade both
@@ -31,7 +33,7 @@ case "${1:-}" in
     "") ;;
     --ffmpeg-only) MODE=ffmpeg ;;
     --uninstall) MODE=uninstall ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) die "unknown option '$1' (see --help)" ;;
 esac
 
@@ -54,6 +56,19 @@ encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
 grep -q libx264 <<<"$encoders" || die "this ffmpeg has no libx264 (H.264) encoder"
 version="$(ffmpeg -hide_banner -version 2>/dev/null || true)"
 echo "ffmpeg: ${version%%$'\n'*} (with libx264)"
+
+# ---------------------------------------------------------------- overlays
+say "Installing fonts and Pillow for the overlays"
+apt-get install -y fonts-dejavu-core fonts-noto-color-emoji
+VENV="$(cd "$SCRIPT_DIR/../.." && pwd)/venv"
+if [ -x "$VENV/bin/pip" ]; then
+    owner="$(stat -c %U "$VENV")"          # install as the venv's owner, not root
+    sudo -u "$owner" "$VENV/bin/pip" install --upgrade pillow \
+        || echo "Couldn't install Pillow; run: $VENV/bin/pip install pillow"
+else
+    echo "No venv at $VENV: install Pillow where campi's Python finds it (pip install pillow)"
+fi
+echo "Restart campi to use newly installed fonts: sudo systemctl restart campi"
 
 if [ "$MODE" = ffmpeg ]; then
     echo; echo "Done (ffmpeg only). The campi Publishing panel picks it up within a few seconds."

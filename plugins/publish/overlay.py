@@ -1,0 +1,339 @@
+"""
+Overlays drawn onto the published video: the song that's playing and the live chat.
+
+They're part of the picture, so they show on every destination and in YouTube's archive.
+Drawing is cheap: each box is drawn with Pillow only when its text changes (a new message, a
+new song, a message fading out), kept as a small picture, and blended into each frame's corner.
+
+Fonts: DejaVu Sans, and Noto Color Emoji for emoji (both installed by plugins/publish/install.sh);
+without an emoji font, emoji are left out.
+"""
+import re
+import time
+import unicodedata
+import zlib
+
+import numpy as np
+
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except ImportError:                      # the publish plugin lists Pillow as a requirement
+    Image = ImageDraw = ImageFont = None
+
+FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]
+BOLD_FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+EMOJI_FONTS = ["/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+               "/usr/share/fonts/noto-color-emoji/NotoColorEmoji.ttf"]
+POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right"]
+NAME_COLOURS = [(255, 110, 110), (120, 200, 255), (140, 230, 140), (255, 200, 90),
+                (220, 150, 255), (255, 150, 210), (110, 230, 220), (240, 240, 130)]
+OWNER_COLOUR = (255, 215, 0)
+PAID_BG = (30, 90, 200)
+FADE = 2.0                               # s a message takes to fade out
+
+
+def available():
+    return Image is not None
+
+
+def _first(paths):
+    import os
+    return next((p for p in paths if os.path.exists(p)), None)
+
+
+def is_emoji(ch, font=None):
+    """An emoji character (drawn with the emoji font). Symbols like ♪ or ☀ that the text font has
+    are drawn as text."""
+    cp = ord(ch)
+    if 0x1F000 <= cp <= 0x1FAFF or cp in (0x200D, 0xFE0F, 0x20E3):
+        return True
+    if 0x2600 <= cp <= 0x27BF or 0x2B00 <= cp <= 0x2BFF:
+        return font is None or not has_glyph(font, ch)
+    return False
+
+
+_NOTDEF = {}
+
+
+def has_glyph(font, ch):
+    """The font has a real glyph for ch (not its "missing" box)."""
+    def look(c):
+        m = font.getmask(c)
+        return m.size, bytes(m)
+    if id(font) not in _NOTDEF:
+        _NOTDEF[id(font)] = look("\U0010FFFD")
+    return look(ch) != _NOTDEF[id(font)]
+
+
+class Fonts:
+    def __init__(self, size):
+        self.size = size
+        reg, bold = _first(FONTS), _first(BOLD_FONTS)
+        if reg:
+            self.text = ImageFont.truetype(reg, size)
+            self.bold = ImageFont.truetype(bold, size) if bold else self.text
+        else:
+            self.text = self.bold = ImageFont.load_default(size)
+        emoji = _first(EMOJI_FONTS)
+        try:
+            self.emoji = ImageFont.truetype(emoji, 109) if emoji else None   # a bitmap font: this size only
+        except OSError:
+            self.emoji = None
+        self._emoji_cache = {}
+
+    def emoji_image(self, seq):
+        """An RGBA image of an emoji sequence at the text size, or None."""
+        if self.emoji is None:
+            return None
+        if seq not in self._emoji_cache:
+            img = Image.new("RGBA", (160 * max(1, len(seq)), 160), (0, 0, 0, 0))
+            ImageDraw.Draw(img).text((0, 0), seq, font=self.emoji, embedded_color=True)
+            box = img.getbbox()
+            if not box:
+                self._emoji_cache[seq] = None
+            else:
+                img = img.crop(box)
+                h = int(self.size * 1.1)
+                self._emoji_cache[seq] = img.resize((max(1, int(img.width * h / img.height)), h), Image.LANCZOS)
+        return self._emoji_cache[seq]
+
+
+def split_runs(text, font=None):
+    """[(is_emoji, text)]: emoji sequences apart from ordinary text."""
+    runs = []
+    for ch in text:
+        e = bool(is_emoji(ch, font) or (runs and runs[-1][0] and unicodedata.category(ch) in ("Mn", "Sk")))
+        if runs and runs[-1][0] == e:
+            runs[-1] = (e, runs[-1][1] + ch)
+        else:
+            runs.append((e, ch))
+    return runs
+
+
+class Layout:
+    """Measures and draws one line of mixed text/emoji."""
+
+    def __init__(self, fonts):
+        self.f = fonts
+
+    def tokens(self, text, font):
+        """[(kind, value, width)]: words, spaces and emoji, for wrapping."""
+        out = []
+        space = font.getlength(" ")
+        for emoji, run in split_runs(text, font):
+            if emoji:
+                img = self.f.emoji_image(run)
+                if img is not None:
+                    out.append(("emoji", img, img.width))
+                continue                                   # no emoji font: leave them out
+            for part in re.split(r"(\s+)", run):
+                if not part:
+                    continue
+                if part.isspace():
+                    if out and out[-1][0] != "space":
+                        out.append(("space", " ", space))
+                else:
+                    out.append(("word", part, font.getlength(part)))
+        while out and out[0][0] == "space":
+            out.pop(0)
+        while out and out[-1][0] == "space":
+            out.pop()
+        return out
+
+    def wrap(self, tokens, first_width, width, font, max_lines):
+        """Lines of tokens; the first line is narrower (the name sits before it)."""
+        lines, line, used, limit = [], [], 0, first_width
+        for tok in tokens:
+            kind, val, w = tok
+            if kind == "space" and not line:
+                continue
+            if used + w > limit and line:
+                lines.append(line)
+                line, used, limit = [], 0, width
+                if kind == "space":
+                    continue
+            if not line and limit < width * 0.5 and w > limit:   # no room after a long name: next line
+                lines.append([])
+                used, limit = 0, width
+            if kind == "word" and w > limit:                # a very long word: cut it
+                while val and font.getlength(val) > limit - used:
+                    cut = max(1, int(len(val) * (limit - used) / max(1, font.getlength(val))))
+                    line.append(("word", val[:cut], font.getlength(val[:cut])))
+                    lines.append(line)
+                    line, used, limit, val = [], 0, width, val[cut:]
+                if val:
+                    tok = ("word", val, font.getlength(val))
+                    w = tok[2]
+                else:
+                    continue
+            line.append(tok)
+            used += w
+        if line:
+            lines.append(line)
+        if len(lines) > max_lines:
+            lines = lines[:max_lines]
+            lines[-1] = lines[-1] + [("word", "…", font.getlength("…"))]
+        return lines
+
+    def draw(self, img, draw, x, y, line, font, colour, alpha):
+        for kind, val, w in line:
+            if kind == "word":
+                draw.text((x + 1, y + 1), val, font=font, fill=(0, 0, 0, int(200 * alpha)))
+                draw.text((x, y), val, font=font, fill=colour + (int(255 * alpha),))
+            elif kind == "emoji":
+                e = val
+                if alpha < 1:
+                    e = e.copy()
+                    e.putalpha(e.getchannel("A").point(lambda a: int(a * alpha)))
+                img.alpha_composite(e, (int(x), int(y + self.f.size * 0.05)))
+            x += w
+
+
+class Box:
+    """A drawn overlay box: premultiplied BGR and 255-alpha, ready to blend at (x, y)."""
+
+    def __init__(self, rgba):
+        a = rgba[:, :, 3:4].astype(np.uint16)
+        self.pre = (rgba[:, :, 2::-1].astype(np.uint16) * a)         # RGB -> BGR, times alpha
+        self.inv = (255 - a)
+        self.h, self.w = rgba.shape[:2]
+
+    def blend(self, frame, x, y):
+        h = min(self.h, frame.shape[0] - y)
+        w = min(self.w, frame.shape[1] - x)
+        if h <= 0 or w <= 0:
+            return
+        roi = frame[y:y + h, x:x + w]
+        roi[:] = ((roi.astype(np.uint16) * self.inv[:h, :w] + self.pre[:h, :w]) // 255).astype(np.uint8)
+
+
+class Overlay:
+    """compose(frame, song, chat) -> the frame with the overlays (a copy, cached per frame)."""
+
+    def __init__(self):
+        self.opts = {}
+        self._fonts = {}
+        self._layers_key = None
+        self._layers = []
+        self._out_key = None
+        self._out_src = None             # the frame the cached result was made from (kept, so it's
+        self._out = None                 # never mistaken for a new frame at the same address)
+        self.boxes_version = 0
+
+    def configure(self, **opts):
+        self.opts = opts
+
+    def _font(self, frame_h):
+        size = max(10, int(frame_h / 36 * self.opts.get("scale", 100) / 100))
+        if size not in self._fonts:
+            self._fonts = {size: Fonts(size)}
+        return self._fonts[size]
+
+    # ------------------------------------------------------------------ boxes
+    def _song_box(self, song, fonts, max_w):
+        text = "♪ " + song
+        font = fonts.bold
+        lay = Layout(fonts)
+        toks = lay.tokens(text, font)
+        lines = lay.wrap(toks, max_w, max_w, font, 1)
+        pad = int(fonts.size * 0.45)
+        line_h = int(fonts.size * 1.3)
+        w = int(min(max_w, sum(t[2] for t in lines[0]) if lines else 0)) + 2 * pad
+        img = Image.new("RGBA", (max(1, w), line_h + 2 * pad), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((0, 0, img.width - 1, img.height - 1), radius=pad, fill=(0, 0, 0, 150))
+        if lines:
+            lay.draw(img, d, pad, pad, lines[0], font, (255, 255, 255), 1.0)
+        return img
+
+    def _chat_box(self, messages, fonts, box_w, now):
+        """messages: [(msg, text)] oldest first. None if nothing to show."""
+        lay = Layout(fonts)
+        pad = int(fonts.size * 0.45)
+        line_h = int(fonts.size * 1.3)
+        inner = box_w - 2 * pad
+        blocks = []
+        for msg, text in messages:
+            age_left = None
+            if self.opts.get("chat_seconds"):
+                age_left = self.opts["chat_seconds"] - (now - msg["seen"])
+                if age_left <= 0:
+                    continue
+            alpha = 1.0 if age_left is None else max(0.0, min(1.0, age_left / FADE))
+            name = msg["author"] + (f" {msg['amount']}" if msg.get("amount") else "") + ": "
+            name_w = fonts.bold.getlength(name)
+            lines = lay.wrap(lay.tokens(text, fonts.text), max(10, inner - name_w), inner, fonts.text, 3)
+            blocks.append((msg, name, name_w, lines or [[]], alpha))
+        blocks = blocks[-self.opts.get("chat_lines", 6):]
+        if not blocks:
+            return None
+        gap = int(fonts.size * 0.35)
+        heights = [len(b[3]) * line_h + 2 * gap for b in blocks]
+        img = Image.new("RGBA", (box_w, sum(heights) + 2 * pad - 2 * gap), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        y = pad - gap
+        for (msg, name, name_w, lines, alpha), h in zip(blocks, heights):
+            bg = PAID_BG if msg.get("amount") else (0, 0, 0)
+            d.rounded_rectangle((0, y, box_w - 1, y + h - 1), radius=pad, fill=bg + (int(150 * alpha),))
+            ty = y + gap
+            colour = OWNER_COLOUR if msg.get("owner") else NAME_COLOURS[zlib.crc32(msg["author"].encode()) % len(NAME_COLOURS)]
+            d.text((pad + 1, ty + 1), name, font=fonts.bold, fill=(0, 0, 0, int(200 * alpha)))
+            d.text((pad, ty), name, font=fonts.bold, fill=colour + (int(255 * alpha),))
+            for i, line in enumerate(lines):
+                lay.draw(img, d, pad + (name_w if i == 0 else 0), ty + i * line_h, line, fonts.text,
+                         (255, 255, 255), alpha)
+            y += h
+        return img
+
+    def _place(self, pos, w, h, fw, fh, margin, offset):
+        x = margin if pos.endswith("left") else fw - w - margin
+        y = margin + offset if pos.startswith("top") else fh - h - margin - offset
+        return max(0, x), max(0, y)
+
+    def layers(self, size, song, chat, now=None):
+        """[(Box, x, y)] for a frame of `size`, rebuilt only when something visible changed."""
+        now = time.time() if now is None else now
+        fw, fh = size
+        o = self.opts
+        # what's visible: quantized time only matters while something fades
+        fading = tuple((m["id"], round(min(FADE, o["chat_seconds"] - (now - m["seen"])) * 4))
+                       for m, _ in chat if o.get("chat_seconds") and o["chat_seconds"] - (now - m["seen"]) < FADE)
+        visible = tuple(m["id"] for m, _ in chat
+                        if not o.get("chat_seconds") or now - m["seen"] < o["chat_seconds"])
+        key = (size, song, visible, fading, tuple(sorted(o.items())))
+        if key == self._layers_key:
+            return self._layers
+        self._layers_key = key
+        fonts = self._font(fh)
+        margin = int(fh * 0.03)
+        out = []
+        song_img = self._song_box(song, fonts, int(fw * 0.6)) if song else None
+        chat_img = self._chat_box(chat, fonts, int(fw * o.get("chat_width", 32) / 100), now) if chat else None
+        same = song_img is not None and chat_img is not None and o.get("song_position") == o.get("chat_position")
+        if chat_img is not None:
+            x, y = self._place(o.get("chat_position", "bottom-right"), chat_img.width, chat_img.height, fw, fh, margin, 0)
+            out.append((Box(np.asarray(chat_img)), x, y))
+        if song_img is not None:
+            offset = chat_img.height + int(margin / 2) if same else 0
+            x, y = self._place(o.get("song_position", "bottom-left"), song_img.width, song_img.height, fw, fh, margin, offset)
+            out.append((Box(np.asarray(song_img)), x, y))
+        self._layers = out
+        self.boxes_version += 1
+        return out
+
+    def compose(self, frame, song=None, chat=(), now=None):
+        """The frame with the overlays. `frame` is never changed (the publisher reuses it)."""
+        layers = self.layers((frame.shape[1], frame.shape[0]), song, chat, now)
+        if not layers:
+            return frame
+        if frame is self._out_src and self._out_key == self.boxes_version:
+            return self._out
+        out = frame.copy()
+        for box, x, y in layers:
+            box.blend(out, x, y)
+        self._out_src, self._out_key, self._out = frame, self.boxes_version, out
+        return out

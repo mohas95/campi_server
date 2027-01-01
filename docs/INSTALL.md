@@ -37,7 +37,7 @@ rewrites the service and restarts campi.
 
 | Option | |
 |---|---|
-| `--with-streaming` | also run the publish plugin's installer (ffmpeg + MediaMTX). You can also do this later from Settings → Plugins |
+| `--with-streaming` | also run the publish plugin's installer (ffmpeg, MediaMTX, and the fonts and Pillow for the overlays), before campi is restarted. You can also do this later from Settings → Plugins |
 | `--port N` | serve on another port. A later run without `--port` keeps the port |
 | `--user NAME` | run campi as another user (default: the one who ran `sudo`) |
 | `--no-service` | only install the dependencies |

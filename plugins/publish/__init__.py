@@ -9,7 +9,7 @@ import os
 import shutil
 import subprocess
 
-from campi_plugin import Binary, Check, PluginDefinition, Requirement, TCPService
+from campi_plugin import Binary, Check, PluginDefinition, PythonPackage, Requirement, TCPService
 
 from . import mic
 from .publisher import SECRETS_SPEC, SPEC, Publisher
@@ -58,6 +58,20 @@ class MediaServer(TCPService):
         return Check(False, f"installed but not running at {where}", "sudo systemctl start mediamtx")
 
 
+class Pillow(PythonPackage):
+    """Pillow draws the overlays' text. Only needed when an overlay is on."""
+
+    def __init__(self):
+        super().__init__("PIL", description="draws the song / chat overlays", required=False,
+                         hint=f"{INSTALL} (or venv/bin/pip install pillow), then restart campi")
+        self.name = "Pillow"
+
+    def check(self, settings):
+        if not (settings["overlay_song"] or settings["overlay_chat"]):
+            return Check(None, "not used (no overlay is on)", needed=False)
+        return super().check(settings)
+
+
 class Microphone(Requirement):
     """A microphone, when the sound uses one. Optional: without it the stream goes on with music
     or silence, and picks the microphone up once it's plugged in."""
@@ -96,6 +110,7 @@ PLUGIN = PluginDefinition(
         Binary("ffmpeg", description="video encoder", hint=INSTALL, verify=has_libx264),
         MediaServer(),
         Microphone(),
+        Pillow(),
     ],
     install=INSTALL,
     install_script="install.sh",

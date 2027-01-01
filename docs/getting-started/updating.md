@@ -14,11 +14,15 @@ Releases are tested versions, listed with their changes on the
 ```bash
 cd ~/campi_server
 git fetch --tags
-git checkout v1.0.3              # the release you want
-sudo bash scripts/install.sh
+git checkout v1.1.1              # the release you want
+sudo bash scripts/install.sh     # add --with-streaming if you use the publish plugin
 ```
 
 Then check ⚙ Settings → Server: it shows the version now running.
+
+**If you stream with the publish plugin**, add `--with-streaming`: it also updates ffmpeg and
+MediaMTX and installs what new publishing features need (such as the overlay fonts), before campi
+restarts.
 
 ## To the newest code on `main`
 
@@ -29,7 +33,7 @@ the [automatic tests](../developers/index.md#tests), but hasn't been tried on as
 cd ~/campi_server
 git checkout main
 git pull
-sudo bash scripts/install.sh
+sudo bash scripts/install.sh     # add --with-streaming if you use the publish plugin
 ```
 
 ## Going back

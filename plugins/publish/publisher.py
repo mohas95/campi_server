@@ -44,7 +44,7 @@ from flask import jsonify, request, send_file
 
 from campi_plugin import Plugin, Unavailable
 
-from . import hwenc, mic
+from . import hwenc, mic, overlay, ytchat
 from .music import MusicError, MusicLibrary
 
 URL_FORBIDDEN = "|[]' \""      # would break ffmpeg's tee syntax
@@ -96,6 +96,38 @@ SPEC = {
                       "choices": ["off"] + [f"{h:02d}:00" for h in range(24)],
                       "description": "also reconnect once a day at this hour (the Pi's time): a safety net "
                                      "for streams that run for days"},
+    # Overlays (overlay.py, ytchat.py): drawn into the picture, so they show everywhere and in
+    # YouTube's archive. "live": changed without restarting the stream.
+    "overlay_song": {"type": "bool", "default": False, "group": "Overlays", "live": True,
+                     "description": "show the song that's playing (with music)"},
+    "song_position": {"type": "choice", "default": "bottom-left", "choices": overlay.POSITIONS,
+                      "group": "Overlays", "live": True, "description": "where the song is shown"},
+    "overlay_chat": {"type": "bool", "default": False, "group": "Overlays", "live": True,
+                     "description": "show the YouTube live chat (no sign-in: read like YouTube's chat page, "
+                                    "unofficial, so it can stop working if YouTube changes it)"},
+    "chat_video": {"type": "string", "default": "", "allow_empty": True, "group": "Overlays", "live": True,
+                   "forbidden_chars": " \"'<>", "max_length": 200,
+                   "description": "the live stream's link or video ID. Empty: chat_channel's live video"},
+    "chat_channel": {"type": "string", "default": "", "allow_empty": True, "group": "Overlays", "live": True,
+                     "forbidden_chars": " \"'<>", "max_length": 200,
+                     "description": "your channel (@handle or link), used when chat_video is empty: its live "
+                                    "video is found by itself, also after a new broadcast. With two streams "
+                                    "live at once, set chat_video instead"},
+    "chat_position": {"type": "choice", "default": "bottom-right", "choices": overlay.POSITIONS,
+                      "group": "Overlays", "live": True, "description": "where the chat is shown"},
+    "chat_lines": {"type": "int", "default": 6, "min": 1, "max": 15, "group": "Overlays", "live": True,
+                   "description": "messages shown at once (newest at the bottom)"},
+    "chat_seconds": {"type": "int", "default": 120, "min": 0, "max": 3600, "group": "Overlays", "live": True,
+                     "description": "seconds a message stays before fading out; 0: until newer ones push it out"},
+    "chat_width": {"type": "int", "default": 32, "min": 15, "max": 60, "group": "Overlays", "live": True,
+                   "description": "chat box width, % of the picture"},
+    "overlay_size": {"type": "int", "default": 100, "min": 50, "max": 250, "group": "Overlays", "live": True,
+                     "description": "text size, % (100: readable at 720p)"},
+    "chat_hide_links": {"type": "bool", "default": True, "group": "Overlays", "live": True,
+                        "description": "show links in messages as [link] (what's drawn stays in the archive)"},
+    "chat_blocked_words": {"type": "string", "default": "", "allow_empty": True, "group": "Overlays",
+                           "live": True, "max_length": 500,
+                           "description": "comma-separated words: messages (or names) containing one aren't shown"},
     "local_enabled": {"type": "bool", "default": True, "group": "Media server",
                       "description": "publish to the local media server (MediaMTX) for OBS, VLC and browsers"},
     "local_url": {"type": "string", "default": "rtsp://127.0.0.1:8554/campi", "group": "Media server",
@@ -218,6 +250,9 @@ def parent_death_guard():
     return list(_GUARD)
 
 
+OVERLAY_SETTINGS = {n for n, spec in SPEC.items() if spec.get("group") == "Overlays"}
+
+
 class Publisher(Plugin):
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -238,6 +273,9 @@ class Publisher(Plugin):
         self._audio = {"mode": "silent", "tracks": [], "started": None, "mic": None, "mic_problem": None,
                        "wants_mic": False}
         self._mic_level = None                    # (peak dB, time) from the running ffmpeg
+        self._overlay = overlay.Overlay()
+        self._chat = ytchat.ChatReader(log=ctx.log)
+        self._overlay_cache = {"song_t": 0.0, "song": None, "chat_v": None, "chat": [], "broken": False}
         self._status = {"state": "stopped", "since": time.time(), "last_error": None, "restarts": 0,
                         "frames_sent": 0, "fps_actual": None, "showing": None, "outputs": {},
                         "lag_s": None, "ffmpeg_mem_mb": None, "encoder": None,
@@ -254,9 +292,15 @@ class Publisher(Plugin):
                                 ffmpeg_mem_mb=None)
         self._thread = threading.Thread(target=self._run, daemon=True, name="publisher")
         self._thread.start()
+        self._configure_overlays()
+
+    def settings_changed(self, names):
+        if any(n in OVERLAY_SETTINGS for n in names):
+            self._configure_overlays()
 
     def stop(self):
         self._stop.set()
+        self._chat.stop()
         self._kill_ffmpeg()
         if self._thread and self._thread is not threading.current_thread():
             self._thread.join(timeout=10)
@@ -288,7 +332,15 @@ class Publisher(Plugin):
         if s["audio"] in ("music", "microphone + music") and not self.music.tracks():
             warnings.append(f"Sound is set to {s['audio']}, but no music is uploaded"
                             + (": sending silence" if s["audio"] == "music" else ""))
+        if (s["overlay_song"] or s["overlay_chat"]) and not overlay.available():
+            warnings.append("Overlays need Pillow: venv/bin/pip install pillow, then restart campi")
+        if s["overlay_song"] and "music" not in s["audio"]:
+            warnings.append(f"The song overlay shows nothing: sound is set to {s['audio']}")
+        if s["overlay_chat"] and not (s["chat_video"] or s["chat_channel"]):
+            warnings.append("The chat overlay needs chat_video (the stream's link) or chat_channel (@handle)")
         st["warnings"] = warnings
+        st["overlays"] = {"song": s["overlay_song"], "chat": self._chat.status() if s["overlay_chat"] else None,
+                          "broken": self._overlay_cache["broken"]}
         st["audio"] = self._audio_status()
         if st["state"] == "publishing" and st["audio"].get("now_playing"):
             st["summary"] += f", ♪ {st['audio']['now_playing']['name']}"
@@ -546,6 +598,57 @@ class Publisher(Plugin):
         except mic.MicError:
             now = None
         return now != (a["mic"]["device"] if a.get("mic") else None)
+
+    # ------------------------------------------------------------------ overlays
+    def _configure_overlays(self):
+        s = self.ctx.settings
+        self._overlay.configure(song_position=s["song_position"], chat_position=s["chat_position"],
+                                chat_lines=s["chat_lines"], chat_seconds=s["chat_seconds"],
+                                chat_width=s["chat_width"], scale=s["overlay_size"])
+        self._overlay_cache.update(chat_v=None, broken=False)
+        if s["overlay_chat"] and not self._stop.is_set():
+            self._chat.set_source(s["chat_video"], s["chat_channel"])
+        else:
+            self._chat.stop()
+
+    def _song_now(self):
+        """The name of the song playing (no file extension), or None."""
+        playing = self._audio_status().get("now_playing")
+        if not playing:
+            return None
+        name = playing["name"]
+        return name.rsplit(".", 1)[0] if "." in name[-6:] else name
+
+    def _with_overlays(self, img):
+        """img with the song / chat drawn on it (img itself is never changed)."""
+        s = self.ctx.settings
+        c = self._overlay_cache
+        if not (s["overlay_song"] or s["overlay_chat"]) or c["broken"] or not overlay.available():
+            return img
+        try:
+            now = time.time()
+            if s["overlay_song"]:
+                if now - c["song_t"] > 0.5:
+                    c["song_t"], c["song"] = now, self._song_now()
+            else:
+                c["song"] = None
+            chat = []
+            if s["overlay_chat"]:
+                version, messages = self._chat.messages()
+                if version != c["chat_v"]:
+                    blocked = [w.strip().lower() for w in s["chat_blocked_words"].split(",") if w.strip()]
+                    shown = []
+                    for m in messages:
+                        text = ytchat.filter_message(m, s["chat_hide_links"], blocked)
+                        if text is not None:
+                            shown.append((m, text))
+                    c["chat_v"], c["chat"] = version, shown
+                chat = c["chat"]
+            return self._overlay.compose(img, c["song"], chat, now)
+        except Exception as e:                  # an overlay problem must never stop the stream
+            c["broken"] = True
+            self.ctx.log(f"overlays: turned off after an error: {type(e).__name__}: {e}")
+            return img
 
     def reload(self, reason="the sound changed"):
         """Restart ffmpeg now (e.g. the playlist changed), if publishing."""
@@ -828,6 +931,7 @@ class Publisher(Plugin):
             if proc is None or proc.poll() is not None or self._reload.is_set():
                 break
             img, showing = self.next_frame(size)
+            img = self._with_overlays(img)
             try:
                 proc.stdin.write(img.tobytes())
             except (BrokenPipeError, ValueError, OSError):

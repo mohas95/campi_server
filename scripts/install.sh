@@ -4,7 +4,8 @@
 #
 # Usage (on the Pi, from the campi_server folder):
 #   sudo bash scripts/install.sh                   install / update, enable and start the service
-#   sudo bash scripts/install.sh --with-streaming  also install ffmpeg + MediaMTX (publish plugin)
+#   sudo bash scripts/install.sh --with-streaming  also run the publish plugin's installer: ffmpeg,
+#                                                  MediaMTX, the overlay fonts and Pillow
 #   sudo bash scripts/install.sh --no-service      only install the dependencies
 #   sudo bash scripts/install.sh --port 8080       serve on another port (default: 5000, or the
 #                                                  port of the existing install)
@@ -160,6 +161,13 @@ for dev in /sys/class/net/*; do
     fi
 done
 
+# ------------------------------------------------------------------ streaming (optional)
+# before the service is (re)started, so campi starts with what it installs (e.g. the overlay fonts)
+if [ "$STREAMING" = 1 ]; then
+    say "Streaming (publish plugin: ffmpeg + MediaMTX, overlay fonts + Pillow)"
+    bash "$REPO/plugins/publish/install.sh"
+fi
+
 # ------------------------------------------------------------------ 4. service
 if [ "$WITH_SERVICE" = 1 ]; then
     say "Service ($SERVICE)"
@@ -208,12 +216,6 @@ EOF
     else
         warn "the service didn't start. Look at: journalctl -u $SERVICE -n 50"
     fi
-fi
-
-# ------------------------------------------------------------------ streaming (optional)
-if [ "$STREAMING" = 1 ]; then
-    say "Streaming (publish plugin: ffmpeg + MediaMTX)"
-    bash "$REPO/plugins/publish/install.sh"
 fi
 
 # ------------------------------------------------------------------ 5. checks

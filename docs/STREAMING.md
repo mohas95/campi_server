@@ -197,7 +197,8 @@ Open `http://<pi>:5000`. The **Publishing** panel shows:
 
 In the panel, each platform's section shows only its switch until you turn it on.
 
-Changing settings while publishing restarts ffmpeg (a second or two of interruption).
+Changing settings while publishing restarts ffmpeg (a second or two of interruption), except the
+[overlay](#overlays) settings, which apply at once.
 
 ### API
 ```bash
@@ -382,6 +383,59 @@ It takes precedence over the file. To remove a saved key, save it empty through 
   (`rtsp://user:pass@127.0.0.1:8554/campi`).
 - Don't forward ports 8554/8889/8888/5000 to the internet.
 
+## Overlays
+campi can draw two things onto the published video:
+- **The song that's playing** (`overlay_song`), e.g. `♪ Anno Domini Beats - Remember`: the music
+  file's name without its extension. Name your files "Artist - Title" for a tidy overlay.
+- **The YouTube live chat** (`overlay_chat`): the newest messages, each fading out after
+  `chat_seconds`. Super Chats are highlighted with their amount, and your own messages have a gold
+  name. A message deleted by you or a moderator disappears from the overlay too.
+
+They're drawn into the picture itself, so they show on every destination (YouTube, Twitch, the
+media server) and stay in YouTube's archive of the stream. Changing an overlay setting applies at
+once, without restarting the stream. Each box is drawn once when its text changes and then
+blended into each frame; a new 720p frame costs about 1 ms on a fast computer, a few ms on a Pi 4.
+
+**Which chat.** campi reads the chat without signing in to Google and without any API quota: it
+reads the public chat the way YouTube's own chat page does. This is unofficial, so a change on
+YouTube's side can stop it working; the panel then says why, and the stream itself carries on. Tell
+campi which video's chat to read, because a stream key can't tell it:
+- **`chat_video`**: the stream's link (`https://www.youtube.com/live/...`, `youtu.be/...`) or its
+  video ID. Best when you have more than one stream live on your channel. A new broadcast has a new
+  ID, so update it then.
+- **`chat_channel`**, with `chat_video` empty: your channel, as `@handle` or a channel link. campi
+  finds its live video by itself, and switches over when you start a new broadcast (it checks every
+  5 minutes). With two streams live on the channel at once, YouTube decides which one that is: set
+  `chat_video` instead.
+
+The panel shows what the chat overlay is doing: `reading the chat of <video> (N messages)`, or
+`waiting` with the reason (not live yet, chat off, the stream ended).
+
+**What gets drawn stays in the archive.** YouTube keeps the video with the overlay in it, even if a
+message is deleted later. `chat_hide_links` (on by default) shows links as `[link]`, and
+`chat_blocked_words` leaves out messages, or names, containing any of the words you list (commas
+between them). Live moderation still works as usual in YouTube Studio.
+
+**Needs:** Pillow for the text, DejaVu Sans, and the Noto Color Emoji font for emoji. The publish
+plugin's installer puts in all three (`sudo bash plugins/publish/install.sh`, or **Install / update**
+in Settings → Plugins); restart campi afterwards. Without the emoji font, emoji are left out of the
+messages.
+
+| Setting | Default | |
+|---|---|---|
+| `overlay_song` | off | show the song that's playing |
+| `song_position` | `bottom-left` | its corner |
+| `overlay_chat` | off | show the YouTube live chat |
+| `chat_video` | empty | the stream's link or video ID |
+| `chat_channel` | empty | your channel, when `chat_video` is empty |
+| `chat_position` | `bottom-right` | its corner; the song stacks above or below it when they share one |
+| `chat_lines` | `6` | messages shown at once |
+| `chat_seconds` | `120` | seconds a message stays; `0`: until newer ones push it out |
+| `chat_width` | `32` | chat box width, % of the picture |
+| `overlay_size` | `100` | text size, % |
+| `chat_hide_links` | on | links shown as `[link]` |
+| `chat_blocked_words` | empty | leave out messages containing these words |
+
 ## 24/7 streams
 A stream that runs for days meets problems a one-hour stream never does: Wi-Fi reconnects,
 roaming between the 2.4 and 5 GHz bands, the router's daily lease renewal, a slow leak in a
@@ -434,6 +488,10 @@ lower `fps` or `size`.
 | `fps_actual` below the setting / choppy | the Pi can't keep up: on a Pi 4 use `encoder=auto` or `hardware`; otherwise lower `size`, keep `preset=ultrafast`, check `htop` |
 | `encoder: software (...)` on a Pi 4 | the reason is in brackets. "no hardware H.264 encoder": the codec driver isn't loaded (`grep -l bcm2835-codec-encode /sys/class/video4linux/*/name` finds nothing; check `dtoverlay`/kernel). "no permission": add campi's user to the `video` group and restart campi. "the hardware encoder failed: ...": ffmpeg's message; Start publishing again to retry |
 | sound cuts in and out with the hardware encoder (ffmpeg says `ALSA buffer xrun`) | fixed in v1.1.1: update campi. The microphone's sound was held back too long and its buffer overflowed |
+| the chat overlay says `waiting: ... isn't live right now` | `chat_channel` has no live video yet (it checks again after a while), or the stream is unlisted or private: set `chat_video` to the stream's link |
+| the chat overlay shows another stream's chat | two streams are live on your channel and `chat_channel` picked the other one: set `chat_video` |
+| the chat overlay stopped, the panel shows an error | YouTube may have changed its chat page (the overlay reads it unofficially). The stream is unaffected; tell me the error |
+| emoji missing from chat messages in the overlay | the emoji font isn't installed: `sudo bash plugins/publish/install.sh` (or `sudo apt install fonts-noto-color-emoji`), then restart campi |
 | `encoder=hardware` and an error | this Pi has no working hardware encoder (the error says why), or the size and frame rate are above 1080p30: use `auto` or `software` |
 | picture is grey "campi" | the camera is reconnecting, or `source_stream` names a stream the current pipeline doesn't have (the placeholder says which) |
 | picture blocky | raise `bitrate_kbps` (and check your upload speed: it must cover every platform that's on) |
