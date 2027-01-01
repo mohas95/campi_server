@@ -1463,17 +1463,20 @@ which git doesn't touch.</p>
 <a href="../../project/changelog/">Changelog</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">cd</span><span class="w"> </span>~/campi_server
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>git<span class="w"> </span>checkout<span class="w"> </span>v1.0.3<span class="w">              </span><span class="c1"># the release you want</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>sudo<span class="w"> </span>bash<span class="w"> </span>scripts/install.sh
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>git<span class="w"> </span>checkout<span class="w"> </span>v1.1.1<span class="w">              </span><span class="c1"># the release you want</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>sudo<span class="w"> </span>bash<span class="w"> </span>scripts/install.sh<span class="w">     </span><span class="c1"># add --with-streaming if you use the publish plugin</span>
 </code></pre></div>
 <p>Then check ⚙ Settings → Server: it shows the version now running.</p>
+<p><strong>If you stream with the publish plugin</strong>, add <code>--with-streaming</code>: it also updates ffmpeg and
+MediaMTX and installs what new publishing features need (such as the overlay fonts), before campi
+restarts.</p>
 <h2 id="to-the-newest-code-on-main">To the newest code on <code>main</code><a class="headerlink" href="#to-the-newest-code-on-main" title="Permanent link">&para;</a></h2>
 <p><code>main</code> has the latest fixes and features before they're released. Every change on it has passed
 the <a href="../../developers/#tests">automatic tests</a>, but hasn't been tried on as many Pis as a release.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>~/campi_server
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>git<span class="w"> </span>checkout<span class="w"> </span>main
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>git<span class="w"> </span>pull
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>sudo<span class="w"> </span>bash<span class="w"> </span>scripts/install.sh
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>sudo<span class="w"> </span>bash<span class="w"> </span>scripts/install.sh<span class="w">     </span><span class="c1"># add --with-streaming if you use the publish plugin</span>
 </code></pre></div>
 <h2 id="going-back">Going back<a class="headerlink" href="#going-back" title="Permanent link">&para;</a></h2>
 <p>Check out the previous version's tag and run the installer again, the same way:</p>

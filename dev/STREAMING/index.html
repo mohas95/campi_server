@@ -938,6 +938,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#overlays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlays
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#247-streams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1727,6 +1738,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#overlays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlays
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#247-streams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2099,7 +2121,8 @@ campi doesn't need a restart: it checks for ffmpeg and MediaMTX every few second
 | <code>watchdog_memory_mb</code> | <code>800</code>                           | ffmpeg memory limit for the watchdog |
 | <code>daily_restart</code>   | <code>off</code>                              | reconnect once a day at this hour, e.g. <code>04:00</code> |</p>
 <p>In the panel, each platform's section shows only its switch until you turn it on.</p>
-<p>Changing settings while publishing restarts ffmpeg (a second or two of interruption).</p>
+<p>Changing settings while publishing restarts ffmpeg (a second or two of interruption), except the
+<a href="#overlays">overlay</a> settings, which apply at once.</p>
 <h3 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w">            </span><span class="c1"># settings, requirements, status (state, outputs, view URLs); never the key</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;pi&gt;:5000/plugins/publish<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
@@ -2292,6 +2315,109 @@ It takes precedence over the file. To remove a saved key, save it empty through 
   (<code>rtsp://user:pass@127.0.0.1:8554/campi</code>).</li>
 <li>Don't forward ports 8554/8889/8888/5000 to the internet.</li>
 </ul>
+<h2 id="overlays">Overlays<a class="headerlink" href="#overlays" title="Permanent link">&para;</a></h2>
+<p>campi can draw two things onto the published video:
+- <strong>The song that's playing</strong> (<code>overlay_song</code>), e.g. <code>♪ Anno Domini Beats - Remember</code>: the music
+  file's name without its extension. Name your files "Artist - Title" for a tidy overlay.
+- <strong>The YouTube live chat</strong> (<code>overlay_chat</code>): the newest messages, each fading out after
+  <code>chat_seconds</code>. Super Chats are highlighted with their amount, and your own messages have a gold
+  name. A message deleted by you or a moderator disappears from the overlay too.</p>
+<p>They're drawn into the picture itself, so they show on every destination (YouTube, Twitch, the
+media server) and stay in YouTube's archive of the stream. Changing an overlay setting applies at
+once, without restarting the stream. Each box is drawn once when its text changes and then
+blended into each frame; a new 720p frame costs about 1 ms on a fast computer, a few ms on a Pi 4.</p>
+<p><strong>Which chat.</strong> campi reads the chat without signing in to Google and without any API quota: it
+reads the public chat the way YouTube's own chat page does. This is unofficial, so a change on
+YouTube's side can stop it working; the panel then says why, and the stream itself carries on. Tell
+campi which video's chat to read, because a stream key can't tell it:
+- <strong><code>chat_video</code></strong>: the stream's link (<code>https://www.youtube.com/live/...</code>, <code>youtu.be/...</code>) or its
+  video ID. Best when you have more than one stream live on your channel. A new broadcast has a new
+  ID, so update it then.
+- <strong><code>chat_channel</code></strong>, with <code>chat_video</code> empty: your channel, as <code>@handle</code> or a channel link. campi
+  finds its live video by itself, and switches over when you start a new broadcast (it checks every
+  5 minutes). With two streams live on the channel at once, YouTube decides which one that is: set
+  <code>chat_video</code> instead.</p>
+<p>The panel shows what the chat overlay is doing: <code>reading the chat of &lt;video&gt; (N messages)</code>, or
+<code>waiting</code> with the reason (not live yet, chat off, the stream ended).</p>
+<p><strong>What gets drawn stays in the archive.</strong> YouTube keeps the video with the overlay in it, even if a
+message is deleted later. <code>chat_hide_links</code> (on by default) shows links as <code>[link]</code>, and
+<code>chat_blocked_words</code> leaves out messages, or names, containing any of the words you list (commas
+between them). Live moderation still works as usual in YouTube Studio.</p>
+<p><strong>Needs:</strong> Pillow for the text, DejaVu Sans, and the Noto Color Emoji font for emoji. The publish
+plugin's installer puts in all three (<code>sudo bash plugins/publish/install.sh</code>, or <strong>Install / update</strong>
+in Settings → Plugins); restart campi afterwards. Without the emoji font, emoji are left out of the
+messages.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>overlay_song</code></td>
+<td>off</td>
+<td>show the song that's playing</td>
+</tr>
+<tr>
+<td><code>song_position</code></td>
+<td><code>bottom-left</code></td>
+<td>its corner</td>
+</tr>
+<tr>
+<td><code>overlay_chat</code></td>
+<td>off</td>
+<td>show the YouTube live chat</td>
+</tr>
+<tr>
+<td><code>chat_video</code></td>
+<td>empty</td>
+<td>the stream's link or video ID</td>
+</tr>
+<tr>
+<td><code>chat_channel</code></td>
+<td>empty</td>
+<td>your channel, when <code>chat_video</code> is empty</td>
+</tr>
+<tr>
+<td><code>chat_position</code></td>
+<td><code>bottom-right</code></td>
+<td>its corner; the song stacks above or below it when they share one</td>
+</tr>
+<tr>
+<td><code>chat_lines</code></td>
+<td><code>6</code></td>
+<td>messages shown at once</td>
+</tr>
+<tr>
+<td><code>chat_seconds</code></td>
+<td><code>120</code></td>
+<td>seconds a message stays; <code>0</code>: until newer ones push it out</td>
+</tr>
+<tr>
+<td><code>chat_width</code></td>
+<td><code>32</code></td>
+<td>chat box width, % of the picture</td>
+</tr>
+<tr>
+<td><code>overlay_size</code></td>
+<td><code>100</code></td>
+<td>text size, %</td>
+</tr>
+<tr>
+<td><code>chat_hide_links</code></td>
+<td>on</td>
+<td>links shown as <code>[link]</code></td>
+</tr>
+<tr>
+<td><code>chat_blocked_words</code></td>
+<td>empty</td>
+<td>leave out messages containing these words</td>
+</tr>
+</tbody>
+</table>
 <h2 id="247-streams">24/7 streams<a class="headerlink" href="#247-streams" title="Permanent link">&para;</a></h2>
 <p>A stream that runs for days meets problems a one-hour stream never does: Wi-Fi reconnects,
 roaming between the 2.4 and 5 GHz bands, the router's daily lease renewal, a slow leak in a
@@ -2378,6 +2504,22 @@ lower <code>fps</code> or <code>size</code>.</p>
 <tr>
 <td>sound cuts in and out with the hardware encoder (ffmpeg says <code>ALSA buffer xrun</code>)</td>
 <td>fixed in v1.1.1: update campi. The microphone's sound was held back too long and its buffer overflowed</td>
+</tr>
+<tr>
+<td>the chat overlay says <code>waiting: ... isn't live right now</code></td>
+<td><code>chat_channel</code> has no live video yet (it checks again after a while), or the stream is unlisted or private: set <code>chat_video</code> to the stream's link</td>
+</tr>
+<tr>
+<td>the chat overlay shows another stream's chat</td>
+<td>two streams are live on your channel and <code>chat_channel</code> picked the other one: set <code>chat_video</code></td>
+</tr>
+<tr>
+<td>the chat overlay stopped, the panel shows an error</td>
+<td>YouTube may have changed its chat page (the overlay reads it unofficially). The stream is unaffected; tell me the error</td>
+</tr>
+<tr>
+<td>emoji missing from chat messages in the overlay</td>
+<td>the emoji font isn't installed: <code>sudo bash plugins/publish/install.sh</code> (or <code>sudo apt install fonts-noto-color-emoji</code>), then restart campi</td>
 </tr>
 <tr>
 <td><code>encoder=hardware</code> and an error</td>

@@ -964,6 +964,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#overlays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlays
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-server" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1545,6 +1556,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#overlays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overlays
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-server" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1696,6 +1718,12 @@
 <td>For audio = microphone.</td>
 <td>optional</td>
 <td></td>
+</tr>
+<tr>
+<td><strong>PIL</strong></td>
+<td>Draws the song / chat overlays.</td>
+<td>optional</td>
+<td><code>sudo bash plugins/publish/install.sh (or venv/bin/pip install pillow), then restart campi</code></td>
 </tr>
 </tbody>
 </table>
@@ -1853,6 +1881,91 @@
 <td><code>off</code></td>
 <td>Also reconnect once a day at this hour (the Pi's time): a safety net for streams that run for days. One of <code>off</code>, <code>00:00</code>, <code>01:00</code>, <code>02:00</code>, <code>03:00</code>, <code>04:00</code>, <code>05:00</code>, <code>06:00</code>, <code>07:00</code>, <code>08:00</code>, <code>09:00</code>, <code>10:00</code>, <code>11:00</code>, <code>12:00</code>, <code>13:00</code>, <code>14:00</code>, <code>15:00</code>, <code>16:00</code>, <code>17:00</code>, <code>18:00</code>, <code>19:00</code>, <code>20:00</code>, <code>21:00</code>, <code>22:00</code>, <code>23:00</code>.</td>
 <td>restart</td>
+</tr>
+</tbody>
+</table>
+<h3 id="overlays">Overlays<a class="headerlink" href="#overlays" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+<th>Applied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>overlay_song</code></td>
+<td>off</td>
+<td>Show the song that's playing (with music).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>song_position</code></td>
+<td><code>bottom-left</code></td>
+<td>Where the song is shown. One of <code>top-left</code>, <code>top-right</code>, <code>bottom-left</code>, <code>bottom-right</code>.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>overlay_chat</code></td>
+<td>off</td>
+<td>Show the YouTube live chat (no sign-in: read like YouTube's chat page, unofficial, so it can stop working if YouTube changes it).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_video</code></td>
+<td>(empty)</td>
+<td>The live stream's link or video ID. Empty: chat_channel's live video.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_channel</code></td>
+<td>(empty)</td>
+<td>Your channel (@handle or link), used when chat_video is empty: its live video is found by itself, also after a new broadcast. With two streams live at once, set chat_video instead.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_position</code></td>
+<td><code>bottom-right</code></td>
+<td>Where the chat is shown. One of <code>top-left</code>, <code>top-right</code>, <code>bottom-left</code>, <code>bottom-right</code>.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_lines</code></td>
+<td><code>6</code></td>
+<td>Messages shown at once (newest at the bottom). From 1 to 15.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_seconds</code></td>
+<td><code>120</code></td>
+<td>Seconds a message stays before fading out; 0: until newer ones push it out. From 0 to 3600.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_width</code></td>
+<td><code>32</code></td>
+<td>Chat box width, % of the picture. From 15 to 60.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>overlay_size</code></td>
+<td><code>100</code></td>
+<td>Text size, % (100: readable at 720p). From 50 to 250.</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_hide_links</code></td>
+<td>on</td>
+<td>Show links in messages as [link] (what's drawn stays in the archive).</td>
+<td>at once</td>
+</tr>
+<tr>
+<td><code>chat_blocked_words</code></td>
+<td>(empty)</td>
+<td>Comma-separated words: messages (or names) containing one aren't shown.</td>
+<td>at once</td>
 </tr>
 </tbody>
 </table>
